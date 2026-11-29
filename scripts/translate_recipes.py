@@ -107,8 +107,10 @@ def main() -> int:
 
     ok = 0
     errors = 0
-    with ThreadPoolExecutor(max_workers=max(1, args.workers)) as pool:
-        batch_size = max(1, int(args.batch_size))
+    # Free-tier ~15 RPM: keep workers low and pause between batches.
+    workers = max(1, min(int(args.workers), 2))
+    batch_size = max(1, int(args.batch_size))
+    with ThreadPoolExecutor(max_workers=workers) as pool:
         for i in range(0, len(rows), batch_size):
             batch = rows[i : i + batch_size]
             futures = {
@@ -125,7 +127,10 @@ def main() -> int:
                 except Exception as exc:
                     errors += 1
                     print(f"fail recipe_id={row['recipe_id']}: {exc}")
-            time.sleep(0.2)
+                    # On quota errors, cool down before the next batch.
+                    if "429" in str(exc):
+                        time.sleep(70)
+            time.sleep(4.0 if workers == 1 else 8.0)
 
     print(f"done ok={ok} errors={errors}")
     return 0 if errors == 0 else 1

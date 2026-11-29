@@ -47,7 +47,8 @@ _GEMINI_ENDPOINT = (
     "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 )
 _GEMINI_TIMEOUT_SEC = 90
-_GEMINI_RETRIES_PER_MODEL = 2
+_GEMINI_RETRIES_PER_MODEL = 3
+# Free-tier generate_content often caps ~15 RPM — back off hard on 429.
 
 _MISSING_KEY_LOGGED = False
 
@@ -200,10 +201,16 @@ def _gemini_generate_json(prompt: str) -> dict[str, Any]:
                     or "Timeout" in msg
                     or "HTTP 404" in msg
                 )
-                if retryable and attempt < _GEMINI_RETRIES_PER_MODEL and "HTTP 404" not in msg:
-                    time.sleep(1.5 * attempt)
+                if "HTTP 404" in msg:
+                    break
+                if retryable and attempt < _GEMINI_RETRIES_PER_MODEL:
+                    # 429 free-tier: wait a full minute window before retry.
+                    delay = 65.0 if "HTTP 429" in msg else (2.0 * attempt)
+                    if "HTTP 503" in msg:
+                        delay = max(delay, 4.0 * attempt)
+                    time.sleep(delay)
                     continue
-                # 404 / exhausted retries → next model
+                # Exhausted retries → next model
                 break
     assert last_err is not None
     raise last_err
