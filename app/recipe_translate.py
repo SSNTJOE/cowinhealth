@@ -1,10 +1,11 @@
-"""Shared Gemini recipe translation helpers (batch script + BackgroundTasks).
+"""Shared Qwen recipe translation helpers (batch script + BackgroundTasks).
 
 Titles live on catalog_recipes.name_zh/en/ja/ko.
 Long plain-text fields use recipe_translations (COALESCE fallback to zh baseline).
 
-Calls Gemini via REST generateContent + ``X-goog-api-key`` (official curl shape).
-Default model: gemini-flash-latest (override with GEMINI_MODEL, e.g. gemini-2.5-flash).
+Calls Qwen via DashScope OpenAI-compatible ``/chat/completions``.
+Default model: qwen3-30b-a3b (override with QWEN_MODEL / DASHSCOPE_MODEL).
+Passes ``service_tier="flex"`` (0.8× pricing on supporting gateways).
 Never log API key values.
 """
 
@@ -14,10 +15,10 @@ import hashlib
 import json
 import logging
 import os
+import random
+import time
 import urllib.error
-import urllib.parse
 import urllib.request
-from pathlib import Path
 from typing import Any
 
 from .config import ROOT
@@ -34,41 +35,44 @@ _LANG_NAMES = {
     "ko": "Korean",
 }
 
-# Official Flash aliases; GEMINI_MODEL env overrides the preferred primary.
-DEFAULT_GEMINI_MODEL = "gemini-flash-latest"
-# Tried in order after the preferred model (503 / timeout / 404 → next).
-_FALLBACK_MODELS = (
-    "gemini-flash-latest",
-    "gemini-3.8-flash",
-    "gemini-flash-lite-latest",
-    "gemini-3.5-flash-lite",
-)
-_GEMINI_ENDPOINT = (
-    "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-)
-_GEMINI_TIMEOUT_SEC = 90
-_GEMINI_RETRIES_PER_MODEL = 3
-# Free-tier generate_content often caps ~15 RPM — back off hard on 429.
+# DashScope / Model Studio OpenAI-compatible id (exact per Alibaba docs).
+DEFAULT_QWEN_MODEL = "qwen3-30b-a3b"
+DEFAULT_QWEN_BASE_URL = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"
+_QWEN_TIMEOUT_SEC = 660
+_QWEN_RETRIES = 5
+_QWEN_SERVICE_TIER = "flex"
 
 _MISSING_KEY_LOGGED = False
 
 
-def has_gemini_key() -> bool:
-    return bool(os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY"))
+def has_qwen_key() -> bool:
+    return bool(os.getenv("QWEN_API_KEY") or os.getenv("DASHSCOPE_API_KEY"))
 
 
-def gemini_model_name() -> str:
-    return (os.getenv("GEMINI_MODEL") or DEFAULT_GEMINI_MODEL).strip() or DEFAULT_GEMINI_MODEL
+# Back-compat alias for older local helpers.
+has_gemini_key = has_qwen_key
 
 
-def gemini_model_candidates() -> list[str]:
-    """Preferred model first, then Flash fallbacks (deduped)."""
-    preferred = gemini_model_name()
-    out: list[str] = []
-    for name in (preferred, *_FALLBACK_MODELS):
-        if name and name not in out:
-            out.append(name)
-    return out
+def qwen_model_name() -> str:
+    return (
+        (os.getenv("QWEN_MODEL") or os.getenv("DASHSCOPE_MODEL") or DEFAULT_QWEN_MODEL)
+        .strip()
+        or DEFAULT_QWEN_MODEL
+    )
+
+
+def qwen_base_url() -> str:
+    raw = (
+        os.getenv("QWEN_API_BASE")
+        or os.getenv("DASHSCOPE_API_BASE")
+        or DEFAULT_QWEN_BASE_URL
+    ).strip().rstrip("/")
+    return raw or DEFAULT_QWEN_BASE_URL
+
+
+def qwen_api_key() -> str | None:
+    key = os.getenv("QWEN_API_KEY") or os.getenv("DASHSCOPE_API_KEY")
+    return key.strip() if key else None
 
 
 def log_missing_key_once() -> None:
@@ -77,7 +81,8 @@ def log_missing_key_once() -> None:
         return
     _MISSING_KEY_LOGGED = True
     logger.info(
-        "recipe_translate: GEMINI_API_KEY / GOOGLE_API_KEY not set — skipping background translate"
+        "recipe_translate: QWEN_API_KEY / DASHSCOPE_API_KEY not set — "
+        "skipping background translate"
     )
 
 
@@ -99,29 +104,28 @@ def load_glossary() -> dict[str, Any]:
     return {}
 
 
-def _extract_response_text(payload: dict[str, Any]) -> str:
-    """Pull model text from generateContent JSON (candidates[0].content.parts)."""
-    candidates = payload.get("candidates") or []
-    if not candidates:
-        raise RuntimeError("Gemini returned no candidates")
-    parts = ((candidates[0] or {}).get("content") or {}).get("parts") or []
-    chunks = [str(part.get("text") or "") for part in parts if isinstance(part, dict)]
-    text = "".join(chunks).strip()
-    if not text:
-        raise RuntimeError("Gemini returned empty text")
-    return text
-
-
 def _scrub_secret(text: str, api_key: str) -> str:
     if api_key and api_key in text:
         return text.replace(api_key, "***")
     return text
 
 
+def _extract_chat_text(payload: dict[str, Any]) -> str:
+    """Pull assistant content from OpenAI-compatible chat.completions JSON."""
+    choices = payload.get("choices") or []
+    if not choices:
+        raise RuntimeError("Qwen returned no choices")
+    message = (choices[0] or {}).get("message") or {}
+    text = str(message.get("content") or "").strip()
+    if not text:
+        raise RuntimeError("Qwen returned empty content")
+    return text
+
+
 def _parse_model_json(raw: str) -> dict[str, Any]:
     envelope = json.loads(raw)
-    text = _extract_response_text(envelope)
-    # Strip accidental markdown fences if the model ignores responseMimeType.
+    text = _extract_chat_text(envelope)
+    # Strip accidental markdown fences if the model ignores response_format.
     if text.startswith("```"):
         text = text.strip("`")
         if text.startswith("json"):
@@ -129,20 +133,31 @@ def _parse_model_json(raw: str) -> dict[str, Any]:
         text = text.strip()
     data = json.loads(text)
     if not isinstance(data, dict):
-        raise RuntimeError("Gemini returned non-object JSON")
+        raise RuntimeError("Qwen returned non-object JSON")
     return data
 
 
-def _gemini_generate_json_once(prompt: str, model: str, api_key: str) -> dict[str, Any]:
-    """Single POST generateContent with X-goog-api-key (official curl shape)."""
-    url = _GEMINI_ENDPOINT.format(model=urllib.parse.quote(model, safe=""))
+def _backoff_seconds(attempt: int) -> float:
+    """Exponential backoff clamped to 5–10s for 429 / transient errors."""
+    # attempt 1 → ~5s, then doubles, hard-capped at 10s; jitter inside band.
+    base = min(10.0, 5.0 * (2 ** max(0, attempt - 1)))
+    low = max(5.0, base * 0.85)
+    high = min(10.0, max(low, base))
+    return random.uniform(low, high)
+
+
+def _qwen_generate_json_once(prompt: str, model: str, api_key: str) -> dict[str, Any]:
+    """Single POST /chat/completions (OpenAI-compatible DashScope)."""
+    url = f"{qwen_base_url()}/chat/completions"
     body = {
-        "contents": [{"role": "user", "parts": [{"text": prompt}]}],
-        "generationConfig": {
-            "temperature": 0.2,
-            "responseMimeType": "application/json",
-            "maxOutputTokens": 8192,
-        },
+        "model": model,
+        "messages": [{"role": "user", "content": prompt}],
+        "temperature": 0.2,
+        "max_tokens": 8192,
+        "response_format": {"type": "json_object"},
+        "service_tier": _QWEN_SERVICE_TIER,
+        # Required for non-streaming Qwen3 hybrid-thinking models on DashScope.
+        "enable_thinking": False,
     }
     req = urllib.request.Request(
         url,
@@ -150,11 +165,11 @@ def _gemini_generate_json_once(prompt: str, model: str, api_key: str) -> dict[st
         method="POST",
         headers={
             "Content-Type": "application/json",
-            "X-goog-api-key": api_key,
+            "Authorization": f"Bearer {api_key}",
         },
     )
     try:
-        with urllib.request.urlopen(req, timeout=_GEMINI_TIMEOUT_SEC) as resp:
+        with urllib.request.urlopen(req, timeout=_QWEN_TIMEOUT_SEC) as resp:
             raw = resp.read().decode("utf-8")
     except urllib.error.HTTPError as exc:
         detail = ""
@@ -164,85 +179,68 @@ def _gemini_generate_json_once(prompt: str, model: str, api_key: str) -> dict[st
             detail = str(exc.reason)
         scrubbed = _scrub_secret(detail, api_key)
         logger.warning(
-            "Gemini HTTP %s model=%s detail=%s",
+            "Qwen HTTP %s model=%s detail=%s",
             exc.code,
             model,
             scrubbed,
         )
-        # Surface free-tier daily quota so callers can stop instead of
-        # grinding every fallback model for minutes per row.
-        marker = ""
-        if exc.code == 429 and (
-            "free_tier_requests" in scrubbed or "Quota exceeded" in scrubbed
-        ):
-            marker = " daily_free_tier_quota"
-        raise RuntimeError(f"Gemini HTTP {exc.code}{marker}") from exc
+        raise RuntimeError(f"Qwen HTTP {exc.code}") from exc
     except Exception as exc:
-        # TimeoutError / URLError — never log key material.
-        logger.warning("Gemini call failed model=%s err=%s", model, type(exc).__name__)
-        raise RuntimeError(f"Gemini {type(exc).__name__}") from exc
+        logger.warning("Qwen call failed model=%s err=%s", model, type(exc).__name__)
+        raise RuntimeError(f"Qwen {type(exc).__name__}") from exc
     return _parse_model_json(raw)
 
 
-def _gemini_generate_json(prompt: str) -> dict[str, Any]:
-    """POST generateContent; try preferred Flash then fallbacks on 503/404/timeout."""
-    import time
-
-    api_key = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
+def _qwen_generate_json(prompt: str) -> dict[str, Any]:
+    """POST chat/completions with 429 exponential backoff (5–10s)."""
+    api_key = qwen_api_key()
     if not api_key:
-        raise RuntimeError("GEMINI_API_KEY / GOOGLE_API_KEY not set")
+        raise RuntimeError("QWEN_API_KEY / DASHSCOPE_API_KEY not set")
 
+    model = qwen_model_name()
     last_err: Exception | None = None
-    for model in gemini_model_candidates():
-        for attempt in range(1, _GEMINI_RETRIES_PER_MODEL + 1):
-            try:
-                data = _gemini_generate_json_once(prompt, model, api_key)
-                if model != gemini_model_name():
-                    logger.info("Gemini used fallback model=%s", model)
-                return data
-            except Exception as exc:  # noqa: BLE001
-                last_err = exc
-                msg = str(exc)
-                # Daily free-tier RPD exhausted — do not burn all fallbacks.
-                if "daily_free_tier_quota" in msg:
-                    raise
-                retryable = (
-                    "HTTP 503" in msg
-                    or "HTTP 429" in msg
-                    or "Timeout" in msg
-                    or "HTTP 404" in msg
+    for attempt in range(1, _QWEN_RETRIES + 1):
+        try:
+            return _qwen_generate_json_once(prompt, model, api_key)
+        except Exception as exc:  # noqa: BLE001
+            last_err = exc
+            msg = str(exc)
+            retryable = (
+                "HTTP 429" in msg
+                or "HTTP 503" in msg
+                or "HTTP 502" in msg
+                or "Timeout" in msg
+            )
+            if retryable and attempt < _QWEN_RETRIES:
+                delay = _backoff_seconds(attempt)
+                logger.info(
+                    "Qwen retry attempt=%s/%s sleep=%.1fs reason=%s",
+                    attempt,
+                    _QWEN_RETRIES,
+                    delay,
+                    msg,
                 )
-                if "HTTP 404" in msg:
-                    break
-                if retryable and attempt < _GEMINI_RETRIES_PER_MODEL:
-                    # 429 free-tier RPM: wait a full minute window before retry.
-                    delay = 65.0 if "HTTP 429" in msg else (2.0 * attempt)
-                    if "HTTP 503" in msg:
-                        delay = max(delay, 4.0 * attempt)
-                    time.sleep(delay)
-                    continue
-                # Exhausted retries → next model
-                break
+                time.sleep(delay)
+                continue
+            break
     assert last_err is not None
     raise last_err
 
 
-def gemini_translate(
+def qwen_translate(
     row: dict[str, Any],
     target_lang: str,
     *,
     source_lang: str = "zh",
     include_title: bool = False,
 ) -> dict[str, str]:
-    """Call Gemini Flash with structured JSON. Raises if no key / API error.
+    """Call Qwen with structured JSON. Raises if no key / API error.
 
     ``row`` should contain LONG_FIELDS (and optionally ``name`` / name_* for title).
     Returns translated long fields; when include_title, also includes ``name``.
-    Uses REST + ``X-goog-api-key`` (same as official curl); default model
-    ``gemini-flash-latest``.
     """
-    if not has_gemini_key():
-        raise RuntimeError("GEMINI_API_KEY / GOOGLE_API_KEY not set")
+    if not has_qwen_key():
+        raise RuntimeError("QWEN_API_KEY / DASHSCOPE_API_KEY not set")
 
     code = normalize_lang(target_lang)
     src = normalize_lang(source_lang)
@@ -279,11 +277,15 @@ def gemini_translate(
         f"{glossary_note}\n\n"
         + json.dumps(payload, ensure_ascii=False)
     )
-    data = _gemini_generate_json(prompt)
+    data = _qwen_generate_json(prompt)
     out = {field: str(data.get(field) or "") for field in LONG_FIELDS}
     if include_title:
         out["name"] = str(data.get("name") or "").strip()
     return out
+
+
+# Back-compat alias for older callers / local helpers.
+gemini_translate = qwen_translate
 
 
 def upsert_translation(
@@ -453,7 +455,7 @@ def translate_recipe_missing_langs(
 
     Failures are logged only — never raised to the HTTP caller.
     """
-    if not has_gemini_key():
+    if not has_qwen_key():
         log_missing_key_once()
         return
 
@@ -510,7 +512,7 @@ def translate_recipe_missing_langs(
             if need_title and need_body and src == "zh":
                 payload = dict(body_src)
                 payload["name"] = title_src
-                translated = gemini_translate(
+                translated = qwen_translate(
                     payload, target, source_lang="zh", include_title=True
                 )
                 name_text = str(translated.get("name") or "").strip()
@@ -518,12 +520,12 @@ def translate_recipe_missing_langs(
             else:
                 if need_title:
                     title_row = {"name": title_src, **{f: "" for f in LONG_FIELDS}}
-                    title_out = gemini_translate(
+                    title_out = qwen_translate(
                         title_row, target, source_lang=src, include_title=True
                     )
                     name_text = str(title_out.get("name") or "").strip()
                 if need_body:
-                    body_fields = gemini_translate(
+                    body_fields = qwen_translate(
                         body_src, target, source_lang="zh", include_title=False
                     )
             if need_title and name_text:
@@ -562,7 +564,7 @@ def schedule_recipe_translate(
         rid = int(recipe_id)
     except (TypeError, ValueError):
         return False
-    if not has_gemini_key():
+    if not has_qwen_key():
         log_missing_key_once()
         return False
     background_tasks.add_task(

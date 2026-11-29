@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Batch-translate catalog_recipes long fields into recipe_translations via Gemini.
+"""Batch-translate catalog_recipes long fields into recipe_translations via Qwen.
 
 Content shape (inspected 2026-11-28): plain Traditional Chinese text for
 recipe / method / benefit / ban / allergens / nutrient — not HTML, not JSON.
@@ -9,9 +9,10 @@ Usage:
   python scripts/translate_recipes.py --lang en --limit 20 --dry-run
   python scripts/translate_recipes.py --lang ja --batch-size 10
 
-Requires GEMINI_API_KEY (or GOOGLE_API_KEY). Without a key, runs dry-run only.
-Uses REST generateContent + X-goog-api-key; preferred model GEMINI_MODEL or
-gemini-flash-latest, with Flash fallbacks (incl. gemini-flash-lite-latest).
+Requires QWEN_API_KEY or DASHSCOPE_API_KEY. Without a key, runs dry-run only.
+Uses DashScope OpenAI-compatible /chat/completions; preferred model
+QWEN_MODEL / DASHSCOPE_MODEL or qwen3-30b-a3b; service_tier=flex; timeout 660s.
+On HTTP 429: exponential backoff 5–10s then retry.
 Resume-safe: skips rows that already have recipe_translations for the lang
 (NOT EXISTS). Optional source_hash skips unchanged zh bodies.
 
@@ -22,7 +23,6 @@ POST /api/recipes/create|ensure). Never log API key values.
 from __future__ import annotations
 
 import argparse
-import os
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -37,9 +37,9 @@ from dotenv import load_dotenv
 load_dotenv(ROOT / ".env")
 
 from app.recipe_translate import (  # noqa: E402
-    LONG_FIELDS,
-    gemini_translate,
-    has_gemini_key,
+    has_qwen_key,
+    qwen_model_name,
+    qwen_translate,
     source_hash,
     upsert_translation,
 )
@@ -82,13 +82,15 @@ def main() -> int:
     parser.add_argument(
         "--dry-run",
         action="store_true",
-        help="List pending rows without calling Gemini / writing MySQL",
+        help="List pending rows without calling Qwen / writing MySQL",
     )
     args = parser.parse_args()
 
-    dry = args.dry_run or not has_gemini_key()
-    if not has_gemini_key():
-        print("No GEMINI_API_KEY — forcing dry-run.")
+    dry = args.dry_run or not has_qwen_key()
+    if not has_qwen_key():
+        print("No QWEN_API_KEY / DASHSCOPE_API_KEY — forcing dry-run.")
+    else:
+        print(f"model={qwen_model_name()} service_tier=flex")
 
     rows = pending_rows(args.lang, args.limit)
     print(f"pending lang={args.lang} count={len(rows)} dry_run={dry}")
@@ -107,14 +109,13 @@ def main() -> int:
 
     ok = 0
     errors = 0
-    # Free-tier ~15 RPM: keep workers low and pause between batches.
-    workers = max(1, min(int(args.workers), 2))
+    workers = max(1, min(int(args.workers), 4))
     batch_size = max(1, int(args.batch_size))
     with ThreadPoolExecutor(max_workers=workers) as pool:
         for i in range(0, len(rows), batch_size):
             batch = rows[i : i + batch_size]
             futures = {
-                pool.submit(gemini_translate, row, args.lang): row for row in batch
+                pool.submit(qwen_translate, row, args.lang): row for row in batch
             }
             for fut in as_completed(futures):
                 row = futures[fut]
@@ -127,19 +128,12 @@ def main() -> int:
                 except Exception as exc:
                     errors += 1
                     print(f"fail recipe_id={row['recipe_id']}: {exc}")
-                    # On quota errors, cool down before the next batch.
                     msg = str(exc)
-                    if "daily_free_tier_quota" in msg:
-                        print(
-                            "blocked: Gemini free-tier daily request quota "
-                            "exhausted — stop and resume after reset",
-                            flush=True,
-                        )
-                        print(f"done ok={ok} errors={errors}")
-                        return 2
+                    # Extra cool-down if the inner retries already exhausted 429s.
                     if "429" in msg:
-                        time.sleep(70)
-            time.sleep(4.0 if workers == 1 else 8.0)
+                        time.sleep(8.0)
+            # Brief pause between batches to stay polite on shared quotas.
+            time.sleep(1.0 if workers == 1 else 2.0)
 
     print(f"done ok={ok} errors={errors}")
     return 0 if errors == 0 else 1
