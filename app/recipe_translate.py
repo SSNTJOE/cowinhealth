@@ -39,7 +39,7 @@ DEFAULT_GEMINI_MODEL = "gemini-flash-latest"
 # Tried in order after the preferred model (503 / timeout / 404 → next).
 _FALLBACK_MODELS = (
     "gemini-flash-latest",
-    "gemini-2.5-flash",
+    "gemini-3.8-flash",
     "gemini-flash-lite-latest",
     "gemini-3.5-flash-lite",
 )
@@ -162,13 +162,21 @@ def _gemini_generate_json_once(prompt: str, model: str, api_key: str) -> dict[st
             detail = exc.read().decode("utf-8", errors="replace")[:400]
         except Exception:
             detail = str(exc.reason)
+        scrubbed = _scrub_secret(detail, api_key)
         logger.warning(
             "Gemini HTTP %s model=%s detail=%s",
             exc.code,
             model,
-            _scrub_secret(detail, api_key),
+            scrubbed,
         )
-        raise RuntimeError(f"Gemini HTTP {exc.code}") from exc
+        # Surface free-tier daily quota so callers can stop instead of
+        # grinding every fallback model for minutes per row.
+        marker = ""
+        if exc.code == 429 and (
+            "free_tier_requests" in scrubbed or "Quota exceeded" in scrubbed
+        ):
+            marker = " daily_free_tier_quota"
+        raise RuntimeError(f"Gemini HTTP {exc.code}{marker}") from exc
     except Exception as exc:
         # TimeoutError / URLError — never log key material.
         logger.warning("Gemini call failed model=%s err=%s", model, type(exc).__name__)
@@ -195,6 +203,9 @@ def _gemini_generate_json(prompt: str) -> dict[str, Any]:
             except Exception as exc:  # noqa: BLE001
                 last_err = exc
                 msg = str(exc)
+                # Daily free-tier RPD exhausted — do not burn all fallbacks.
+                if "daily_free_tier_quota" in msg:
+                    raise
                 retryable = (
                     "HTTP 503" in msg
                     or "HTTP 429" in msg
@@ -204,7 +215,7 @@ def _gemini_generate_json(prompt: str) -> dict[str, Any]:
                 if "HTTP 404" in msg:
                     break
                 if retryable and attempt < _GEMINI_RETRIES_PER_MODEL:
-                    # 429 free-tier: wait a full minute window before retry.
+                    # 429 free-tier RPM: wait a full minute window before retry.
                     delay = 65.0 if "HTTP 429" in msg else (2.0 * attempt)
                     if "HTTP 503" in msg:
                         delay = max(delay, 4.0 * attempt)

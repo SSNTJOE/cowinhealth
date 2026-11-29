@@ -128,7 +128,16 @@ def main() -> int:
                     errors += 1
                     print(f"fail recipe_id={row['recipe_id']}: {exc}")
                     # On quota errors, cool down before the next batch.
-                    if "429" in str(exc):
+                    msg = str(exc)
+                    if "daily_free_tier_quota" in msg:
+                        print(
+                            "blocked: Gemini free-tier daily request quota "
+                            "exhausted — stop and resume after reset",
+                            flush=True,
+                        )
+                        print(f"done ok={ok} errors={errors}")
+                        return 2
+                    if "429" in msg:
                         time.sleep(70)
             time.sleep(4.0 if workers == 1 else 8.0)
 
