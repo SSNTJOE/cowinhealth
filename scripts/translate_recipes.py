@@ -10,11 +10,13 @@ Usage:
   python scripts/translate_recipes.py --lang ja --batch-size 10
 
 Requires GEMINI_API_KEY (or GOOGLE_API_KEY). Without a key, runs dry-run only.
+Uses REST generateContent + X-goog-api-key; preferred model GEMINI_MODEL or
+gemini-flash-latest, with Flash fallbacks (incl. gemini-flash-lite-latest).
 Resume-safe: skips rows that already have recipe_translations for the lang
 (NOT EXISTS). Optional source_hash skips unchanged zh bodies.
 
 Shared helpers live in app.recipe_translate (also used by BackgroundTasks on
-POST /api/recipes/create|ensure).
+POST /api/recipes/create|ensure). Never log API key values.
 """
 
 from __future__ import annotations

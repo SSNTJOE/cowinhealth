@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import re
 from collections import Counter
 from io import BytesIO
 from typing import Any
@@ -34,6 +35,72 @@ from .syndrome import (
 
 def clamp(value: float, low: int = 1, high: int = 10) -> int:
     return max(low, min(high, int(round(value))))
+
+
+_USER_PROSE_KEYS = frozenset(
+    {
+        "interpretation",
+        "meaning",
+        "reading",
+        "text",
+        "note",
+        "tip_heat_flag_text",
+        "liver_side_flag_text",
+        "root_flag_text",
+        "sixth_note",
+        "lab_text",
+        "color_label",
+    }
+)
+
+
+def strip_color_measurement_prose(text: str) -> str:
+    """Drop Lab / YCrCb / hex / ΔE teaching numbers; keep short clinical words."""
+    s = str(text or "").strip()
+    if not s:
+        return ""
+    s = re.sub(
+        r"（[^）]*(?:Cr|Cb|Δ[CELab\*]|ΔE|L\*|a\*|b\*|YCrCb|CIELAB|教學|色澤|健康分|#(?:[0-9A-Fa-f]{6}))[^）]*）",
+        "",
+        s,
+    )
+    s = re.sub(
+        r"\([^)]*(?:Cr|Cb|Δ[CELab\*]|ΔE|L\*|a\*|b\*|YCrCb|CIELAB|#(?:[0-9A-Fa-f]{6}))[^)]*\)",
+        "",
+        s,
+    )
+    s = re.sub(r"#[0-9A-Fa-f]{6}", "", s)
+    s = re.sub(r"[Δ]?Cr\s*[-+]?\d+(?:\.\d+)?", "", s)
+    s = re.sub(r"[Δ]?Cb\s*[-+]?\d+(?:\.\d+)?", "", s)
+    s = re.sub(r"[Δ]?L\*\s*[=:]?\s*[-+]?\d+(?:\.\d+)?", "", s)
+    s = re.sub(r"[Δ]?[ab]\*\s*[=:]?\s*[-+]?\d+(?:\.\d+)?", "", s)
+    s = re.sub(r"ΔE\*?/?\d*", "", s)
+    s = re.sub(r"／a\*", "", s)
+    s = re.sub(r"(?:L\*|a\*|b\*|YCrCb|CIELAB)", "", s)
+    s = re.sub(r"\s{2,}", " ", s).strip()
+    return s.strip("，,／/ →\-")
+
+
+def sanitize_user_prose_tree(obj: Any) -> Any:
+    """Walk analysis payloads and strip measurement teaching from user prose fields."""
+    if isinstance(obj, dict):
+        out: dict[str, Any] = {}
+        for key, value in obj.items():
+            if key == "lab_text":
+                out[key] = ""
+            elif key in _USER_PROSE_KEYS and isinstance(value, str):
+                out[key] = strip_color_measurement_prose(value)
+            elif key == "findings" and isinstance(value, list):
+                out[key] = [
+                    strip_color_measurement_prose(str(item)) if item is not None else item
+                    for item in value
+                ]
+            else:
+                out[key] = sanitize_user_prose_tree(value)
+        return out
+    if isinstance(obj, list):
+        return [sanitize_user_prose_tree(item) for item in obj]
+    return obj
 
 
 COLOR_DELTA_TINY = 1.0
@@ -401,17 +468,17 @@ def classify_tongue_bianzheng(
     label = "正常"
     reason = "近淡紅舌、薄白苔"
     if heat and mirror:
-        label, reason = "虛熱", "舌質 a* 升且 coating_ratio<0.20（少苔／鏡面）→ 陰虛火旺"
+        label, reason = "虛熱", "少苔／鏡面 → 陰虛火旺"
     elif heat and yellow_thick:
-        label, reason = "實熱", "舌質 a* 升且苔 b* 升、苔 L* 降（厚黃）→ 邪熱熾盛"
+        label, reason = "實熱", "厚黃苔 → 邪熱熾盛"
     elif ischemic and pale_bright:
-        label, reason = "虛寒", "舌質 a* 降且 L* 升（淡白晄白）→ 陽虛血虛"
+        label, reason = "虛寒", "淡白晄白 → 陽虛血虛"
     elif ischemic and dark_stasis:
-        label, reason = "實寒", "舌質 a* 降且 L* 降（青紫）→ 寒邪凝滯"
+        label, reason = "實寒", "青紫 → 寒邪凝滯"
     elif damp_coat and body_de <= 6.0:
-        label, reason = "濕症", "苔 L* 降且 b* 升（厚膩）→ 痰濕／濕熱"
+        label, reason = "濕症", "厚膩苔 → 痰濕／濕熱"
         if greasy:
-            reason += "；膩苔（GLCM 能量高、高光少）"
+            reason += "；膩苔"
     elif heat and coating_ratio < 0.28:
         label, reason = "虛熱", "舌質偏紅、苔偏少"
     elif heat:
@@ -1441,35 +1508,35 @@ def classify_face_color(stats: dict[str, float], base: dict[str, float], kind: s
 
     if kind == "eye":
         if heat or (d_cr >= 12 and d_cr >= d_cb):
-            return _ycrcb_reading("實熱", "肝實熱（Cr 上升、皮下充血）", "strong-hot.png", (("實證", 1.6), ("熱證", 1.8)), d_cr, cr, cb, d_cr, d_cb)
+            return _ycrcb_reading("實熱", "肝實熱", "strong-hot.png", (("實證", 1.6), ("熱證", 1.8)), d_cr, cr, cb, d_cr, d_cb)
         if cheek_heat or (6 <= d_cr < 12 and d_cb > -6):
-            return _ycrcb_reading("虛熱", "肝虛熱（Cr 中度上升）", "weak-hot.png", (("虛證", 1.6), ("熱證", 1.8)), d_cr, cr, cb, d_cr, d_cb)
+            return _ycrcb_reading("虛熱", "肝虛熱", "weak-hot.png", (("虛證", 1.6), ("熱證", 1.8)), d_cr, cr, cb, d_cr, d_cb)
         if yellow >= 12:
             return _ycrcb_reading("較黃", "濕氣較重", DAMP_OVERLAY, (("實證", 1.4),), yellow, cr, cb, d_cr, d_cb)
         return _ycrcb_reading("白／黑", "眼色以白與黑為主", None, (), 0.0, cr, cb, d_cr, d_cb)
 
     if heat:
-        meaning = "實熱（Cr 極高、Cb 極低）"
+        meaning = "實熱"
         targets = None
         if kind == "lip":
-            meaning = "腸胃實熱（Cr 極高、Cb 極低）"
+            meaning = "腸胃實熱"
             targets = ["large_intestine", "stomach"]
         return _ycrcb_reading("實熱", meaning, "strong-hot.png", (("實證", 1.6), ("熱證", 1.8)), d_cr - d_cb, cr, cb, d_cr, d_cb, targets)
     if cold:
-        meaning = "實寒（Cb 上升、Cr 被抑制）"
+        meaning = "實寒"
         targets = ["heart", "lung"] if kind == "lip" else None
         return _ycrcb_reading("實寒", meaning, "strong-cold.png", (("實證", 1.6), ("寒證", 1.8)), d_cb - d_cr, cr, cb, d_cr, d_cb, targets)
     if empty:
-        meaning = "虛寒（Cr、Cb 同時偏低，血色不足）"
+        meaning = "虛寒（血色不足）"
         targets = ["spleen"] if kind == "lip" else None
         return _ycrcb_reading("虛寒", meaning, "weak-cold.png", (("虛證", 1.6), ("寒證", 1.8)), base_chroma - chroma, cr, cb, d_cr, d_cb, targets)
     if cheek_heat or (kind == "lip" and 6 <= d_cr < 12 and d_cb > -6):
-        meaning = "虛熱（顴部 Cr 中度上升）" if kind == "cheek" else "虛熱（Cr 中度上升）"
+        meaning = "虛熱（顴部）" if kind == "cheek" else "虛熱"
         targets = ["spleen"] if kind == "lip" else None
         return _ycrcb_reading("虛熱", meaning, "weak-hot.png", (("虛證", 1.6), ("熱證", 1.8)), d_cr, cr, cb, d_cr, d_cb, targets)
     if yellow >= 14:
         return _ycrcb_reading("較黃", "濕氣較重", DAMP_OVERLAY, (("實證", 1.4),), yellow, cr, cb, d_cr, d_cb)
-    return _ycrcb_reading("接近基本色", "未見明顯色差", None, (), 0.0, cr, cb, d_cr, d_cb)
+    return _ycrcb_reading("接近基本色", "未見明顯偏色", None, (), 0.0, cr, cb, d_cr, d_cb)
 
 
 def baseline_ycrcb_pattern(base: dict[str, float]) -> dict[str, Any] | None:
@@ -1607,16 +1674,17 @@ def classify_face_lab(
 
     if kind == "eye":
         if shi_re or da >= t["shi_re_da"]:
-            return pack("實熱", "肝實熱（a* 相對基準明顯上升）", "strong-hot.png", (("實證", 1.6), ("熱證", 1.8)), da)
+            return pack("實熱", "肝實熱", "strong-hot.png", (("實證", 1.6), ("熱證", 1.8)), da)
         if damp:
-            return pack("濕氣", "濕氣較重（b* 上升、明度下降）", DAMP_OVERLAY, (("實證", 1.4),), db)
+            return pack("濕氣", "濕氣較重", DAMP_OVERLAY, (("實證", 1.4),), db)
         return pack("白／黑", "眼色以白與黑為主", None, (), 0.0)
 
     hit = nearest_face_class(stats)
     delta = lab_cie76(stats, FACE_NORMAL_LAB)
     health = delta_e_ref_health_score(delta, DELTA_E_REF)
     overlay = hit["overlay"] if health < HEALTHY_SCORE_MIN and hit["id"] != "normal" else None
-    meaning = f"{hit['look']}（近 {hit['hex']}，ΔE* {delta:.1f} vs L*65 a*12 b*20）"
+    # User-facing: clinical look only — no #hex / ΔE* / L*a*b* teaching numbers.
+    meaning = str(hit.get("look") or hit.get("bias") or "").strip()
     return pack(hit["bias"], meaning, overlay, hit["patterns"] if overlay else (), delta)
 
 
@@ -1757,7 +1825,7 @@ def analyze_eye_subregions(
         sclera_read = delta_reading(
             sclera_stats,
             "實熱",
-            "白睛血絲／a* 偏高 → 肺實熱",
+            "白睛血絲 → 肺實熱",
             "strong-hot.png",
             (("實證", 1.6), ("熱證", 1.8)),
             d["da"] + bloodshot * 10,
@@ -1767,7 +1835,7 @@ def analyze_eye_subregions(
         sclera_read = delta_reading(
             sclera_stats,
             "濕氣",
-            "白睛晦黃（b* 升、L* 降）→ 肝膽脾胃濕",
+            "白睛晦黃 → 肝膽脾胃濕",
             DAMP_OVERLAY,
             (("實證", 1.5),),
             d["db"] - d["dL"],
@@ -1781,7 +1849,7 @@ def analyze_eye_subregions(
         sclera_read = delta_reading(
             sclera_stats,
             "虛寒",
-            "白睛淡青白（L* 高、a*／b* 近 0）→ 肺虛寒",
+            "白睛淡青白 → 肺虛寒",
             "weak-cold.png",
             (("虛證", 1.6), ("寒證", 1.6)),
             d["dL"],
@@ -1814,7 +1882,7 @@ def analyze_eye_subregions(
             reading = delta_reading(
                 stats,
                 "實熱",
-                "眼眥 a* 與紅飽和偏高 → 心實熱",
+                "眼眥偏紅 → 心實熱",
                 "strong-hot.png",
                 (("實證", 1.4), ("熱證", 1.8)),
                 d["da"],
@@ -1824,7 +1892,7 @@ def analyze_eye_subregions(
             reading = delta_reading(
                 stats,
                 "虛寒",
-                "眼眥淡白（L* 高、a* 近 0）→ 心虛寒",
+                "眼眥淡白 → 心虛寒",
                 "weak-cold.png",
                 (("虛證", 1.6), ("寒證", 1.4)),
                 d["dL"],
@@ -1848,7 +1916,7 @@ def analyze_eye_subregions(
             reading = delta_reading(
                 stats,
                 "濕氣",
-                f"{spec['name']}晦黃黏滯（b* 升、L* 降）→ 脾胃濕",
+                f"{spec['name']}晦黃黏滯 → 脾胃濕",
                 DAMP_OVERLAY,
                 (("實證", 1.5),),
                 d["db"] - d["dL"],
@@ -2074,12 +2142,8 @@ def analyze_face_grid(
         lab_base = intra_stats
         base_source = "intra_face_mean_1_2_3_5_7_8_9_10_12"
     base_hex = hex_from_stats(complexion_stats)
-    _base_y, base_cb, base_cr = rgb_to_ycrcb(complexion_stats["r"], complexion_stats["g"], complexion_stats["b"])
-    c_text = (
-        f"教學正常值 L*65 a*12 b*20 #E2AC8A（紅黃隱隱）。本圖平均 {base_hex}，"
-        f"Cr {base_cr:.1f}、Cb {base_cb:.1f}。臉色分數 ΔE*/20 → 1–10（8–10 健康）（{TEACHING_NOTE}）"
-    )
-    # Keep Lab teaching text on complexion only — do not dump into findings / 食療整理.
+    # Internal measurement blob kept off user-facing interpretation (swatch hex may still exist in payload).
+    c_text = f"臉色基準（{TEACHING_NOTE}）"
 
     best_overlay: dict[str, tuple[float, str, tuple[tuple[str, float], ...]]] = {}
     face_blocks: list[dict[str, Any]] = []
@@ -2119,10 +2183,10 @@ def analyze_face_grid(
             stats_by_id[cell_id] = stats
             reading = read_cell(stats, lab_base, "lip", crops[cell_id])
             if reading["bias"] == "實熱":
-                reading["meaning"] = "腸胃實熱（Cr 極高、Cb 極低）"
+                reading["meaning"] = "腸胃實熱"
                 reading["targets"] = ["large_intestine", "stomach"]
             elif reading["bias"] == "實寒":
-                reading["meaning"] = "心和肺實寒（Cb 上升、Cr 被抑制）"
+                reading["meaning"] = "心和肺實寒"
                 reading["targets"] = ["heart", "lung"]
             elif reading["bias"] == "虛熱":
                 reading["targets"] = ["spleen"]
@@ -2256,12 +2320,12 @@ def analyze_face_grid(
             targets = reading.get("targets") or (spec["targets"] if reading.get("overlay") else [])
 
         lab_stats = stats_by_id[cell_id]
+        meaning_clean = strip_color_measurement_prose(str(reading.get("meaning") or ""))
         interpretation = (
-            f"第{cell_id}格{spec['name']}（{spec['organs']}）{hex_from_stats(lab_stats)} "
-            f"Cr {reading.get('cr')} Cb {reading.get('cb')}（ΔCr {reading.get('d_cr')} ΔCb {reading.get('d_cb')}）"
-            f" → {reading['meaning']}（{TEACHING_NOTE}）"
+            f"第{cell_id}格{spec['name']}（{spec['organs']}）"
+            f" → {meaning_clean or reading.get('bias') or ''}（{TEACHING_NOTE}）"
         )
-        if reading["meaning"] not in ("未見明顯色差", "眼色以白與黑為主"):
+        if meaning_clean not in ("未見明顯色差", "未見明顯偏色", "眼色以白與黑為主", ""):
             findings.append(interpretation)
         remember(targets, reading)
         cells.append(
@@ -2393,7 +2457,7 @@ def analyze_face_grid(
         return ""
 
     if any(sub_bias(cid, "sclera") == "實熱" for cid in (4, 6)):
-        flags.append({"id": "eye_lung_heat", "cells": [4, 6], "subregion": "sclera", "pattern": "實熱", "text": "白睛血絲／a* 偏高 → 肺實熱"})
+        flags.append({"id": "eye_lung_heat", "cells": [4, 6], "subregion": "sclera", "pattern": "實熱", "text": "白睛血絲 → 肺實熱"})
     if any(sub_bias(cid, "sclera") == "濕氣" for cid in (4, 6)):
         flags.append({"id": "eye_damp_yellow", "cells": [4, 6], "subregion": "sclera", "pattern": "濕氣", "text": "白睛晦黃 → 肝膽脾胃濕"})
     if any(sub_bias(cid, "sclera") == "虛寒" for cid in (4, 6)):
@@ -2421,8 +2485,8 @@ def analyze_face_grid(
         for name, weight in patterns
     ]
     colors = {
-        "face_color": f"基本色 {base_hex}",
-        "lip_color": lip_color,
+        "face_color": "基本色",
+        "lip_color": strip_color_measurement_prose(lip_color) if lip_color else lip_color,
         "tongue_body_color": None,
         "tongue_coat_color": None,
     }
@@ -2455,7 +2519,7 @@ def analyze_face_grid(
             "hsv": complexion_hsv,
             "lab": complexion_lab,
             "bias": "基本色",
-            "meaning": "各區 YCrCb 的比較基準",
+            "meaning": "臉色基準",
             "reading": c_text,
         }
     )
@@ -2491,8 +2555,10 @@ def analyze_face_grid(
             "S": round(intra_stats.get("s", 0), 3),
             "baseline_lab": compact_lab(lab_base),
             "bias": overall.get("bias") if overall.get("overlay") else "基本色",
-            "pattern": overall.get("bias") if overall.get("overlay") else "色差基準",
-            "interpretation": c_text,
+            "pattern": overall.get("bias") if overall.get("overlay") else "基本色",
+            "interpretation": strip_color_measurement_prose(
+                str(overall.get("meaning") or overall.get("bias") or "")
+            ),
             "included_cells": list(COMPLEXION_CELL_IDS),
             "excluded_cells": list(COMPLEXION_EXCLUDED_IDS),
             "baseline_source": base_source,
@@ -2508,6 +2574,12 @@ def analyze_face_grid(
             "thresh_applied": bool(face_thresh.get("_online_applied")),
             "n": int((online_calib or {}).get("n") or 0),
         },
+    }
+    face_grid = sanitize_user_prose_tree(face_grid)
+    findings = [strip_color_measurement_prose(str(item)) for item in findings]
+    colors = {
+        key: strip_color_measurement_prose(str(val)) if isinstance(val, str) else val
+        for key, val in colors.items()
     }
     return face_grid, findings, colors
 
@@ -2810,13 +2882,11 @@ def classify_tongue_coat_appearance(metrics: dict[str, float]) -> dict[str, Any]
 
 
 def _coat_feature_text(metrics: dict[str, float]) -> str:
+    """Clinical coat look only — no L*a*b* / texture teaching numbers for users."""
     covered = metrics["coat_ratio"] >= 0.15
-    color_L = metrics["coat_L"] if covered else metrics["all_L"]
-    color_b = metrics["coat_b"] if covered else metrics["all_b"]
-    return (
-        f"L* {color_L:.1f} a* {metrics['body_a']:.1f} b* {color_b:.1f}，"
-        f"能量 {metrics['energy']:.2f}、對比 {metrics['contrast']:.1f}、高光 {metrics['highlight']:.2f}"
-    )
+    if not covered:
+        return "苔偏少"
+    return "苔象已察"
 
 
 def _speckle_ratio(a_vals: list[float], extra: float) -> float:
@@ -3192,9 +3262,7 @@ def analyze_tongue_grid(
         body_stats = layers["body"]
         coat_stats = layers["coat"]
         bias, meaning = tongue_body_from_lab(body_stats, baseline)
-        interpretation = (
-            f"{spec['label']}（{spec['organs']}／{spec['anatomy']}）舌質{bias} → {meaning}（{TEACHING_NOTE}）"
-        )
+        interpretation = f"{spec['label']}（{spec['organs']}）舌質{bias} → {meaning}"
         zone_findings: list[str] = []
 
         if spec["id"] == "bottom":
@@ -3206,11 +3274,8 @@ def analyze_tongue_grid(
             dots = thresh["tip_speckle_min_ratio"] <= speckle <= thresh["tip_speckle_max_ratio"]
             if heat:
                 bias, meaning = "偏紅", "心火盛（實熱）"
-                extra = "，點刺（舌尖高 a* 斑點）" if dots else ""
-                interpretation = (
-                    f"下（心肺／舌尖）a* 相對舌中 {da_center:+.1f}、相對全舌中位 {da_base:+.1f}"
-                    f"{extra} → 心火盛（實熱）（{TEACHING_NOTE}）"
-                )
+                extra = "，點刺" if dots else ""
+                interpretation = f"舌尖偏紅{extra} → 心火盛（實熱）"
                 zone_findings.append(interpretation)
                 remember(("heart",), "strong-hot.png", (("熱證", 2.2), ("實證", 1.6)), 8.0)
                 remember(("lung",), "strong-hot.png", (("熱證", 1.2),), 5.0)
@@ -3218,10 +3283,7 @@ def analyze_tongue_grid(
                     remember(("heart",), "strong-hot.png", (("熱證", 0.8),), 3.0)
             elif vacuity:
                 bias, meaning = "淡白無血色", "心肺氣虛（虛寒）"
-                interpretation = (
-                    f"下（心肺／舌尖）L* 相對全舌中位 {dL_base:+.1f} 且 a* {da_base:+.1f} → "
-                    f"心肺氣虛（虛寒）、淡白無血色（{TEACHING_NOTE}）"
-                )
+                interpretation = "舌尖淡白無血色 → 心肺氣虛（虛寒）"
                 zone_findings.append(interpretation)
                 remember(("heart", "lung"), "weak-cold.png", (("虛證", 2.0), ("寒證", 1.6)), 8.0)
         elif spec["id"] == "center":
@@ -3239,9 +3301,7 @@ def analyze_tongue_grid(
                 scorch = dL_peer <= thresh["center_scorch_dL_vs_peer"]
                 bias = "焦黃苔" if scorch else "黃苔"
                 meaning = "胃腸實熱／濕熱（熱盛傷津）" if scorch else "胃腸實熱／濕熱"
-                interpretation = (
-                    f"中（脾胃／舌中）舌苔 b* 相對他區 {db_peer:+.1f}、L* {dL_peer:+.1f} → {meaning}（{TEACHING_NOTE}）"
-                )
+                interpretation = f"舌中{bias} → {meaning}"
                 zone_findings.append(interpretation)
                 remember(("stomach", "large_intestine"), "strong-hot.png", (("熱證", 2.0), ("實證", 1.6)), 8.0, "coat")
                 remember(("gallbladder",), "strong-hot.png", (("熱證", 1.3),), 4.0, "coat")
@@ -3249,10 +3309,7 @@ def analyze_tongue_grid(
                     remember(("stomach",), DAMP_OVERLAY, (("熱證", 1.4), ("實證", 1.2)), 9.0, "coat")
             elif cold_coat:
                 bias, meaning = "白厚苔", "胃虛寒（寒濕）"
-                interpretation = (
-                    f"中（脾胃／舌中）舌苔 b*={center_coat['b_star']:.1f} 近 0、L* 相對 {dL_peer:+.1f}、S={s_center:.2f} → "
-                    f"胃虛寒（寒濕）、白厚苔（{TEACHING_NOTE}）"
-                )
+                interpretation = "舌中白厚苔 → 胃虛寒（寒濕）"
                 zone_findings.append(interpretation)
                 remember(("stomach",), "weak-cold.png", (("虛證", 1.8), ("寒證", 2.0)), 8.0, "coat")
             else:
@@ -3302,26 +3359,19 @@ def analyze_tongue_grid(
                 and dL_gap >= thresh["root_yin_dL_gap"]
             ):
                 bias, meaning = "剝苔", "腎陰虛（虛熱）"
-                interpretation = (
-                    f"上（腎／舌根）剝苔，露出舌質 a* {exposed['a_star']:.1f}（高於有苔區 {da_coat:+.1f}），"
-                    f"L* 與有苔區相差 {dL_gap:.1f} → 腎陰虛（虛熱）（{TEACHING_NOTE}）"
-                )
+                interpretation = "舌根剝苔 → 腎陰虛（虛熱）"
                 zone_findings.append(interpretation)
                 root_flags.append(interpretation)
                 remember(("kidney",), "weak-hot.png", (("虛證", 1.8), ("熱證", 2.0)), 8.0)
             elif thick_white and coat_visible is not None:
                 bias, meaning = "白厚苔", "命門火衰（腎陽虛）"
-                interpretation = (
-                    f"上（腎／舌根）苔厚白，苔 L* {coat_visible['L']:.1f}、S {coat_visible['s']:.2f}，"
-                    f"舌質 a* 相對舌中 {body_stats['a_star'] - center_body['a_star']:+.1f}、偏淡嫩"
-                    f" → 命門火衰（腎陽虛）（{TEACHING_NOTE}）"
-                )
+                interpretation = "舌根白厚苔、舌質偏淡嫩 → 命門火衰（腎陽虛）"
                 zone_findings.append(interpretation)
                 root_flags.append(interpretation)
                 remember(("kidney",), "weak-cold.png", (("虛證", 1.8), ("寒證", 2.0)), 8.0, "coat")
             else:
                 bias, meaning = "接近周圍", "舌根未見剝苔或厚白苔"
-                interpretation = f"上（腎／舌根）未見剝苔或厚白苔（{TEACHING_NOTE}）"
+                interpretation = "舌根未見剝苔或厚白苔"
         elif spec["id"] in ("left", "right"):
             da_center = body_stats["a_star"] - center_body["a_star"]
             db_center = body_stats["b_star"] - center_body["b_star"]
@@ -3330,26 +3380,19 @@ def analyze_tongue_grid(
             if da_center >= thresh["side_heat_da_vs_center"]:
                 if purple:
                     bias, meaning = "邊紅暗紫", "肝膽濕熱（氣鬱化火）"
-                    interpretation = (
-                        f"{side_name}（肝膽／舌邊）a* 高於舌中 {da_center:+.1f}，b* {db_center:+.1f} 略偏暗紫"
-                        f" → 肝膽濕熱、氣鬱化火（{TEACHING_NOTE}）"
-                    )
+                    interpretation = "舌邊紅暗紫 → 肝膽濕熱、氣鬱化火"
                     remember(("liver", "gallbladder"), "strong-hot.png", (("熱證", 2.0), ("實證", 1.6)), 8.0)
                     remember(("liver", "gallbladder"), DAMP_OVERLAY, (("熱證", 1.2), ("實證", 1.0)), 6.0)
                 else:
                     bias, meaning = "邊紅", "肝火旺"
-                    interpretation = (
-                        f"{side_name}（肝膽／舌邊）a* 高於舌中 {da_center:+.1f} → 肝火旺（{TEACHING_NOTE}）"
-                    )
+                    interpretation = "舌邊偏紅 → 肝火旺"
                     remember(("liver", "gallbladder"), "strong-hot.png", (("熱證", 2.0), ("實證", 1.5)), 8.0)
                 zone_findings.append(interpretation)
                 side_flags.append(interpretation)
             elif da_center <= thresh["side_pale_da_vs_center"]:
                 thin_note = "，並見舌體瘦小" if thin_tongue else ""
                 bias, meaning = "邊淡白", "肝血虛" + ("（舌體瘦小）" if thin_tongue else "")
-                interpretation = (
-                    f"{side_name}（肝膽／舌邊）a* 低於舌中 {da_center:+.1f}{thin_note} → 肝血虛（{TEACHING_NOTE}）"
-                )
+                interpretation = f"舌邊淡白{thin_note} → 肝血虛"
                 zone_findings.append(interpretation)
                 side_flags.append(interpretation)
                 remember(("liver",), "weak-cold.png", (("虛證", 1.8),), 7.0)
@@ -3436,15 +3479,13 @@ def analyze_tongue_grid(
     appearance = classify_tongue_coat_appearance(surface)
     if appearance:
         coat_bias, coat_meaning = appearance["bias"], appearance["meaning"]
-        coat_text = (
-            f"{coat_bias}（{_coat_feature_text(surface)}）→ {coat_meaning}（{TEACHING_NOTE}）"
-        )
+        coat_text = f"{coat_bias} → {coat_meaning}"
         remember(appearance["targets"], appearance["overlay"], appearance["patterns"], appearance["score"], "coat")
         if appearance.get("damp"):
             remember(("stomach",), DAMP_OVERLAY, (("熱證", 1.4), ("實證", 1.2)), 7.0, "coat")
     else:
         coat_bias, coat_meaning = tongue_coat_from_lab(coat_box_stats, peer)
-        coat_text = f"舌苔（全舌疊加，分離後苔像素）{coat_bias} → {coat_meaning}（{TEACHING_NOTE}）"
+        coat_text = f"舌苔{coat_bias} → {coat_meaning}"
         if coat_bias == "黑灰苔":
             remember(("kidney",), "strong-cold.png", (("寒證", 1.8), ("實證", 1.4)), 6.0, "coat")
         elif coat_bias in ("黃苔", "焦黃苔"):
@@ -3654,6 +3695,12 @@ def analyze_tongue_grid(
         "coating_ratio": coating_ratio,
         "coating_ratio_def": TONGUE_COATING_RATIO_DEF,
         "disclaimer": TEACHING_NOTE,
+    }
+    tongue_grid = sanitize_user_prose_tree(tongue_grid)
+    findings = [strip_color_measurement_prose(str(item)) for item in findings]
+    colors = {
+        key: strip_color_measurement_prose(str(val)) if isinstance(val, str) else val
+        for key, val in colors.items()
     }
     return tongue_grid, findings, colors
 

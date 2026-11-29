@@ -361,14 +361,17 @@ fun buildSessionSummary(
         ORGAN_SCORE_META.firstOrNull { it.key == key }?.name ?: key
     },
     organScoresHeading: String = "臟腑平均分（僅有測到的來源）",
+    lang: String = "zh",
 ): String {
     val scores = json.optJSONObject("scores")
     val patterns = json.optJSONObject("patterns")
     if (scores == null && patterns == null && json.optJSONArray("findings") == null) {
         return headingIdle
     }
+    fun L(text: String): String = TcmI18n.localize(text, lang)
+
     val lines = mutableListOf<String>()
-    lines.add("教學示範，非診斷。")
+    lines.add(L("教學示範，非診斷。"))
 
     val health = json.optJSONObject("organ_health")
     val sourceKeys = health?.optJSONArray("source_keys")
@@ -377,7 +380,7 @@ fun buildSessionSummary(
             sourceLabelOf(sourceKeys.optString(i))
         }
         if (names.isNotEmpty()) {
-            lines.add("本場有測來源：" + names.joinToString("、"))
+            lines.add(L("本場有測來源：") + names.joinToString("、"))
         }
     }
 
@@ -412,20 +415,20 @@ fun buildSessionSummary(
         "${organLabel(meta.key)}$label"
     }
     if (flagged.isNotEmpty()) {
-        lines.add("主要證型：" + flagged.joinToString("、"))
+        lines.add(L("主要證型：") + flagged.joinToString("、") { L(it) })
     }
 
     // Face / tongue: short color conclusions only — no cell / Lab / zone prose.
     for (line in faceFinalConclusions(json)) {
-        lines.add(line)
+        lines.add(L(line))
     }
     for (line in tongueFinalConclusions(json)) {
-        lines.add(line)
+        lines.add(L(line))
     }
 
     val advice = json.optString("diet_advice").trim()
     if (advice.isNotBlank()) {
-        lines.add("食療整理：$advice")
+        lines.add(L("食療整理：") + advice)
     }
 
     val findings = json.optJSONArray("findings")
@@ -451,11 +454,16 @@ fun buildSessionSummary(
 /** Drop Lab / YCrCb measurement asides; keep TCM conclusion words. */
 fun stripColorMeasurementProse(text: String): String {
     var s = text.trim()
-    s = s.replace(Regex("""（[^）]*(?:Cr|Cb|Δ[CELab]|ΔE|L\*|a\*|b\*|YCrCb|教學|色澤|健康分)[^）]*）"""), "")
-    s = s.replace(Regex("""\([^)]*(?:Cr|Cb|Δ[CELab]|ΔE|L\*|a\*|b\*|YCrCb)[^)]*\)"""), "")
+    s = s.replace(Regex("""（[^）]*(?:Cr|Cb|Δ[CELab\*]|ΔE|L\*|a\*|b\*|YCrCb|CIELAB|教學|色澤|健康分|#(?:[0-9A-Fa-f]{6}))[^）]*）"""), "")
+    s = s.replace(Regex("""\([^)]*(?:Cr|Cb|Δ[CELab\*]|ΔE|L\*|a\*|b\*|YCrCb|CIELAB|#(?:[0-9A-Fa-f]{6}))[^)]*\)"""), "")
     s = s.replace(Regex("""#[0-9A-Fa-f]{6}"""), "")
     s = s.replace(Regex("""\s*[Δ]?Cr\s*[-+]?\d+(\.\d+)?"""), "")
     s = s.replace(Regex("""\s*[Δ]?Cb\s*[-+]?\d+(\.\d+)?"""), "")
+    s = s.replace(Regex("""[Δ]?L\*\s*[=:]?\s*[-+]?\d+(\.\d+)?"""), "")
+    s = s.replace(Regex("""[Δ]?[ab]\*\s*[=:]?\s*[-+]?\d+(\.\d+)?"""), "")
+    s = s.replace(Regex("""ΔE\*?/?\d*"""), "")
+    s = s.replace("／a*", "")
+    s = s.replace(Regex("""(?:L\*|a\*|b\*|YCrCb|CIELAB)"""), "")
     s = s.replace(Regex("""\s{2,}"""), " ").trim()
     return s.trim('，', ',', '／', '/', ' ', '→', '-')
 }

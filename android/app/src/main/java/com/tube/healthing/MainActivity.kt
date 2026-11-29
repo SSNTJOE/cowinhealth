@@ -2678,6 +2678,7 @@ class MainActivity : AppCompatActivity() {
             },
             organLabel = { key -> UiLang.organName(currentLang(), key) },
             organScoresHeading = t("organScoresHeading"),
+            lang = currentLang(),
         )
     }
 

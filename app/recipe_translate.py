@@ -2,6 +2,10 @@
 
 Titles live on catalog_recipes.name_zh/en/ja/ko.
 Long plain-text fields use recipe_translations (COALESCE fallback to zh baseline).
+
+Calls Gemini via REST generateContent + ``X-goog-api-key`` (official curl shape).
+Default model: gemini-flash-latest (override with GEMINI_MODEL, e.g. gemini-2.5-flash).
+Never log API key values.
 """
 
 from __future__ import annotations
@@ -10,6 +14,9 @@ import hashlib
 import json
 import logging
 import os
+import urllib.error
+import urllib.parse
+import urllib.request
 from pathlib import Path
 from typing import Any
 
@@ -27,11 +34,40 @@ _LANG_NAMES = {
     "ko": "Korean",
 }
 
+# Official Flash aliases; GEMINI_MODEL env overrides the preferred primary.
+DEFAULT_GEMINI_MODEL = "gemini-flash-latest"
+# Tried in order after the preferred model (503 / timeout / 404 → next).
+_FALLBACK_MODELS = (
+    "gemini-flash-latest",
+    "gemini-2.5-flash",
+    "gemini-flash-lite-latest",
+    "gemini-3.5-flash-lite",
+)
+_GEMINI_ENDPOINT = (
+    "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+)
+_GEMINI_TIMEOUT_SEC = 90
+_GEMINI_RETRIES_PER_MODEL = 2
+
 _MISSING_KEY_LOGGED = False
 
 
 def has_gemini_key() -> bool:
     return bool(os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY"))
+
+
+def gemini_model_name() -> str:
+    return (os.getenv("GEMINI_MODEL") or DEFAULT_GEMINI_MODEL).strip() or DEFAULT_GEMINI_MODEL
+
+
+def gemini_model_candidates() -> list[str]:
+    """Preferred model first, then Flash fallbacks (deduped)."""
+    preferred = gemini_model_name()
+    out: list[str] = []
+    for name in (preferred, *_FALLBACK_MODELS):
+        if name and name not in out:
+            out.append(name)
+    return out
 
 
 def log_missing_key_once() -> None:
@@ -62,6 +98,117 @@ def load_glossary() -> dict[str, Any]:
     return {}
 
 
+def _extract_response_text(payload: dict[str, Any]) -> str:
+    """Pull model text from generateContent JSON (candidates[0].content.parts)."""
+    candidates = payload.get("candidates") or []
+    if not candidates:
+        raise RuntimeError("Gemini returned no candidates")
+    parts = ((candidates[0] or {}).get("content") or {}).get("parts") or []
+    chunks = [str(part.get("text") or "") for part in parts if isinstance(part, dict)]
+    text = "".join(chunks).strip()
+    if not text:
+        raise RuntimeError("Gemini returned empty text")
+    return text
+
+
+def _scrub_secret(text: str, api_key: str) -> str:
+    if api_key and api_key in text:
+        return text.replace(api_key, "***")
+    return text
+
+
+def _parse_model_json(raw: str) -> dict[str, Any]:
+    envelope = json.loads(raw)
+    text = _extract_response_text(envelope)
+    # Strip accidental markdown fences if the model ignores responseMimeType.
+    if text.startswith("```"):
+        text = text.strip("`")
+        if text.startswith("json"):
+            text = text[4:]
+        text = text.strip()
+    data = json.loads(text)
+    if not isinstance(data, dict):
+        raise RuntimeError("Gemini returned non-object JSON")
+    return data
+
+
+def _gemini_generate_json_once(prompt: str, model: str, api_key: str) -> dict[str, Any]:
+    """Single POST generateContent with X-goog-api-key (official curl shape)."""
+    url = _GEMINI_ENDPOINT.format(model=urllib.parse.quote(model, safe=""))
+    body = {
+        "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+        "generationConfig": {
+            "temperature": 0.2,
+            "responseMimeType": "application/json",
+            "maxOutputTokens": 8192,
+        },
+    }
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(body).encode("utf-8"),
+        method="POST",
+        headers={
+            "Content-Type": "application/json",
+            "X-goog-api-key": api_key,
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=_GEMINI_TIMEOUT_SEC) as resp:
+            raw = resp.read().decode("utf-8")
+    except urllib.error.HTTPError as exc:
+        detail = ""
+        try:
+            detail = exc.read().decode("utf-8", errors="replace")[:400]
+        except Exception:
+            detail = str(exc.reason)
+        logger.warning(
+            "Gemini HTTP %s model=%s detail=%s",
+            exc.code,
+            model,
+            _scrub_secret(detail, api_key),
+        )
+        raise RuntimeError(f"Gemini HTTP {exc.code}") from exc
+    except Exception as exc:
+        # TimeoutError / URLError — never log key material.
+        logger.warning("Gemini call failed model=%s err=%s", model, type(exc).__name__)
+        raise RuntimeError(f"Gemini {type(exc).__name__}") from exc
+    return _parse_model_json(raw)
+
+
+def _gemini_generate_json(prompt: str) -> dict[str, Any]:
+    """POST generateContent; try preferred Flash then fallbacks on 503/404/timeout."""
+    import time
+
+    api_key = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
+    if not api_key:
+        raise RuntimeError("GEMINI_API_KEY / GOOGLE_API_KEY not set")
+
+    last_err: Exception | None = None
+    for model in gemini_model_candidates():
+        for attempt in range(1, _GEMINI_RETRIES_PER_MODEL + 1):
+            try:
+                data = _gemini_generate_json_once(prompt, model, api_key)
+                if model != gemini_model_name():
+                    logger.info("Gemini used fallback model=%s", model)
+                return data
+            except Exception as exc:  # noqa: BLE001
+                last_err = exc
+                msg = str(exc)
+                retryable = (
+                    "HTTP 503" in msg
+                    or "HTTP 429" in msg
+                    or "Timeout" in msg
+                    or "HTTP 404" in msg
+                )
+                if retryable and attempt < _GEMINI_RETRIES_PER_MODEL and "HTTP 404" not in msg:
+                    time.sleep(1.5 * attempt)
+                    continue
+                # 404 / exhausted retries → next model
+                break
+    assert last_err is not None
+    raise last_err
+
+
 def gemini_translate(
     row: dict[str, Any],
     target_lang: str,
@@ -73,24 +220,16 @@ def gemini_translate(
 
     ``row`` should contain LONG_FIELDS (and optionally ``name`` / name_* for title).
     Returns translated long fields; when include_title, also includes ``name``.
+    Uses REST + ``X-goog-api-key`` (same as official curl); default model
+    ``gemini-flash-latest``.
     """
-    api_key = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
-    if not api_key:
+    if not has_gemini_key():
         raise RuntimeError("GEMINI_API_KEY / GOOGLE_API_KEY not set")
-
-    try:
-        import google.generativeai as genai
-    except ImportError as exc:
-        raise RuntimeError("pip install google-generativeai") from exc
 
     code = normalize_lang(target_lang)
     src = normalize_lang(source_lang)
     if code == src:
         raise ValueError("target_lang must differ from source_lang")
-
-    genai.configure(api_key=api_key)
-    model_name = os.getenv("GEMINI_MODEL", "gemini-2.0-flash")
-    model = genai.GenerativeModel(model_name)
 
     payload: dict[str, str] = {field: str(row.get(field) or "") for field in LONG_FIELDS}
     keys = list(LONG_FIELDS)
@@ -122,17 +261,7 @@ def gemini_translate(
         f"{glossary_note}\n\n"
         + json.dumps(payload, ensure_ascii=False)
     )
-    response = model.generate_content(
-        prompt,
-        generation_config={
-            "response_mime_type": "application/json",
-            "temperature": 0.2,
-        },
-    )
-    text = getattr(response, "text", None) or ""
-    data = json.loads(text)
-    if not isinstance(data, dict):
-        raise RuntimeError("Gemini returned non-object JSON")
+    data = _gemini_generate_json(prompt)
     out = {field: str(data.get(field) or "") for field in LONG_FIELDS}
     if include_title:
         out["name"] = str(data.get("name") or "").strip()

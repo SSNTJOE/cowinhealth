@@ -808,9 +808,10 @@ function renderFaceGrid(grid, previewUrl) {
   }
   const complexion = grid.complexion || {};
   const now = document.getElementById("complexion-now");
-  const lab = complexion.lab || {};
-  now.textContent = complexion.interpretation
-    ? `臉色（${complexion.hex || ""} L${lab.L ?? "–"} a${lab.a ?? "–"} b${lab.b ?? "–"} ${complexion.bias || ""} → ${complexion.pattern || ""}）：${complexion.interpretation}`
+  const bias = stripColorMeasurementProse(complexion.bias || "");
+  const interp = stripColorMeasurementProse(complexion.interpretation || "");
+  now.textContent = (bias || interp)
+    ? localizeTcmText(`臉色：${bias || interp}${interp && interp !== bias ? ` → ${interp}` : ""}`)
     : "";
   const list = document.getElementById("face-cells-list");
   list.innerHTML = "";
@@ -822,16 +823,15 @@ function renderFaceGrid(grid, previewUrl) {
       .map((part) => {
         const where = stripWhere(part);
         const title = where ? `${where}${part.organs}` : (part.organs || "");
-        return `<div><span class="swatch" style="background:${part.hex}"></span>${title} ${part.hex} ${part.bias} → ${part.meaning}</div>`;
+        const meaning = stripColorMeasurementProse(part.meaning || part.bias || "");
+        return `<div><span class="swatch" style="background:${part.hex}"></span>${localizeTcmText(`${title} ${meaning}`)}</div>`;
       })
       .join("");
-    const hsv = cell.hsv || {};
-    const labCell = cell.lab || {};
+    const reading = stripColorMeasurementProse(cell.reading || cell.bias || "");
+    const interpretation = stripColorMeasurementProse(cell.interpretation || "");
     card.innerHTML = `<div><span class="swatch" style="background:${cell.hex}"></span><b>第 ${cell.id} 格 ${cell.name}</b>（${cell.organs}）</div>
-      <div>${cell.hex}　${cell.lab_text || `L${labCell.L ?? "–"} a${labCell.a ?? "–"} b${labCell.b ?? "–"}`}　H${hsv.hue ?? "–"} S${hsv.saturation ?? "–"} V${hsv.value ?? "–"}</div>
-      <div>${cell.health_score != null ? `色差健康分 ${cell.health_score}（ΔE ${cell.delta_e ?? "–"}）` : ""}</div>
-      <div>${cell.reading || cell.bias || ""}</div>
-      <div>${cell.interpretation || ""}</div>${splitHtml}`;
+      <div>${localizeTcmText(reading)}</div>
+      <div>${localizeTcmText(interpretation)}</div>${splitHtml}`;
     list.appendChild(card);
   });
 }
@@ -873,22 +873,20 @@ function renderTongueGrid(grid, previewUrl) {
     box.style.top = (cell.top * 100) + "%";
     box.style.width = ((cell.right - cell.left) * 100) + "%";
     box.style.height = ((cell.bottom - cell.top) * 100) + "%";
-    const labText = cell.lab_text || "";
-    box.innerHTML = `<strong>${cell.label}</strong> ${cell.organs}<br>${cell.anatomy}<br>${labText}<br>${cell.bias || ""}`;
+    const bias = stripColorMeasurementProse(cell.bias || "");
+    box.innerHTML = `<strong>${cell.label}</strong> ${cell.organs}<br>${cell.anatomy}<br>${localizeTcmText(bias)}`;
     overlay.appendChild(box);
   });
   const flagEl = document.getElementById("tongue-tip-flag");
   if (flagEl) {
     const bits = [];
     if (grid.tip_heat_flag && grid.tip_heat_flag_text) {
-      const delta = grid.delta_a_tip_minus_center;
-      const gate = grid.delta_a_threshold;
-      bits.push(`${grid.tip_heat_flag_text}（Δa* 舌尖−舌中 ${delta >= 0 ? "+" : ""}${delta}，門檻 ${gate}；教學示範）`);
+      bits.push(stripColorMeasurementProse(grid.tip_heat_flag_text));
     }
-    if (grid.liver_side_flag_text) bits.push(grid.liver_side_flag_text);
-    if (grid.root_flag_text) bits.push(grid.root_flag_text);
+    if (grid.liver_side_flag_text) bits.push(stripColorMeasurementProse(grid.liver_side_flag_text));
+    if (grid.root_flag_text) bits.push(stripColorMeasurementProse(grid.root_flag_text));
     if (bits.length) {
-      flagEl.textContent = bits.join(" ");
+      flagEl.textContent = localizeTcmText(bits.filter(Boolean).join(" "));
       flagEl.classList.remove("hidden");
     } else {
       flagEl.textContent = "";
@@ -897,33 +895,33 @@ function renderTongueGrid(grid, previewUrl) {
   }
   const coating = grid.coating || {};
   const now = document.getElementById("tongue-coat-now");
-  now.textContent = coating.interpretation
-    ? `第六層舌苔（${coating.hex || ""} ${coating.bias || ""} → ${coating.meaning || ""}）：${coating.interpretation}`
-    : (grid.sixth_note || "");
+  const coatLine = stripColorMeasurementProse(
+    coating.interpretation
+      || (coating.bias ? `${coating.bias} → ${coating.meaning || ""}` : "")
+      || grid.sixth_note
+      || ""
+  );
+  now.textContent = coatLine ? localizeTcmText(`舌苔：${coatLine}`) : "";
   const list = document.getElementById("tongue-cells-list");
   list.innerHTML = "";
   (grid.cells || []).forEach((cell) => {
     const card = document.createElement("div");
     card.className = "face-cell-card";
-    const hsv = cell.hsv || {};
-    const lab = cell.lab || {};
+    const reading = stripColorMeasurementProse(cell.reading || cell.bias || "");
+    const interpretation = stripColorMeasurementProse(cell.interpretation || "");
     card.innerHTML = `<div><span class="swatch" style="background:${cell.hex}"></span><b>${cell.label} ${cell.organs}</b>（${cell.anatomy}）</div>
-      <div>${cell.hex}　${cell.lab_text || `L${lab.L ?? "–"} a${lab.a ?? "–"} b${lab.b ?? "–"}`}　H${hsv.hue ?? "–"} S${hsv.saturation ?? "–"} V${hsv.value ?? "–"}</div>
-      <div>${cell.health_score != null ? `舌質健康分 ${cell.health_score}（ΔE ${cell.delta_e ?? "–"}）；苔 ${cell.coat_health_score ?? "–"}（ΔE ${cell.coat_delta_e ?? "–"}）` : ""}</div>
-      <div>${cell.reading || cell.bias || ""}</div>
-      <div>${cell.interpretation || ""}</div>`;
+      <div>${localizeTcmText(reading)}</div>
+      <div>${localizeTcmText(interpretation)}</div>`;
     list.appendChild(card);
   });
   if (coating.bias) {
     const card = document.createElement("div");
     card.className = "face-cell-card";
-    const hsv = coating.hsv || {};
-    const lab = coating.lab || {};
-    card.innerHTML = `<div><span class="swatch" style="background:${coating.hex}"></span><b>第六層 舌苔</b>（胃／膽／大腸疊加）</div>
-      <div>${coating.hex || ""}　${coating.lab_text || `L${lab.L ?? "–"} a${lab.a ?? "–"} b${lab.b ?? "–"}`}　H${hsv.hue ?? "–"} S${hsv.saturation ?? "–"} V${hsv.value ?? "–"}</div>
-      <div>${coating.health_score != null ? `舌苔健康分 ${coating.health_score}（ΔE ${coating.delta_e ?? "–"}）` : ""}</div>
-      <div>${coating.reading || ""}</div>
-      <div>${coating.interpretation || ""}</div>`;
+    const reading = stripColorMeasurementProse(coating.reading || `${coating.bias} → ${coating.meaning || ""}`);
+    const interpretation = stripColorMeasurementProse(coating.interpretation || "");
+    card.innerHTML = `<div><span class="swatch" style="background:${coating.hex}"></span><b>舌苔</b>（胃／膽／大腸）</div>
+      <div>${localizeTcmText(reading)}</div>
+      <div>${localizeTcmText(interpretation)}</div>`;
     list.appendChild(card);
   }
 }
@@ -1089,11 +1087,16 @@ function isFaceColorTeachingFinding(text) {
 /** Drop Lab / YCrCb measurement asides; keep short TCM conclusion words. */
 function stripColorMeasurementProse(text) {
   let s = String(text || "").trim();
-  s = s.replace(/（[^）]*(?:Cr|Cb|Δ[CELab]|ΔE|L\*|a\*|b\*|YCrCb|教學|色澤|健康分)[^）]*）/g, "");
-  s = s.replace(/\([^)]*(?:Cr|Cb|Δ[CELab]|ΔE|L\*|a\*|b\*|YCrCb)[^)]*\)/g, "");
+  s = s.replace(/（[^）]*(?:Cr|Cb|Δ[CELab\*]|ΔE|L\*|a\*|b\*|YCrCb|CIELAB|教學|色澤|健康分|#(?:[0-9A-Fa-f]{6}))[^）]*）/g, "");
+  s = s.replace(/\([^)]*(?:Cr|Cb|Δ[CELab\*]|ΔE|L\*|a\*|b\*|YCrCb|CIELAB|#(?:[0-9A-Fa-f]{6}))[^)]*\)/g, "");
   s = s.replace(/#[0-9A-Fa-f]{6}/g, "");
   s = s.replace(/\s*[Δ]?Cr\s*[-+]?\d+(\.\d+)?/g, "");
   s = s.replace(/\s*[Δ]?Cb\s*[-+]?\d+(\.\d+)?/g, "");
+  s = s.replace(/[Δ]?L\*\s*[=:]?\s*[-+]?\d+(\.\d+)?/g, "");
+  s = s.replace(/[Δ]?[ab]\*\s*[=:]?\s*[-+]?\d+(\.\d+)?/g, "");
+  s = s.replace(/ΔE\*?\/?\d*/g, "");
+  s = s.replace(/／a\*/g, "");
+  s = s.replace(/(?:L\*|a\*|b\*|YCrCb|CIELAB)/g, "");
   s = s.replace(/\s{2,}/g, " ").trim();
   return s.replace(/^[，,／/\s→\-]+|[，,／/\s→\-]+$/g, "");
 }
@@ -1182,16 +1185,16 @@ function faceFinalConclusions(result) {
     {};
   const bias = String(complexion.bias || "").trim();
   if (bias && bias !== "基本色" && bias !== "色差基準") {
-    out.push(`臉色：${stripColorMeasurementProse(bias)}`);
+    out.push(localizeTcmText(`臉色：${stripColorMeasurementProse(bias)}`));
   } else {
     const dm = ((result && result.organ_health) || {}).day_modalities || {};
     const label = String((dm.face && dm.face.color_label) || "").trim();
-    if (label === "臉色已測" || label === "已測") out.push("臉色：已測");
+    if (label === "臉色已測" || label === "已測") out.push(localizeTcmText("臉色：已測"));
     else if (label && !isLongTeachingDetailFinding(label) && label.length <= 24) {
-      out.push(label.startsWith("臉") ? label : `臉色：${label}`);
+      out.push(localizeTcmText(label.startsWith("臉") ? label : `臉色：${label}`));
     } else if (label) {
       const token = ["實熱", "實寒", "虛熱", "虛寒", "濕氣", "血瘀"].find((t) => label.includes(t));
-      if (token) out.push(`臉色：${token}`);
+      if (token) out.push(localizeTcmText(`臉色：${token}`));
     }
   }
   const lip = String(
@@ -1199,7 +1202,7 @@ function faceFinalConclusions(result) {
   ).trim();
   if (lip) {
     const short = stripColorMeasurementProse(lip.replace(/^唇/, "").trim());
-    if (short) out.push(`唇：${short}`);
+    if (short) out.push(localizeTcmText(`唇：${short}`));
   }
   return out;
 }
@@ -1210,8 +1213,8 @@ function tongueFinalConclusions(result) {
   const colors = (result && result.region_colors) || {};
   const body = stripColorMeasurementProse(colors.tongue_body_color || "");
   const coat = stripColorMeasurementProse(colors.tongue_coat_color || "");
-  if (body) out.push(`舌質：${body}`);
-  if (coat) out.push(`舌苔：${coat}`);
+  if (body) out.push(localizeTcmText(`舌質：${body}`));
+  if (coat) out.push(localizeTcmText(`舌苔：${coat}`));
   if (out.length) return out;
   const dm = ((result && result.organ_health) || {}).day_modalities || {};
   const label = String((dm.tongue && dm.tongue.color_label) || "").trim();
@@ -1221,15 +1224,15 @@ function tongueFinalConclusions(result) {
     if (parts.length >= 2) {
       const bodyPart = stripColorMeasurementProse(parts.find((p) => p.includes("舌質")) || parts[0]);
       const coatPart = stripColorMeasurementProse(parts.find((p) => p.includes("苔")) || parts[1]);
-      out.push(bodyPart.startsWith("舌質") ? bodyPart : `舌質：${bodyPart}`);
-      out.push(
+      out.push(localizeTcmText(bodyPart.startsWith("舌質") ? bodyPart : `舌質：${bodyPart}`));
+      out.push(localizeTcmText(
         coatPart.startsWith("舌苔") || coatPart.startsWith("苔")
           ? (coatPart.startsWith("舌苔") ? coatPart : `舌苔：${coatPart}`)
           : `舌苔：${coatPart}`
-      );
+      ));
     } else {
       const short = stripColorMeasurementProse(label);
-      out.push(short.startsWith("舌") ? short : `舌：${short}`);
+      out.push(localizeTcmText(short.startsWith("舌") ? short : `舌：${short}`));
     }
   }
   return out;
@@ -1365,7 +1368,8 @@ function renderResult(result) {
   renderCircleResultPanel();
   if (result.dominant_color) {
     document.getElementById("color-chip").style.background = result.dominant_color;
-    document.getElementById("color-hex").textContent = result.dominant_color;
+    // Hide #hex numeric teaching; swatch alone is enough.
+    document.getElementById("color-hex").textContent = "";
   }
   const cct = result.color_temperature_k;
   const brightGain = result.brightness_gain;
@@ -1404,7 +1408,9 @@ function renderResult(result) {
   const adviceClean = isFaceColorTeachingFinding(advice) || isLongTeachingDetailFinding(advice)
     ? ""
     : advice;
-  document.getElementById("advice").textContent = adviceClean ? "食療整理：" + adviceClean : "";
+  document.getElementById("advice").textContent = adviceClean
+    ? localizeTcmText("食療整理：") + adviceClean
+    : "";
   const dietLinks = document.getElementById("diet-links") || document.getElementById("links");
   const acuLinks = document.getElementById("acupoint-links") || dietLinks;
   if (dietLinks) dietLinks.innerHTML = "";
