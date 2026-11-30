@@ -4,7 +4,10 @@ Titles live on catalog_recipes.name_zh/en/ja/ko.
 Long plain-text fields use recipe_translations (COALESCE fallback to zh baseline).
 
 Calls Qwen via DashScope OpenAI-compatible ``/chat/completions``.
-Default model: qwen3.7-flash (override with QWEN_MODEL / DASHSCOPE_MODEL).
+Default model: qwen3.7-plus (burns Free Quota Only ~1M tokens).
+On HTTP 403 (free quota exhausted): fail over to qwen3.7-flash.
+Do **not** disable Free Quota Only in the DashScope console — keep it on.
+Override primary with QWEN_MODEL / DASHSCOPE_MODEL.
 Passes ``service_tier="flex"`` (0.8× pricing on supporting gateways).
 Always sends ``extra_body``-equivalent ``enable_thinking=False`` (never omit).
 Never log API key values.
@@ -36,8 +39,10 @@ _LANG_NAMES = {
     "ko": "Korean",
 }
 
-# DashScope / Model Studio OpenAI-compatible id (user Qwen settings).
-DEFAULT_QWEN_MODEL = "qwen3.7-flash"
+# DashScope / Model Studio OpenAI-compatible ids (user Qwen settings).
+# Primary burns Free Quota Only (~1M); flash is paid/backup after HTTP 403.
+DEFAULT_QWEN_MODEL = "qwen3.7-plus"
+FAILOVER_QWEN_MODEL = "qwen3.7-flash"
 DEFAULT_QWEN_BASE_URL = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"
 _QWEN_TIMEOUT_SEC = 660
 _QWEN_RETRIES = 5
@@ -46,6 +51,8 @@ _QWEN_SERVICE_TIER = "flex"
 _QWEN_EXTRA_BODY = {"enable_thinking": False}
 
 _MISSING_KEY_LOGGED = False
+# Sticky process-level failover after free-quota HTTP 403 (keep Free Quota Only on).
+_active_model_override: str | None = None
 
 
 def has_qwen_key() -> bool:
@@ -57,11 +64,26 @@ has_gemini_key = has_qwen_key
 
 
 def qwen_model_name() -> str:
+    if _active_model_override:
+        return _active_model_override
     return (
         (os.getenv("QWEN_MODEL") or os.getenv("DASHSCOPE_MODEL") or DEFAULT_QWEN_MODEL)
         .strip()
         or DEFAULT_QWEN_MODEL
     )
+
+
+def _promote_to_failover(reason: str) -> str:
+    """Stick to flash after free-quota 403; leave Free Quota Only enabled in console."""
+    global _active_model_override
+    _active_model_override = FAILOVER_QWEN_MODEL
+    logger.warning(
+        "Qwen HTTP 403 free-quota exhausted on primary — failover to %s "
+        "(%s). Keep Free Quota Only enabled in console.",
+        FAILOVER_QWEN_MODEL,
+        reason,
+    )
+    return FAILOVER_QWEN_MODEL
 
 
 def qwen_base_url() -> str:
@@ -196,19 +218,31 @@ def _qwen_generate_json_once(prompt: str, model: str, api_key: str) -> dict[str,
 
 
 def _qwen_generate_json(prompt: str) -> dict[str, Any]:
-    """POST chat/completions with 429 exponential backoff (5–10s)."""
+    """POST chat/completions with 429 backoff and 403→flash free-quota failover."""
     api_key = qwen_api_key()
     if not api_key:
         raise RuntimeError("QWEN_API_KEY / DASHSCOPE_API_KEY not set")
 
     model = qwen_model_name()
+    failover_tried = model == FAILOVER_QWEN_MODEL
     last_err: Exception | None = None
-    for attempt in range(1, _QWEN_RETRIES + 1):
+    attempt = 1
+    while attempt <= _QWEN_RETRIES:
         try:
             return _qwen_generate_json_once(prompt, model, api_key)
         except Exception as exc:  # noqa: BLE001
             last_err = exc
             msg = str(exc)
+            # Free Quota Only exhausted → sticky flash; leave console Free Quota Only on.
+            if (
+                "HTTP 403" in msg
+                and not failover_tried
+                and model != FAILOVER_QWEN_MODEL
+            ):
+                model = _promote_to_failover(msg)
+                failover_tried = True
+                attempt = 1
+                continue
             retryable = (
                 "HTTP 429" in msg
                 or "HTTP 503" in msg
@@ -218,13 +252,15 @@ def _qwen_generate_json(prompt: str) -> dict[str, Any]:
             if retryable and attempt < _QWEN_RETRIES:
                 delay = _backoff_seconds(attempt)
                 logger.info(
-                    "Qwen retry attempt=%s/%s sleep=%.1fs reason=%s",
+                    "Qwen retry attempt=%s/%s model=%s sleep=%.1fs reason=%s",
                     attempt,
                     _QWEN_RETRIES,
+                    model,
                     delay,
                     msg,
                 )
                 time.sleep(delay)
+                attempt += 1
                 continue
             break
     assert last_err is not None
