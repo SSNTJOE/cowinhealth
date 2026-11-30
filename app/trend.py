@@ -38,12 +38,15 @@ def build_trend(rows: list[dict], include_uterus: bool = True) -> dict:
             try:
                 score = int(raw)
             except (TypeError, ValueError):
-                score = 5
+                continue
+            # 0 / negative = no real source that session; skip invented defaults.
+            if score < 1:
+                continue
             points.append({"t": iso_time(row.get("record_date")), "y": score})
         organs.append({**spec, "points": points})
     return {
         "y_min": 1,
         "y_max": 10,
-        "y_label": "健康度（本場有拍：臉+舌質+舌苔[+大便][+尿尿][+脈]平均；近正常 ΔE*→10，ΔE_ref≈20→1；8–10 健康）",
+        "y_label": "健康度（本場有拍：臉+舌質+舌苔[+大便][+尿尿][+脈]平均；近正常→10；8–10 健康）",
         "organs": organs,
     }
