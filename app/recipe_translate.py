@@ -4,8 +4,9 @@ Titles live on catalog_recipes.name_zh/en/ja/ko.
 Long plain-text fields use recipe_translations (COALESCE fallback to zh baseline).
 
 Calls Qwen via DashScope OpenAI-compatible ``/chat/completions``.
-Default model: qwen3-30b-a3b (override with QWEN_MODEL / DASHSCOPE_MODEL).
+Default model: qwen3.7-flash (override with QWEN_MODEL / DASHSCOPE_MODEL).
 Passes ``service_tier="flex"`` (0.8× pricing on supporting gateways).
+Always sends ``extra_body``-equivalent ``enable_thinking=False`` (never omit).
 Never log API key values.
 """
 
@@ -35,12 +36,14 @@ _LANG_NAMES = {
     "ko": "Korean",
 }
 
-# DashScope / Model Studio OpenAI-compatible id (exact per Alibaba docs).
-DEFAULT_QWEN_MODEL = "qwen3-30b-a3b"
+# DashScope / Model Studio OpenAI-compatible id (user Qwen settings).
+DEFAULT_QWEN_MODEL = "qwen3.7-flash"
 DEFAULT_QWEN_BASE_URL = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"
 _QWEN_TIMEOUT_SEC = 660
 _QWEN_RETRIES = 5
 _QWEN_SERVICE_TIER = "flex"
+# OpenAI SDK: extra_body={"enable_thinking": False} — CRITICAL, never omit.
+_QWEN_EXTRA_BODY = {"enable_thinking": False}
 
 _MISSING_KEY_LOGGED = False
 
@@ -149,6 +152,8 @@ def _backoff_seconds(attempt: int) -> float:
 def _qwen_generate_json_once(prompt: str, model: str, api_key: str) -> dict[str, Any]:
     """Single POST /chat/completions (OpenAI-compatible DashScope)."""
     url = f"{qwen_base_url()}/chat/completions"
+    # Mirrors OpenAI SDK kwargs: response_format, temperature, service_tier,
+    # plus extra_body={"enable_thinking": False} merged into the JSON body.
     body = {
         "model": model,
         "messages": [{"role": "user", "content": prompt}],
@@ -156,8 +161,7 @@ def _qwen_generate_json_once(prompt: str, model: str, api_key: str) -> dict[str,
         "max_tokens": 8192,
         "response_format": {"type": "json_object"},
         "service_tier": _QWEN_SERVICE_TIER,
-        # Required for non-streaming Qwen3 hybrid-thinking models on DashScope.
-        "enable_thinking": False,
+        **_QWEN_EXTRA_BODY,
     }
     req = urllib.request.Request(
         url,
