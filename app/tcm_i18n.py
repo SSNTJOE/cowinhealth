@@ -34,6 +34,11 @@ BIAS_I18N: dict[str, dict[str, str]] = {
     "已測": {"en": "Checked", "ja": "測定済", "ko": "측정됨"},
     "健康": {"en": "Healthy", "ja": "健康", "ko": "건강"},
     "待觀察": {"en": "Watch", "ja": "経過観察", "ko": "관찰 필요"},
+    "實證熱證": {"en": "Excess heat", "ja": "実証熱証", "ko": "실증 열증"},
+    "實證寒證": {"en": "Excess cold", "ja": "実証寒証", "ko": "실증 한증"},
+    "虛證熱證": {"en": "Deficiency heat", "ja": "虚証熱証", "ko": "허증 열증"},
+    "虛證寒證": {"en": "Deficiency cold", "ja": "虚証寒証", "ko": "허증 한증"},
+    "濕氣較重": {"en": "Dampness", "ja": "湿が強い", "ko": "습이 무거움"},
     "基本色": {"en": "Baseline", "ja": "基準色", "ko": "기준색"},
 }
 

@@ -916,6 +916,20 @@ class MainActivity : AppCompatActivity() {
         }
         binding.preview.scaleX = zoom
         binding.preview.scaleY = zoom
+        refreshAlignHint(mode)
+    }
+
+    /** Camera overlay guide copy under the shot buttons (matches web #align-hint). */
+    private fun refreshAlignHint(kind: String = alignKind) {
+        val mode = CameraFacing.normalize(kind)
+        val key = when (mode) {
+            CameraFacing.TONGUE -> "alignHintTongue"
+            CameraFacing.STOOL -> "alignHintStool"
+            CameraFacing.URINE -> "alignHintUrine"
+            else -> "alignHintFace"
+        }
+        binding.circleNote.text = t(key)
+        binding.circleNote.visibility = View.VISIBLE
     }
 
     private fun captureAligned(kind: String) {
@@ -923,11 +937,11 @@ class MainActivity : AppCompatActivity() {
         if (alignKind != mode) {
             showAlign(mode)
             val message = when (mode) {
-                CameraFacing.FACE -> "臉部黃框已變窄、預覽放大兩倍，對準黃線後再按一次"
-                CameraFacing.TONGUE -> "舌頭預覽已放大兩倍，對準黃框後再按一次"
-                CameraFacing.STOOL -> "已切換後置鏡頭拍大便，對準後再按一次"
-                CameraFacing.URINE -> "已切換後置鏡頭拍尿尿，對準後再按一次"
-                else -> "已切換鏡頭，對準後再按一次"
+                CameraFacing.FACE -> t("alignReadyFace")
+                CameraFacing.TONGUE -> t("alignReadyTongue")
+                CameraFacing.STOOL -> t("alignReadyStool")
+                CameraFacing.URINE -> t("alignReadyUrine")
+                else -> t("alignReadyGeneric")
             }
             Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
             return
@@ -1570,8 +1584,7 @@ class MainActivity : AppCompatActivity() {
         binding.shotTongue.text = t("shotTongue")
         binding.shotStool.text = t("shotStool")
         binding.shotUrine.text = t("shotUrine")
-        binding.circleNote.text = ""
-        binding.circleNote.visibility = View.GONE
+        refreshAlignHint(alignKind)
         binding.openPulse.text = t("openPulse")
         binding.save.text = t("save")
         binding.bodyHeading.text = t("bodyHeading")
@@ -1933,8 +1946,9 @@ class MainActivity : AppCompatActivity() {
                     orientation = LinearLayout.VERTICAL
                     layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 }
+                val slotLabel = UiLang.mealSlotLabel(this, meal.optString("meal_slot"))
                 val main = TextView(this).apply {
-                    text = "${meal.optString("meal_slot")} · $recipeName × ${meal.optDouble("servings", 1.0)}$kcalText"
+                    text = "$slotLabel · $recipeName × ${meal.optDouble("servings", 1.0)}$kcalText"
                     textSize = 13f
                 }
                 mainCol.addView(main)
@@ -3846,16 +3860,23 @@ class MainActivity : AppCompatActivity() {
             method to row.optString("method")
         ).filter { it.second.isNotBlank() }
             .joinToString("\n\n") { it.first + "\n" + it.second }
-        val bottom = listOf(
+        // Prefer nutrients object so names/units follow UI lang (API nutrient_line is zh-only).
+        val nutrientSummary = UiLang.formatNutrientSummaryLine(this, row.optJSONObject("nutrients"))
+            .ifBlank { row.optString("nutrient_line") }
+        val bottomParts = mutableListOf<String>()
+        listOf(
             benefit to row.optString("benefit"),
             ban to row.optString("ban"),
             nutrient to row.optString("nutrient"),
             allergens to row.optString("allergens")
         ).filter { it.second.isNotBlank() }
-            .joinToString("\n\n") { it.first + "\n" + it.second } +
-            "\n\n" + t("教學示範，非診斷。", "Teaching demo, not a diagnosis.", "教材デモであり診断ではありません。", "교육 시연이며 진단이 아닙니다.")
+            .forEach { bottomParts.add(it.first + "\n" + it.second) }
+        if (nutrientSummary.isNotBlank()) bottomParts.add(nutrientSummary)
+        bottomParts.add(
+            t("教學示範，非診斷。", "Teaching demo, not a diagnosis.", "教材デモであり診断ではありません。", "교육 시연이며 진단이 아닙니다.")
+        )
         binding.recipeDetailTop.text = top
-        binding.recipeDetail.text = bottom
+        binding.recipeDetail.text = bottomParts.joinToString("\n\n")
         renderAffiliatePanels(row)
     }
 
@@ -3931,8 +3952,9 @@ class MainActivity : AppCompatActivity() {
             if (meta.femaleOnly && !female) return@forEach
             val score = scores?.optInt(meta.scoreKey, -1)?.takeIf { it >= 0 }
             val rawPattern = patterns?.optString(meta.patternKey).orEmpty()
-            val label = patternDisplayLabel(score, rawPattern)
-            val name = UiLang.organName(currentLang(), meta.key)
+            val lang = currentLang()
+            val label = patternDisplayLabel(score, rawPattern, lang)
+            val name = UiLang.organName(lang, meta.key)
             if (score != null) scoreBits.add("$name$score")
             if (label.isNotBlank()) patternBits.add("$name$label")
         }

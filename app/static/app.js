@@ -13,7 +13,8 @@ let lastTonguePreviewUrl = null;
 /** Matches --align-* on #camera-stage (fractions of the stage). Video, yellow frame, and dim hole share this box. */
 const ALIGN_FRAMES = {
   face: { left: 0.275, top: 0.10, width: 0.45, height: 0.80, zoom: 2, yBias: 0 },
-  tongue: { left: 0.36, top: 0.22, width: 0.28, height: 0.52, zoom: 3.7, yBias: 0.08 },
+  /* Body 0.36×0.28; top flared ±width/6 → left 0.36-0.28/6, width 0.28×4/3. */
+  tongue: { left: 0.36 - 0.28 / 6, top: 0.22, width: 0.28 * 4 / 3, height: 0.52, zoom: 3.7, yBias: 0.08 },
   stool: { left: 0.27, top: 0.14, width: 0.46, height: 0.72, zoom: 2, yBias: 0 },
   urine: { left: 0.27, top: 0.14, width: 0.46, height: 0.72, zoom: 2, yBias: 0 },
 };
@@ -710,11 +711,13 @@ function drawOrgans(result) {
     const opacity = SYNDROME_STICKERS.has(file) ? syndromeStickerOpacity(score) : 1;
     if (opacity <= 0) return;
     const pattern = (result.patterns && result.patterns[org.pattern]) || "";
+    const name = organDisplayName(org);
+    const patternLoc = typeof localizeTcmText === "function" ? localizeTcmText(pattern) : pattern;
     org.spots.forEach((spot) => {
       const img = document.createElement("img");
       img.className = "sticker";
       img.src = "/media/" + file;
-      img.alt = org.name + pattern;
+      img.alt = name + patternLoc;
       img.style.left = spot.x + "%";
       img.style.top = spot.y + "%";
       img.style.opacity = String(opacity);
@@ -723,7 +726,7 @@ function drawOrgans(result) {
       label.className = "sticker-label";
       label.style.left = spot.x + "%";
       label.style.top = spot.y + "%";
-      label.textContent = org.name;
+      label.textContent = name;
       box.appendChild(label);
     });
   });
@@ -1004,9 +1007,18 @@ function hidesSpleenStomachPatternList(text) {
 function patternLabel(score, pattern) {
   if (!isRealOrganScore(score)) return "";
   const n = Number(score);
-  if (n >= 8) return "健康";
-  if (n === 5 && (pattern === "未定" || pattern == null || pattern === "")) return "待觀察";
-  return pattern || "";
+  let zh = "";
+  if (n >= 8) zh = "健康";
+  else if (n === 5 && (pattern === "未定" || pattern == null || pattern === "")) zh = "待觀察";
+  else zh = pattern || "";
+  if (!zh) return "";
+  return typeof localizeTcmText === "function" ? localizeTcmText(zh) : zh;
+}
+
+function organDisplayName(org) {
+  if (!org) return "";
+  const fromKey = typeof organUiLabel === "function" ? organUiLabel(org.key) : "";
+  return fromKey || org.name || org.key || "";
 }
 
 function renderScoreCards(result) {
@@ -1016,16 +1028,18 @@ function renderScoreCards(result) {
   visibleOrgans().forEach((org) => {
     const div = document.createElement("div");
     div.className = "score";
+    const name = organDisplayName(org);
     const score = result.scores ? result.scores[org.score] : result[org.score];
     const rawPattern = result.patterns ? result.patterns[org.pattern] : result[org.pattern];
     if (!isRealOrganScore(score)) {
       const prompt = organShootPrompt(result, org);
+      const promptLoc = typeof localizeTcmText === "function" ? localizeTcmText(prompt) : prompt;
       div.classList.add("score-missing");
-      div.innerHTML = `<span>${org.name}</span><b class="shoot-prompt">${prompt}</b>`;
+      div.innerHTML = `<span>${name}</span><b class="shoot-prompt">${promptLoc}</b>`;
       scores.appendChild(div);
       return;
     }
-    div.innerHTML = `<span>${org.name}</span><b>${shownScore(score)}</b><small>${patternLabel(score, rawPattern)}</small>`;
+    div.innerHTML = `<span>${name}</span><b>${shownScore(score)}</b><small>${patternLabel(score, rawPattern)}</small>`;
     scores.appendChild(div);
   });
 }
@@ -1620,14 +1634,9 @@ function findRecipeByTypedName(typed) {
 }
 
 function formatRecipeNutrients(nutrients) {
-  if (!nutrients || typeof nutrients !== "object") return "";
-  const parts = [];
-  for (const [key, raw] of Object.entries(nutrients)) {
-    const value = Number(raw);
-    if (!Number.isFinite(value) || value === 0) continue;
-    parts.push(`${key} ${value}`);
-  }
-  return parts.join("、");
+  return typeof formatNutrientSummaryLine === "function"
+    ? formatNutrientSummaryLine(nutrients)
+    : "";
 }
 
 let recipeEnsureSeq = 0;
@@ -1988,7 +1997,8 @@ function showSelectedRecipe(extraNote) {
   // Recipe affiliate card sits visually below steps (method).
   renderRecipeAffiliate(row.affiliate);
   let rest = afterAffiliate.map((item) => uiText(item[0]) + "\n" + item[1]).join("\n\n");
-  const nutrientLine = row.nutrient_line || formatRecipeNutrients(row.nutrients);
+  // Prefer client-side formatting so names/units follow UI lang (API nutrient_line is zh-only).
+  const nutrientLine = formatRecipeNutrients(row.nutrients) || row.nutrient_line || "";
   if (nutrientLine) rest = (rest ? rest + "\n\n" : "") + nutrientLine;
   if (row.body_still_zh && getUiLang() !== "zh") {
     rest = (rest ? rest + "\n\n" : "") + uiText("bodyStillZh");
@@ -2850,7 +2860,10 @@ function renderMealDay() {
       const kcal = meal.nutrients && meal.nutrients["每日熱量(大卡)"];
       const title = document.createElement("div");
       title.className = "meal-item-title";
-      title.textContent = `${meal.meal_slot} · ${meal.recipe_name || ""} × ${meal.servings}`
+      const slotLabel = typeof localizeMealSlot === "function"
+        ? localizeMealSlot(meal.meal_slot)
+        : (meal.meal_slot || "");
+      title.textContent = `${slotLabel} · ${meal.recipe_name || ""} × ${meal.servings}`
         + (kcal != null ? ` · ${Math.round(kcal)} kcal` : "");
       main.appendChild(title);
       const methodUrl = (meal.method_url || "").trim();
@@ -3710,6 +3723,13 @@ bindUiLang(() => {
     if (lastTrendData) renderTrend(lastTrendData);
     if (mealDayData) renderMealDay();
     if (mealMonthData) renderMealCalendarGrid();
+    const mealMsg = document.getElementById("meal-msg");
+    if (mealMsg && mealMsg.classList.contains("ok")) {
+      const text = String(mealMsg.textContent || "").trim();
+      const which = ["mealAdded", "mealDeleted"].find((key) =>
+        ["zh", "en", "ja", "ko"].some((lang) => text === uiTextForLang(lang, key)));
+      if (which) mealMsg.textContent = uiText(which);
+    }
   }
 });
 

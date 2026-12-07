@@ -188,7 +188,7 @@ fun applyBodyOverlays(
             img.y = h * spot.y - size / 2f
             container.addView(img, lp)
             val label = TextView(ctx)
-            label.text = spot.name
+            label.text = UiLang.organName(ctx, spot.key)
             label.textSize = 10f
             label.x = w * spot.x - 20
             label.y = h * spot.y + size / 3f
@@ -249,11 +249,16 @@ fun bindSyndromeLegend(
     }.start()
 }
 
-fun patternDisplayLabel(score: Int?, pattern: String?): String {
-    val n = score ?: return pattern.orEmpty()
-    if (n >= 8) return "健康"
-    if (n == 5 && (pattern.isNullOrBlank() || pattern == "未定")) return "待觀察"
-    return pattern.orEmpty()
+fun patternDisplayLabel(score: Int?, pattern: String?, lang: String = "zh"): String {
+    val n = score
+    val zh = when {
+        n == null -> pattern.orEmpty()
+        n >= 8 -> "健康"
+        n == 5 && (pattern.isNullOrBlank() || pattern == "未定") -> "待觀察"
+        else -> pattern.orEmpty()
+    }
+    if (zh.isBlank()) return ""
+    return TcmI18n.localize(zh, lang)
 }
 
 /** Default shoot prompts when server omits missing_source_prompts (offline / old records). */
@@ -295,9 +300,11 @@ fun bindOrganScores(
         ORGAN_SCORE_META.firstOrNull { it.key == key }?.name ?: key
     },
     organHealth: JSONObject? = null,
+    lang: String = "zh",
 ) {
     grid.removeAllViews()
     val ctx = grid.context
+    val uiLang = lang.ifBlank { AppLocale.currentUiLang(ctx) }
     ORGAN_SCORE_META.forEach { meta ->
         if (meta.femaleOnly && !female) return@forEach
         val score = when {
@@ -306,7 +313,7 @@ fun bindOrganScores(
             else -> null
         }
         val rawPattern = patterns?.optString(meta.patternKey).orEmpty()
-        val pattern = patternDisplayLabel(score, rawPattern)
+        val pattern = patternDisplayLabel(score, rawPattern, uiLang)
         val cell = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(8, 8, 8, 8)
@@ -319,7 +326,7 @@ fun bindOrganScores(
         })
         if (score == null) {
             cell.addView(TextView(ctx).apply {
-                text = organShootPrompt(meta.key, meta.scoreKey, organHealth)
+                text = TcmI18n.localize(organShootPrompt(meta.key, meta.scoreKey, organHealth), uiLang)
                 textSize = 12f
                 setTypeface(typeface, android.graphics.Typeface.BOLD)
                 setTextColor(Color.parseColor("#616161"))
