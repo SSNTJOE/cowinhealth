@@ -38,7 +38,15 @@ from .health_flags import (
 )
 from .nutrient_targets import lookup_targets
 from .recipe_ensure import ensure_recipe
-from .recipes import TEACHING_DISCLAIMER, filter_recipes, find_recipes_by_name, split_csv, usable_countries
+from .recipes import (
+    HEALTH_FILTER_REJECT_NOTE,
+    TEACHING_DISCLAIMER,
+    filter_recipes,
+    find_recipes_by_name,
+    recipe_blocked_by_health,
+    split_csv,
+    usable_countries,
+)
 from .security import (
     assert_allowed_columns,
     assert_allowed_table,
@@ -1031,17 +1039,22 @@ def _api_recipes_create_or_ensure(
 
     On create/update, enqueue non-blocking Gemini translation for the other
     three UI langs (name_* + recipe_translations). Missing API key → skip quietly.
+
+    After resolve/create, hard-filter against the signed-in user's allergies and
+    special diseases (same recipe_excluded rules as /api/recipes) so diet article
+    / video candidates are never shown or used when unsafe.
     """
     from .locale import resolve_ui_lang
     from .recipe_translate import schedule_recipe_translate
     from .recipes import normalize_lang
 
+    profile = None
     if request is not None:
         preferred = None
         user_id = current_user_id(request)
         if user_id:
-            user = fetch_user(user_id) or {}
-            preferred = user.get("preferred_lang")
+            profile = fetch_user(user_id) or {}
+            preferred = profile.get("preferred_lang")
         lang = resolve_ui_lang(request, lang, preferred_lang=preferred)
     else:
         lang = normalize_lang(lang)
@@ -1057,6 +1070,35 @@ def _api_recipes_create_or_ensure(
         raise HTTPException(status_code=500, detail=str(exc)) from exc
     except OSError as exc:
         raise HTTPException(status_code=500, detail=f"寫入食譜資料失敗：{exc}") from exc
+
+    if isinstance(result, dict) and result.get("recipe") and profile is not None:
+        allergy_list = user_allergies(profile)
+        condition_list = user_conditions(profile)
+        if allergy_list or condition_list:
+            try:
+                blocked = recipe_blocked_by_health(
+                    result["recipe"],
+                    allergies=allergy_list,
+                    conditions=condition_list,
+                    by_body=False,
+                )
+            except Exception:
+                blocked = False
+            if blocked:
+                return {
+                    "created": False,
+                    "updated": False,
+                    "rejected": True,
+                    "reason": "health_filter",
+                    "partial": False,
+                    "country_corrected": bool(result.get("country_corrected")),
+                    "recipe": None,
+                    "foods_added": [],
+                    "note": HEALTH_FILTER_REJECT_NOTE,
+                    "disclaimer": TEACHING_DISCLAIMER,
+                    "allergies": allergy_list,
+                    "conditions": condition_list,
+                }
 
     if background_tasks is not None and isinstance(result, dict):
         recipe = result.get("recipe") or {}
@@ -1695,6 +1737,7 @@ async def analyze(
             "diet_video_url": "",
             "diet_query": "",
             "diet_video_query": "",
+            "diet_recipes": [],
             "acupoint_url": "",
             "acupoint_video_url": "",
             "acupoint_query": "",
@@ -1714,6 +1757,7 @@ async def analyze(
     result["diet_query"] = advice.get("diet_query")
     result["diet_video_query"] = advice.get("diet_video_query")
     result["diet_video_url"] = advice.get("diet_video_url")
+    result["diet_recipes"] = advice.get("diet_recipes") or []
     result["acupoint_query"] = advice.get("acupoint_query")
     result["acupoint_video_query"] = advice.get("acupoint_video_query")
     result["acupoint_video_url"] = advice.get("acupoint_video_url")

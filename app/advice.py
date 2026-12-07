@@ -8,6 +8,7 @@ from html import unescape
 from typing import Any
 
 from .health_flags import allergy_exclude_tokens
+from .recipes import CONDITION_BAN_TOKENS, search_diet_safe_recipes
 from .syndrome import ORGAN_META
 
 USER_AGENT = "Health-ing/1.0 (educational demo)"
@@ -174,6 +175,24 @@ def allergy_excludes(allergies: list[str]) -> list[str]:
             tokens.append(f"-{word}")
             if len(seen) >= 8:
                 break
+    return tokens
+
+
+def condition_excludes(conditions: list[str] | None) -> list[str]:
+    """Soft Google excludes from CONDITION_BAN_TOKENS (hard filter is local)."""
+    tokens: list[str] = []
+    seen: set[str] = set()
+    for label in conditions or []:
+        key = str(label or "").strip()
+        if not key:
+            continue
+        for word in CONDITION_BAN_TOKENS.get(key, (key,)):
+            if not word or word in seen:
+                continue
+            seen.add(word)
+            tokens.append(f"-{word}")
+            if len(tokens) >= 4:
+                return tokens
     return tokens
 
 
@@ -394,7 +413,7 @@ def enrich_stored_advice(
         if tok and tok not in {"食譜", "影片", "穴道", "圖片"} and not tok.startswith("-") and not tok.startswith("不含")
     ][:3]
     if not diet_query:
-        diet_query = diet_article_search_query(diag_tokens, conditions)
+        diet_query = diet_article_search_query(diag_tokens, conditions, allergies)
     if not diet_video_query:
         diet_video_query = diet_video_search_query(diag_tokens or diet_query.split(), conditions, allergies)
     if not acu_query:
@@ -478,17 +497,24 @@ def special_disease_keywords(conditions: list[str] | None, *, limit: int = 2) ->
 def diet_article_search_query(
     diagnosis: list[str],
     conditions: list[str],
+    allergies: list[str] | None = None,
     *,
     aux_keywords: list[str] | None = None,
 ) -> str:
-    """食譜文章 → Google Search: 食譜 + 特殊疾病 + 今日症狀／五臟六腑。"""
+    """食譜文章 → Google Search soft query (hard filter is local diet_recipes).
+
+    Includes special-disease labels plus allergen / condition soft excludes so
+    article search matches video intent; local candidates still use recipe_excluded.
+    """
     parts = [
         "食譜",
         *special_disease_keywords(conditions, limit=2),
         *diagnosis[:3],
         *(aux_keywords or [])[:1],
+        *allergy_excludes(allergies or [])[:4],
+        *condition_excludes(conditions)[:2],
     ]
-    return _clip_query(parts, max_len=56) or "食譜"
+    return _clip_query(parts, max_len=72) or "食譜"
 
 
 def diet_video_search_query(
@@ -496,13 +522,14 @@ def diet_video_search_query(
     conditions: list[str],
     allergies: list[str],
 ) -> str:
-    """食譜影片 → 食譜 + 影片 + 特殊疾病 + 症狀／判斷，並避開過敏原。"""
+    """食譜影片 → soft Google query; hard filter is local diet_recipes."""
     parts = [
         "食譜",
         "影片",
         *special_disease_keywords(conditions, limit=2),
         *diagnosis[:3],
         *allergy_excludes(allergies)[:4],
+        *condition_excludes(conditions)[:2],
     ]
     return _clip_query(parts) or "食譜 影片"
 
@@ -545,13 +572,12 @@ def diet_search_query(
     session_keywords: list[str] | None = None,
     week_keywords: list[str] | None = None,
 ) -> str:
-    """Legacy alias → 食譜文章（Google AI concise）. allergies ignored here."""
+    """Legacy alias → 食譜文章 soft query (allergens included; hard filter local)."""
     primary = list(primary_keywords or [])
     aux = _merge_unique(aux_keywords or [], session_keywords or [], week_keywords or [], limit=1)
     if not primary and base:
         primary = [tok for tok in str(base).split() if tok][:3]
-    _ = allergies  # articles stay allergen-free for Gemini-style prompts
-    return diet_article_search_query(primary, conditions, aux_keywords=aux)
+    return diet_article_search_query(primary, conditions, allergies, aux_keywords=aux)
 
 
 def acupoint_search_query(
@@ -627,7 +653,7 @@ def build_advice(
     *,
     result: dict[str, Any] | None = None,
     week_records: list[dict[str, Any]] | None = None,
-) -> dict[str, str]:
+) -> dict[str, Any]:
     conditions = conditions or []
     allergies = allergies or []
     diagnosis = diagnosis_result_keywords(
@@ -639,11 +665,38 @@ def build_advice(
         limit=1,
     )
     # Four structured intents (aligned with Android SearchLinks labels).
-    diet_query = diet_article_search_query(diagnosis, conditions, aux_keywords=diet_aux)
+    # Soft Google queries stay for browsing; hard filter is local diet_recipes.
+    diet_query = diet_article_search_query(
+        diagnosis, conditions, allergies, aux_keywords=diet_aux
+    )
     diet_video_query = diet_video_search_query(diagnosis, conditions, allergies)
     acupoint_query = acupoint_image_search_query(diagnosis, conditions)
     acupoint_video_query = acupoint_video_search_query(diagnosis, conditions)
-    snippet = fetch_snippet(diet_query)
+    # Shared hard-filtered catalog candidates for article + video paths.
+    diet_keywords = _merge_unique(
+        special_disease_keywords(conditions, limit=2),
+        diagnosis[:3],
+        diet_aux,
+        limit=6,
+    )
+    diet_recipes: list[dict[str, Any]] = []
+    try:
+        diet_recipes = search_diet_safe_recipes(
+            diet_keywords,
+            allergies=allergies,
+            conditions=conditions,
+            limit=8,
+        )
+    except Exception:
+        diet_recipes = []
+    snippet = ""
+    if diet_recipes:
+        names = [str(r.get("name") or "").strip() for r in diet_recipes[:3]]
+        names = [n for n in names if n]
+        if names:
+            snippet = clip50("建議參考：" + "、".join(names) + "。教學參考非診斷。")
+    if not snippet:
+        snippet = fetch_snippet(diet_query)
     if not snippet:
         snippet = clip50(
             local_fallback(findings, (symptoms or "") + (discomfort or ""), conditions, allergies)
@@ -658,6 +711,7 @@ def build_advice(
         "diet_video_url": diet_video_url,
         "diet_query": diet_query,
         "diet_video_query": diet_video_query,
+        "diet_recipes": diet_recipes,
         "acupoint_url": acupoint_url,
         "acupoint_video_url": acupoint_video_url,
         "acupoint_query": acupoint_query,

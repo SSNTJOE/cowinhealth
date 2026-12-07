@@ -16,9 +16,11 @@ import android.widget.Toast
 /**
  * Structured Google Search queries (not Gemini / Copilot).
  *
- * Intent shapes (server [advice.py] builds the same):
- * - 食譜文章: 食譜 + 特殊疾病 + 今日症狀（無症狀則五臟六腑判斷）
- * - 食譜影片: 食譜 + 影片 + … − allergens
+ * Soft query shapes (server [advice.py] builds the same). Hard disease/allergen
+ * filtering for recipe candidates is server-side via recipe_excluded /
+ * diet_recipes and /api/recipes/ensure — Google soft −keywords alone are not enough.
+ * - 食譜文章: 食譜 + 特殊疾病 + 今日症狀（無症狀則五臟六腑判斷）+ allergen excludes
+ * - 食譜影片: 食譜 + 影片 + … − allergens / condition bans
  * - 穴道照片: 穴道 + 照片 + …
  * - 穴道影片: 穴道 + 影片 + …
  */

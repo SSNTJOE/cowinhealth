@@ -1272,3 +1272,130 @@ def find_recipes_by_name(
         "recipes": recipes,
         "disclaimer": TEACHING_DISCLAIMER,
     }
+
+
+HEALTH_FILTER_REJECT_NOTE = (
+    "此食譜含有您的過敏原，或禁忌不符合您的特殊疾病限制，已從建議中排除。"
+)
+
+
+def recipe_blocked_by_health(
+    row: dict | None,
+    allergies: list[str] | None = None,
+    conditions: list[str] | None = None,
+    *,
+    patterns: dict[str, str] | None = None,
+    scores: dict | None = None,
+    female: bool = False,
+    by_body: bool = False,
+    foods: dict[str, dict[str, str]] | None = None,
+) -> bool:
+    """Hard exclude via the same recipe_excluded path used by /api/recipes."""
+    if not row:
+        return True
+    organ_tags, condition_tokens, allergy_tokens = _filter_context(
+        patterns, allergies, conditions, scores, female, by_body
+    )
+    return recipe_excluded(
+        row,
+        allergy_tokens,
+        condition_tokens,
+        organ_tags,
+        foods if foods is not None else foods_index(),
+    )
+
+
+def _diet_keyword_rank(row: dict, keywords: list[str], lang: str) -> int:
+    """Rank local diet hits: name matches beat benefit/recipe substring hits."""
+    if not keywords:
+        return 1
+    name_blob = " ".join(
+        [
+            localized_name(row, lang),
+            row.get("name_zh") or "",
+            row.get("name_en") or "",
+            row.get("name_ja") or "",
+            row.get("name_ko") or "",
+        ]
+    )
+    body_blob = " ".join(
+        [
+            row.get("benefit") or "",
+            row.get("recipe") or "",
+            row.get("method") or "",
+            row.get("ban") or "",
+        ]
+    )
+    score = 0
+    for raw in keywords:
+        token = (raw or "").strip()
+        if not token or token in {"食譜", "影片", "穴道", "照片", "圖片"}:
+            continue
+        if token.startswith("-") or token.startswith("不含"):
+            continue
+        if token in name_blob:
+            score += 40
+        elif token in body_blob:
+            score += 10
+    return score
+
+
+def search_diet_safe_recipes(
+    keywords: list[str] | None = None,
+    allergies: list[str] | None = None,
+    conditions: list[str] | None = None,
+    *,
+    lang: str = "zh",
+    limit: int = 12,
+    patterns: dict[str, str] | None = None,
+    scores: dict | None = None,
+    female: bool = False,
+    by_body: bool = False,
+) -> list[dict]:
+    """Local diet candidates hard-filtered by allergens + special-disease bans.
+
+    Same exclude rules as /api/recipes (recipe_excluded / allergy_exclude_tokens /
+    CONDITION_BAN_TOKENS). Used by recipe article + video advice paths so Google
+    soft keywords are not the only gate.
+    """
+    lang = normalize_lang(lang)
+    organ_tags, condition_tokens, allergy_tokens = _filter_context(
+        patterns, allergies, conditions, scores, female, by_body
+    )
+    foods = foods_index()
+    keys = [str(k).strip() for k in (keywords or []) if str(k or "").strip()]
+    ranked: list[tuple[int, int, dict]] = []
+    safe_fallback: list[tuple[int, int, dict]] = []
+    for row in recipe_rows():
+        if recipe_excluded(row, allergy_tokens, condition_tokens, organ_tags, foods):
+            continue
+        benefit = benefit_score(recipe_filter_benefit_blob(row, foods), organ_tags)
+        kw_rank = _diet_keyword_rank(row, keys, lang)
+        item = (kw_rank, benefit, row)
+        safe_fallback.append(item)
+        if not keys or kw_rank > 0:
+            ranked.append(item)
+    # Prefer keyword hits; if none, still return hard-filtered catalog rows.
+    pool = ranked if ranked else safe_fallback
+    pool.sort(
+        key=lambda item: (
+            -item[0],
+            -item[1],
+            localized_name(item[2], lang),
+            item[2].get("country") or "",
+        )
+    )
+    page_limit = max(1, min(int(limit or 12), 40))
+    page = pool[:page_limit]
+    from .health_labels import fetch_recipe_translations
+
+    tr_map = fetch_recipe_translations(
+        [int(row.get("id") or 0) for _kw, _benefit, row in page],
+        lang,
+    )
+    return [
+        public_recipe(
+            row, lang, benefit, simplify=False, foods=foods, translations=tr_map
+        )
+        for _kw, benefit, row in page
+    ]

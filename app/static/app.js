@@ -1438,6 +1438,7 @@ function renderResult(result) {
   if (dietLinks && dietVideo) {
     dietLinks.innerHTML += `<a href="${dietVideo}" target="_blank" rel="noreferrer">${uiText("dietLinkVideos")}</a>　`;
   }
+  renderDietSafeRecipes(Array.isArray(result.diet_recipes) ? result.diet_recipes : []);
   renderAffiliateCarousel();
   const acuImageQ = (result.acupoint_query || "").trim() || (() => {
     try {
@@ -1640,6 +1641,47 @@ function isRecipeStatusMessage(text) {
     || value === uiText("recipeListLoading")
     || value === uiText("recipeEnsureFailed")
     || value.startsWith(uiText("recipeEnsureFailed"));
+}
+
+function renderDietSafeRecipes(rows) {
+  const box = document.getElementById("diet-safe-recipes");
+  if (!box) return;
+  const list = Array.isArray(rows) ? rows.filter((row) => row && (row.name || row.id != null)) : [];
+  if (!list.length) {
+    box.hidden = true;
+    box.innerHTML = "";
+    return;
+  }
+  const buttons = list.slice(0, 8).map((row) => {
+    const name = String(row.name || "").trim() || ("#" + row.id);
+    const country = String(row.country || "").trim();
+    const label = country ? `${name}（${country}）` : name;
+    const safeName = name.replace(/"/g, "&quot;");
+    const safeCountry = country.replace(/"/g, "&quot;");
+    return `<button type="button" class="diet-safe-recipe-btn ghost" data-recipe-id="${row.id != null ? row.id : ""}" data-recipe-name="${safeName}" data-recipe-country="${safeCountry}">${label}</button>`;
+  }).join(" ");
+  box.innerHTML = `<div class="diet-safe-recipes-label">${uiText("dietSafeRecipes")}</div><div class="diet-safe-recipes-list">${buttons}</div>`;
+  box.hidden = false;
+  box.querySelectorAll(".diet-safe-recipe-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const country = btn.getAttribute("data-recipe-country") || "";
+      const name = btn.getAttribute("data-recipe-name") || "";
+      const id = btn.getAttribute("data-recipe-id");
+      const countryInput = document.getElementById("recipe-country");
+      const nameInput = document.getElementById("recipe-name");
+      if (countryInput && country) {
+        countryInput.value = country;
+      }
+      if (id) selectedRecipeId = id;
+      if (nameInput && name) {
+        nameInput.value = name;
+        ensureRecipeFromInput({ forceCreate: false }).catch(() => {});
+      }
+      if (country) {
+        loadRecipesForCountry({ keepSelection: true, preserveTyped: name }).catch(() => {});
+      }
+    });
+  });
 }
 
 function clearAffiliatePanels() {
