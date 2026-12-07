@@ -426,10 +426,30 @@ def fit_micro_adjustments(
     # index: camera -> modality -> kelvin -> lab
     indexed: dict[str, dict[str, dict[int, tuple[float, float, float]]]] = {}
     device_by_camera: dict[str, str] = {}
+    excluded_confounders: list[dict[str, Any]] = []
     for row in rows:
         cam = str(row.get("camera_kind") or "")
         mod = str(row.get("modality") or "")
         if cam not in CAMERA_KINDS or mod not in MODALITIES:
+            continue
+        notes_l = f"{row.get('notes') or ''} {row.get('judgment_bias') or ''}".lower()
+        # Food-stain / chocolate tongue rows are confounders — prefer face+coating.
+        if mod == "tongue" and (
+            "food-stained" in notes_l
+            or "chocolate" in notes_l
+            or "food_stain" in notes_l
+        ):
+            excluded_confounders.append(
+                {
+                    "camera_kind": cam,
+                    "kelvin": row.get("kelvin_announced"),
+                    "modality": mod,
+                    "reason": "food_stain_or_chocolate_confounder",
+                    "L": row.get("L"),
+                    "a_star": row.get("a_star"),
+                    "b_star": row.get("b_star"),
+                }
+            )
             continue
         try:
             kelvin = int(round(float(row.get("kelvin_announced"))))
@@ -501,9 +521,15 @@ def fit_micro_adjustments(
         "phone_to_pc_modality_offset": phone_to_pc,
         "summary": summary,
         "invented": False,
+        "excluded_confounders": excluded_confounders,
         "note": (
             "Fitted from docs/color-temp-calib-log.csv: within-camera kelvin centering "
             "toward 4200K, plus phone→PC modality Lab offsets."
+            + (
+                " Skipped food-stained/chocolate tongue rows; prefer face+coating."
+                if excluded_confounders
+                else ""
+            )
         ),
     }
     path = Path(coeff_path or DEFAULT_COEFF_PATH)

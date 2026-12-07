@@ -51,7 +51,8 @@ def main() -> int:
     found = None
     device = ""
     samples_by_record: dict = {}
-    for i in range(8):
+    polls = int(sys.argv[1]) if len(sys.argv) > 1 else 48  # default ~4 min @ 5s
+    for i in range(polls):
         conn = connect()
         try:
             with conn.cursor() as cur:
@@ -83,7 +84,7 @@ def main() -> int:
                     if rid is None:
                         continue
                     samples_by_record.setdefault(int(rid), []).append(sample)
-                print(f"poll {i}: newer_ids={[r['record_id'] for r in newer]}")
+                print(f"poll {i}/{polls}: newer_ids={[r['record_id'] for r in newer]}")
                 for row in newer:
                     device = _device_of(row, samples_by_record)
                     if _looks_phone(device):
@@ -154,6 +155,10 @@ def main() -> int:
     finally:
         conn.close()
     print("summary", json.dumps(summarize_batches(), ensure_ascii=False))
+    from app.color_temp_capture import fit_micro_adjustments  # noqa: E402
+
+    coeffs = fit_micro_adjustments(write=True)
+    print("refit", json.dumps(coeffs.get("phone_to_pc_modality_offset", {}), ensure_ascii=False))
     return 0
 
 
