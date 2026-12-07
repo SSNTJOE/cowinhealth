@@ -815,7 +815,7 @@ object UiLang {
         val text = raw.trim()
         val short = text.replace(Regex("[（(][^）)]*[）)]"), "").trim()
         return when (text) {
-            "每日熱量(大卡)", "每日熱量" -> "nutrient_kcal"
+            "每日熱量(大卡)", "每日熱量", "熱量(大卡)", "熱量" -> "nutrient_kcal"
             "膳食纖維(克)", "膳食纖維" -> "nutrient_fiber"
             "鈣(克)", "鈣" -> "nutrient_calcium"
             "鐵(克)", "鐵" -> "nutrient_iron"
@@ -830,7 +830,7 @@ object UiLang {
             "脂質(克)", "脂質" -> "nutrient_fat"
             "水分(克)", "水分" -> "nutrient_water"
             else -> when (short) {
-                "每日熱量" -> "nutrient_kcal"
+                "每日熱量", "熱量" -> "nutrient_kcal"
                 "膳食纖維" -> "nutrient_fiber"
                 "鈣" -> "nutrient_calcium"
                 "鐵" -> "nutrient_iron"
@@ -865,5 +865,97 @@ object UiLang {
         return if (fromRes == i18nKey || fromRes.isBlank()) {
             nutrientLabel(AppLocale.currentUiLang(context), nutrientKey)
         } else fromRes
+    }
+
+    fun nutrientUnit(lang: String, nutrientKey: String): String {
+        val code = if (lang in packs) lang else "zh"
+        val text = nutrientKey.trim()
+        val unit = Regex("[（(]([^）)]+)[）)]").find(text)?.groupValues?.getOrNull(1)?.trim().orEmpty()
+        val short = text.replace(Regex("[（(][^）)]*[）)]"), "").trim()
+        return when {
+            unit == "大卡" || unit.equals("kcal", ignoreCase = true) || short == "每日熱量" || short == "熱量" ->
+                if (code == "zh") "大卡" else "kcal"
+            unit == "克" || unit.equals("g", ignoreCase = true) ->
+                if (code == "zh") "克" else "g"
+            else -> ""
+        }
+    }
+
+    private fun formatNutrientAmount(raw: Double): String {
+        if (!raw.isFinite()) return ""
+        return if (kotlin.math.abs(raw) >= 1.0) {
+            if (raw == raw.toLong().toDouble()) raw.toLong().toString()
+            else String.format(java.util.Locale.US, "%.2f", raw).trimEnd('0').trimEnd('.')
+        } else {
+            String.format(java.util.Locale.US, "%.6f", raw).trimEnd('0').trimEnd('.')
+        }
+    }
+
+    /** One summary token: 熱量(大卡) 842.3 / Calories (kcal) 842.3 */
+    fun formatNutrientSummaryEntry(lang: String, nutrientKey: String, raw: Double): String {
+        if (!raw.isFinite() || raw == 0.0) return ""
+        val shown = formatNutrientAmount(raw)
+        if (shown.isEmpty()) return ""
+        val name = nutrientLabel(lang, nutrientKey)
+        val unit = nutrientUnit(lang, nutrientKey)
+        val code = if (lang in packs) lang else "zh"
+        return when {
+            unit.isEmpty() -> "$name $shown"
+            code == "zh" -> "$name($unit) $shown"
+            else -> "$name ($unit) $shown"
+        }
+    }
+
+    private val nutrientSummaryOrder = listOf(
+        "每日熱量(大卡)", "熱量(大卡)",
+        "膳食纖維(克)", "鈣(克)", "鐵(克)", "鋅(克)", "碘(克)", "硒(克)",
+        "維生素B(克)", "維生素C(克)", "維生素D(克)",
+        "碳水化合物(克)", "蛋白質(克)", "脂質(克)", "水分(克)",
+    )
+
+    fun formatNutrientSummaryLine(lang: String, nutrients: org.json.JSONObject?): String {
+        if (nutrients == null) return ""
+        val parts = mutableListOf<String>()
+        val seen = mutableSetOf<String>()
+        for (key in nutrientSummaryOrder) {
+            if (!nutrients.has(key)) continue
+            seen.add(key)
+            val part = formatNutrientSummaryEntry(lang, key, nutrients.optDouble(key, Double.NaN))
+            if (part.isNotEmpty()) parts.add(part)
+        }
+        val keys = nutrients.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            if (key in seen) continue
+            val part = formatNutrientSummaryEntry(lang, key, nutrients.optDouble(key, Double.NaN))
+            if (part.isNotEmpty()) parts.add(part)
+        }
+        return parts.joinToString("、")
+    }
+
+    fun formatNutrientSummaryLine(context: Context, nutrients: org.json.JSONObject?): String {
+        return formatNutrientSummaryLine(AppLocale.currentUiLang(context), nutrients)
+    }
+
+    fun mealSlotLabel(lang: String, slot: String): String {
+        val key = when (slot.trim()) {
+            "早餐" -> "mealBreakfast"
+            "午餐" -> "mealLunch"
+            "晚餐" -> "mealDinner"
+            "點心" -> "mealSnack"
+            else -> return slot
+        }
+        return t(lang, key)
+    }
+
+    fun mealSlotLabel(context: Context, slot: String): String {
+        val key = when (slot.trim()) {
+            "早餐" -> "mealBreakfast"
+            "午餐" -> "mealLunch"
+            "晚餐" -> "mealDinner"
+            "點心" -> "mealSnack"
+            else -> return slot
+        }
+        return t(context, key)
     }
 }

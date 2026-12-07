@@ -1933,8 +1933,9 @@ class MainActivity : AppCompatActivity() {
                     orientation = LinearLayout.VERTICAL
                     layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 }
+                val slotLabel = UiLang.mealSlotLabel(this, meal.optString("meal_slot"))
                 val main = TextView(this).apply {
-                    text = "${meal.optString("meal_slot")} · $recipeName × ${meal.optDouble("servings", 1.0)}$kcalText"
+                    text = "$slotLabel · $recipeName × ${meal.optDouble("servings", 1.0)}$kcalText"
                     textSize = 13f
                 }
                 mainCol.addView(main)
@@ -3846,16 +3847,23 @@ class MainActivity : AppCompatActivity() {
             method to row.optString("method")
         ).filter { it.second.isNotBlank() }
             .joinToString("\n\n") { it.first + "\n" + it.second }
-        val bottom = listOf(
+        // Prefer nutrients object so names/units follow UI lang (API nutrient_line is zh-only).
+        val nutrientSummary = UiLang.formatNutrientSummaryLine(this, row.optJSONObject("nutrients"))
+            .ifBlank { row.optString("nutrient_line") }
+        val bottomParts = mutableListOf<String>()
+        listOf(
             benefit to row.optString("benefit"),
             ban to row.optString("ban"),
             nutrient to row.optString("nutrient"),
             allergens to row.optString("allergens")
         ).filter { it.second.isNotBlank() }
-            .joinToString("\n\n") { it.first + "\n" + it.second } +
-            "\n\n" + t("教學示範，非診斷。", "Teaching demo, not a diagnosis.", "教材デモであり診断ではありません。", "교육 시연이며 진단이 아닙니다.")
+            .forEach { bottomParts.add(it.first + "\n" + it.second) }
+        if (nutrientSummary.isNotBlank()) bottomParts.add(nutrientSummary)
+        bottomParts.add(
+            t("教學示範，非診斷。", "Teaching demo, not a diagnosis.", "教材デモであり診断ではありません。", "교육 시연이며 진단이 아닙니다.")
+        )
         binding.recipeDetailTop.text = top
-        binding.recipeDetail.text = bottom
+        binding.recipeDetail.text = bottomParts.joinToString("\n\n")
         renderAffiliatePanels(row)
     }
 

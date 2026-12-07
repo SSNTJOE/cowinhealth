@@ -1620,14 +1620,9 @@ function findRecipeByTypedName(typed) {
 }
 
 function formatRecipeNutrients(nutrients) {
-  if (!nutrients || typeof nutrients !== "object") return "";
-  const parts = [];
-  for (const [key, raw] of Object.entries(nutrients)) {
-    const value = Number(raw);
-    if (!Number.isFinite(value) || value === 0) continue;
-    parts.push(`${key} ${value}`);
-  }
-  return parts.join("、");
+  return typeof formatNutrientSummaryLine === "function"
+    ? formatNutrientSummaryLine(nutrients)
+    : "";
 }
 
 let recipeEnsureSeq = 0;
@@ -1988,7 +1983,8 @@ function showSelectedRecipe(extraNote) {
   // Recipe affiliate card sits visually below steps (method).
   renderRecipeAffiliate(row.affiliate);
   let rest = afterAffiliate.map((item) => uiText(item[0]) + "\n" + item[1]).join("\n\n");
-  const nutrientLine = row.nutrient_line || formatRecipeNutrients(row.nutrients);
+  // Prefer client-side formatting so names/units follow UI lang (API nutrient_line is zh-only).
+  const nutrientLine = formatRecipeNutrients(row.nutrients) || row.nutrient_line || "";
   if (nutrientLine) rest = (rest ? rest + "\n\n" : "") + nutrientLine;
   if (row.body_still_zh && getUiLang() !== "zh") {
     rest = (rest ? rest + "\n\n" : "") + uiText("bodyStillZh");
@@ -2850,7 +2846,10 @@ function renderMealDay() {
       const kcal = meal.nutrients && meal.nutrients["每日熱量(大卡)"];
       const title = document.createElement("div");
       title.className = "meal-item-title";
-      title.textContent = `${meal.meal_slot} · ${meal.recipe_name || ""} × ${meal.servings}`
+      const slotLabel = typeof localizeMealSlot === "function"
+        ? localizeMealSlot(meal.meal_slot)
+        : (meal.meal_slot || "");
+      title.textContent = `${slotLabel} · ${meal.recipe_name || ""} × ${meal.servings}`
         + (kcal != null ? ` · ${Math.round(kcal)} kcal` : "");
       main.appendChild(title);
       const methodUrl = (meal.method_url || "").trim();
@@ -3710,6 +3709,13 @@ bindUiLang(() => {
     if (lastTrendData) renderTrend(lastTrendData);
     if (mealDayData) renderMealDay();
     if (mealMonthData) renderMealCalendarGrid();
+    const mealMsg = document.getElementById("meal-msg");
+    if (mealMsg && mealMsg.classList.contains("ok")) {
+      const text = String(mealMsg.textContent || "").trim();
+      const which = ["mealAdded", "mealDeleted"].find((key) =>
+        ["zh", "en", "ja", "ko"].some((lang) => text === uiTextForLang(lang, key)));
+      if (which) mealMsg.textContent = uiText(which);
+    }
   }
 });
 

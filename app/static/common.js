@@ -170,6 +170,8 @@ function localizeAllergyLabel(zh, lang) {
 const NUTRIENT_I18N = {
   "每日熱量(大卡)": { en: "Calories", ja: "カロリー", ko: "열량" },
   "每日熱量": { en: "Calories", ja: "カロリー", ko: "열량" },
+  "熱量(大卡)": { en: "Calories", ja: "カロリー", ko: "열량" },
+  "熱量": { en: "Calories", ja: "カロリー", ko: "열량" },
   "膳食纖維(克)": { en: "Fiber", ja: "食物繊維", ko: "식이섬유" },
   "膳食纖維": { en: "Fiber", ja: "食物繊維", ko: "식이섬유" },
   "鈣(克)": { en: "Calcium", ja: "カルシウム", ko: "칼슘" },
@@ -198,6 +200,13 @@ const NUTRIENT_I18N = {
   "水分": { en: "Water", ja: "水分", ko: "수분" },
 };
 
+const MEAL_SLOT_I18N_KEYS = {
+  "早餐": "mealBreakfast",
+  "午餐": "mealLunch",
+  "晚餐": "mealDinner",
+  "點心": "mealSnack",
+};
+
 function shortNutrientKey(key) {
   return String(key || "").replace(/[（(][^）)]*[）)]/g, "").trim() || String(key || "");
 }
@@ -210,6 +219,76 @@ function localizeNutrientLabel(key, lang) {
   const hit = (NUTRIENT_I18N[raw] && NUTRIENT_I18N[raw][code])
     || (NUTRIENT_I18N[shortNutrientKey(raw)] && NUTRIENT_I18N[shortNutrientKey(raw)][code]);
   return hit || shortNutrientKey(raw);
+}
+
+/** Unit fragment from a nutrient key (大卡/克 → kcal/g) for the UI lang. */
+function localizeNutrientUnit(key, lang) {
+  const code = normalizeUiLang(lang || getUiLang());
+  const raw = String(key || "");
+  const unitMatch = raw.match(/[（(]([^）)]+)[）)]/);
+  const unitRaw = unitMatch ? unitMatch[1].trim() : "";
+  const short = shortNutrientKey(raw);
+  if (unitRaw === "大卡" || /kcal/i.test(unitRaw) || short === "每日熱量" || short === "熱量") {
+    return code === "zh" ? "大卡" : "kcal";
+  }
+  if (unitRaw === "克" || /^g$/i.test(unitRaw)) {
+    return code === "zh" ? "克" : "g";
+  }
+  return "";
+}
+
+function formatNutrientAmount(raw) {
+  const value = Number(raw);
+  if (!Number.isFinite(value)) return "";
+  if (Math.abs(value) >= 1) {
+    return Number.isInteger(value) ? String(value) : String(Number(value.toFixed(2)));
+  }
+  return String(Number(value.toFixed(6)));
+}
+
+/** One summary token: 「熱量(大卡) 842.3」 / "Calories (kcal) 842.3". */
+function formatNutrientSummaryEntry(key, raw, lang) {
+  const shown = formatNutrientAmount(raw);
+  if (!shown || Number(raw) === 0) return "";
+  const name = localizeNutrientLabel(key, lang);
+  const unit = localizeNutrientUnit(key, lang);
+  const code = normalizeUiLang(lang || getUiLang());
+  if (!unit) return `${name} ${shown}`;
+  if (code === "zh") return `${name}(${unit}) ${shown}`;
+  return `${name} (${unit}) ${shown}`;
+}
+
+const NUTRIENT_SUMMARY_ORDER = [
+  "每日熱量(大卡)", "熱量(大卡)",
+  "膳食纖維(克)", "鈣(克)", "鐵(克)", "鋅(克)", "碘(克)", "硒(克)",
+  "維生素B(克)", "維生素C(克)", "維生素D(克)",
+  "碳水化合物(克)", "蛋白質(克)", "脂質(克)", "水分(克)",
+];
+
+/** Full nutrient summary line joined with 、 */
+function formatNutrientSummaryLine(nutrients, lang) {
+  if (!nutrients || typeof nutrients !== "object") return "";
+  const parts = [];
+  const seen = new Set();
+  for (const key of NUTRIENT_SUMMARY_ORDER) {
+    if (!Object.prototype.hasOwnProperty.call(nutrients, key)) continue;
+    seen.add(key);
+    const part = formatNutrientSummaryEntry(key, nutrients[key], lang);
+    if (part) parts.push(part);
+  }
+  for (const [key, raw] of Object.entries(nutrients)) {
+    if (seen.has(key)) continue;
+    const part = formatNutrientSummaryEntry(key, raw, lang);
+    if (part) parts.push(part);
+  }
+  return parts.join("、");
+}
+
+function localizeMealSlot(slot, lang) {
+  const raw = String(slot || "").trim();
+  const key = MEAL_SLOT_I18N_KEYS[raw];
+  if (!key) return raw;
+  return uiTextForLang(normalizeUiLang(lang || getUiLang()), key);
 }
 
 function organUiLabel(organKey, lang) {
