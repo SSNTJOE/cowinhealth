@@ -108,8 +108,8 @@
     <string name="save">送出今日紀錄</string>
     <string name="save_profile">儲存基本資料到 MySQL</string>
     <string name="server_apply">套用</string>
-    <string name="server_hint">http://192.168.66.16:8000</string>
-    <string name="server_note">手機請填電腦 Wi‑Fi 真實 IPv4（現網常見 http://192.168.66.16:8000；PC 執行 ipconfig 確認）。模擬器用 http://10.0.2.2:8000。須同一 Wi‑Fi；uvicorn 綁 0.0.0.0:8000；防火牆放行 TCP 8000。</string>
+    <string name="server_hint">http://192.168.66.23:8000</string>
+    <string name="server_note">手機請填電腦 Wi‑Fi 真實 IPv4（現網常見 http://192.168.66.23:8000；PC 執行 ipconfig 確認）。模擬器用 http://10.0.2.2:8000。須同一 Wi‑Fi；uvicorn 綁 0.0.0.0:8000；防火牆放行 TCP 8000。</string>
     <string name="session_summary_heading">今日檢測總結</string>
     <string name="session_summary_idle">送出紀錄後會顯示今日總結（教學示範，非診斷）。</string>
     <string name="shot_face">拍臉／唇</string>
@@ -151,7 +151,7 @@
     <string name="toast_saved_profile">基本資料已寫入 MySQL</string>
     <string name="toast_saved_record">已寫入 MySQL，網站與 App 會看到同一份資料</string>
     <string name="toast_server_empty">請先填入伺服器網址（格式 http://你的IPv4:8000，用 ipconfig 查）</string>
-    <string name="toast_server_loopback">手機不能填 127.0.0.1／localhost（那是手機自己）。請填電腦 Wi‑Fi 真實 IPv4，例如 http://192.168.66.16:8000，且 PC 上 uvicorn --host 0.0.0.0。</string>
+    <string name="toast_server_loopback">手機不能填 127.0.0.1／localhost（那是手機自己）。請填電腦 Wi‑Fi 真實 IPv4，例如 http://192.168.66.23:8000，且 PC 上 uvicorn --host 0.0.0.0。</string>
     <string name="toast_server_placeholder">192.168.x.x 只是範例佔位，請改成電腦的真實 IPv4（在 PC 執行 ipconfig 查看）。手機與電腦須同一 Wi-Fi，且 Windows 防火牆放行 TCP 8000。</string>
     <string name="toast_server_saved">已套用伺服器網址，正在載入驗證碼</string>
     <string name="toast_server_unreachable">無法連上伺服器（驗證碼才會空白）。請確認：ipconfig 真實 IPv4；同一 Wi‑Fi；uvicorn --host 0.0.0.0（勿只綁 127.0.0.1）；防火牆放行 TCP 8000。</string>

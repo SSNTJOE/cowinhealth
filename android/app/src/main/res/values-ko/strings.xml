@@ -108,7 +108,7 @@
     <string name="save">오늘 기록 보내기</string>
     <string name="save_profile">기본 정보를 MySQL에 저장</string>
     <string name="server_apply">적용</string>
-    <string name="server_hint">http://192.168.66.16:8000</string>
+    <string name="server_hint">http://192.168.66.23:8000</string>
     <string name="server_note">실기는 PC Wi‑Fi 실제 IPv4(ipconfig, 예시 숫자 복사 금지). 형식 http://실제IPv4:8000. 192.168.x.x 금지. 에뮬레이터: http://10.0.2.2:8000. 같은 Wi‑Fi, uvicorn --host 0.0.0.0, TCP 8000 허용.</string>
     <string name="session_summary_heading">오늘 검사 요약</string>
     <string name="session_summary_idle">기록을 보내면 오늘 요약이 표시됩니다(교육 시연, 진단 아님).</string>
@@ -151,7 +151,7 @@
     <string name="toast_saved_profile">기본 정보를 MySQL에 저장했습니다</string>
     <string name="toast_saved_record">MySQL에 저장. 웹과 앱이 같은 데이터를 봅니다</string>
     <string name="toast_server_empty">서버 주소를 입력하세요 (http://실제IPv4:8000, ipconfig)</string>
-    <string name="toast_server_loopback">실기에서 127.0.0.1/localhost는 불가(폰 자신). PC Wi‑Fi 실제 IPv4(예: http://192.168.66.16:8000)와 uvicorn --host 0.0.0.0 사용.</string>
+    <string name="toast_server_loopback">실기에서 127.0.0.1/localhost는 불가(폰 자신). PC Wi‑Fi 실제 IPv4(예: http://192.168.66.23:8000)와 uvicorn --host 0.0.0.0 사용.</string>
     <string name="toast_server_placeholder">192.168.x.x 는 예시입니다. PC의 실제 IPv4를 쓰세요(ipconfig). 같은 Wi-Fi, 방화벽 TCP 8000 허용.</string>
     <string name="toast_server_saved">서버 주소 적용, 인증 그림 불러오는 중</string>
     <string name="toast_server_unreachable">연결 실패(그림이 비어 있음). 실제 IPv4 / 같은 Wi‑Fi / uvicorn --host 0.0.0.0 (127.0.0.1만 불가) / TCP 8000 확인.</string>
