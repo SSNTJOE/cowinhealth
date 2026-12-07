@@ -1017,8 +1017,13 @@ function patternLabel(score, pattern) {
 
 function organDisplayName(org) {
   if (!org) return "";
-  const fromKey = typeof organUiLabel === "function" ? organUiLabel(org.key) : "";
-  return fromKey || org.name || org.key || "";
+  if (typeof organUiLabel === "function") {
+    const fromKey = organUiLabel(org.key);
+    if (fromKey) return fromKey;
+    const fromName = organUiLabel(org.name);
+    if (fromName) return fromName;
+  }
+  return org.name || org.key || "";
 }
 
 function renderScoreCards(result) {
@@ -3716,34 +3721,42 @@ const updateHomeBmi = bindBmiInputs(
   document.getElementById("bmi-live"),
 );
 
-bindUiLang(() => {
+function refreshLangSensitiveUi() {
+  if (!(appCard && !appCard.classList.contains("hidden"))) {
+    if (lastResult) {
+      renderScoreCards(lastResult);
+      drawOrgans(lastResult);
+    }
+    return;
+  }
   loadHealthFlagOptions(getUiLang()).then(() =>
     fillHealthFlags(document, window.__healthingUser || {}),
   );
-  if (appCard && !appCard.classList.contains("hidden")) {
-    reloadRecipesForLanguage().catch((err) => {
-      const detail = document.getElementById("recipe-detail");
-      if (detail) detail.textContent = formatApiError(err);
-    });
-    if (lastTrendData) renderTrend(lastTrendData);
-    // Refetch meals so recipe_name follows UI lang (name_en/ja/ko).
-    refreshMealViews().catch(() => {
-      if (mealDayData) renderMealDay();
-      if (mealMonthData) renderMealCalendarGrid();
-    });
-    if (lastResult) {
-      renderResult(lastResult);
-      renderCircleResultPanel();
-    }
-    const mealMsg = document.getElementById("meal-msg");
-    if (mealMsg && mealMsg.classList.contains("ok")) {
-      const text = String(mealMsg.textContent || "").trim();
-      const which = ["mealAdded", "mealDeleted"].find((key) =>
-        ["zh", "en", "ja", "ko"].some((lang) => text === uiTextForLang(lang, key)));
-      if (which) mealMsg.textContent = uiText(which);
-    }
+  reloadRecipesForLanguage().catch((err) => {
+    const detail = document.getElementById("recipe-detail");
+    if (detail) detail.textContent = formatApiError(err);
+  });
+  if (lastTrendData) renderTrend(lastTrendData);
+  // Refetch meals so recipe_name follows UI lang (name_en/ja/ko).
+  refreshMealViews().catch(() => {
+    if (mealDayData) renderMealDay();
+    if (mealMonthData) renderMealCalendarGrid();
+  });
+  if (lastResult) {
+    renderResult(lastResult);
+    renderCircleResultPanel();
   }
-});
+  const mealMsg = document.getElementById("meal-msg");
+  if (mealMsg && mealMsg.classList.contains("ok")) {
+    const text = String(mealMsg.textContent || "").trim();
+    const which = ["mealAdded", "mealDeleted"].find((key) =>
+      ["zh", "en", "ja", "ko"].some((lang) => text === uiTextForLang(lang, key)));
+    if (which) mealMsg.textContent = uiText(which);
+  }
+}
+
+window.__onUiLangChrome = refreshLangSensitiveUi;
+bindUiLang(() => refreshLangSensitiveUi());
 
 checkMysql()
   .then(() => loadHealthFlagOptions(getUiLang()))

@@ -297,12 +297,31 @@ function localizeMealSlot(slot, lang) {
   return uiTextForLang(normalizeUiLang(lang || getUiLang()), key);
 }
 
+/** Chinese organ display → organ_* key when API/cards only have the glyph. */
+const ORGAN_ZH_TO_KEY = {
+  "心": "organ_heart",
+  "肝": "organ_liver",
+  "脾": "organ_spleen",
+  "胃": "organ_stomach",
+  "肺": "organ_lung",
+  "腎": "organ_kidney",
+  "胆": "organ_gallbladder",
+  "膽": "organ_gallbladder",
+  "大腸": "organ_large_intestine",
+  "小腸": "organ_small_intestine",
+  "膀胱": "organ_bladder",
+  "子宮": "organ_uterus",
+  "命門": "organ_mingmen",
+  "腎（命門）": "organ_mingmen",
+};
+
 function organUiLabel(organKey, lang) {
-  const key = String(organKey || "").trim();
+  let key = String(organKey || "").trim();
   if (!key) return key;
-  const i18nKey = key === "mingmen" || key === "kidney_mingmen"
+  if (ORGAN_ZH_TO_KEY[key]) key = ORGAN_ZH_TO_KEY[key];
+  const i18nKey = (key === "mingmen" || key === "kidney_mingmen")
     ? "organ_mingmen"
-    : `organ_${key}`;
+    : (key.indexOf("organ_") === 0 ? key : `organ_${key}`);
   return uiTextForLang(normalizeUiLang(lang || getUiLang()), i18nKey);
 }
 
@@ -1848,6 +1867,10 @@ function applyUiLangChrome() {
       const key = map[opt.value];
       if (key) opt.textContent = uiText(key);
     });
+  }
+  // Let pages refresh dynamic blocks (score cards, charts) after lang chrome.
+  if (typeof window !== "undefined" && typeof window.__onUiLangChrome === "function") {
+    try { window.__onUiLangChrome(lang); } catch (_err) { /* ignore */ }
   }
 }
 

@@ -333,15 +333,15 @@
             android:layout_height="wrap_content"
             android:paddingTop="8dp"
             android:textStyle="bold"
-            android:visibility="gone"/>
+            android:visibility="visible"/>
         <GridLayout
             android:id="@+id/organScores"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:columnCount="3"
+            android:columnCount="2"
             android:alignmentMode="alignBounds"
             android:useDefaultMargins="true"
-            android:visibility="gone"/>
+            android:visibility="visible"/>
         <TextView
             android:id="@+id/sessionSummaryHeading"
             android:text="今日檢測總結"

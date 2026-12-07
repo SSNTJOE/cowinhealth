@@ -1593,9 +1593,10 @@ class MainActivity : AppCompatActivity() {
         binding.save.text = t("save")
         binding.bodyHeading.text = t("bodyHeading")
         binding.bodyNote.text = t("bodyNote")
-        // Match website: hide organ-average grid; scores stay on body map / trend.
-        binding.organScoresHeading.visibility = View.GONE
-        binding.organScores.visibility = View.GONE
+        // Website shows #scores; keep the same organ-average grid on App.
+        binding.organScoresHeading.text = t("organScoresHeading")
+        binding.organScoresHeading.visibility = View.VISIBLE
+        binding.organScores.visibility = View.VISIBLE
         binding.sessionSummaryHeading.text = t("sessionSummaryHeading")
         if (binding.sessionSummary.text.isNullOrBlank() ||
             binding.sessionSummary.text.toString() in setOf(
@@ -2935,9 +2936,19 @@ class MainActivity : AppCompatActivity() {
         }
         val shownScores = withoutMaleUterus(scores)
         val shownPatterns = withoutMaleUterus(patterns)
-        binding.organScoresHeading.visibility = View.GONE
-        binding.organScores.visibility = View.GONE
-        binding.organScores.removeAllViews()
+        val lang = currentLang()
+        binding.organScoresHeading.text = t("organScoresHeading")
+        binding.organScoresHeading.visibility = View.VISIBLE
+        binding.organScores.visibility = View.VISIBLE
+        bindOrganScores(
+            binding.organScores,
+            shownScores,
+            shownPatterns,
+            female,
+            organLabel = { key -> UiLang.organName(lang, key) },
+            organHealth = json.optJSONObject("organ_health"),
+            lang = lang,
+        )
         val summaryJson = JSONObject(json.toString())
         summaryJson.put("scores", shownScores ?: JSONObject())
         summaryJson.put("patterns", shownPatterns ?: JSONObject())
@@ -2956,7 +2967,7 @@ class MainActivity : AppCompatActivity() {
                     else -> sourceKeyLabel(key)
                 }
             },
-            lang = currentLang(),
+            lang = lang,
         )
     }
 
