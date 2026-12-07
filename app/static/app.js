@@ -13,7 +13,8 @@ let lastTonguePreviewUrl = null;
 /** Matches --align-* on #camera-stage (fractions of the stage). Video, yellow frame, and dim hole share this box. */
 const ALIGN_FRAMES = {
   face: { left: 0.275, top: 0.10, width: 0.45, height: 0.80, zoom: 2, yBias: 0 },
-  tongue: { left: 0.36, top: 0.22, width: 0.28, height: 0.52, zoom: 3.7, yBias: 0.08 },
+  /* Body 0.36×0.28; top flared ±width/6 → left 0.36-0.28/6, width 0.28×4/3. */
+  tongue: { left: 0.36 - 0.28 / 6, top: 0.22, width: 0.28 * 4 / 3, height: 0.52, zoom: 3.7, yBias: 0.08 },
   stool: { left: 0.27, top: 0.14, width: 0.46, height: 0.72, zoom: 2, yBias: 0 },
   urine: { left: 0.27, top: 0.14, width: 0.46, height: 0.72, zoom: 2, yBias: 0 },
 };
