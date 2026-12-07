@@ -2112,8 +2112,11 @@ def analyze_face_grid(
     female: bool = False,
     severe_gate: bool = False,
     online_calib: dict[str, Any] | None = None,
+    device_key: str | None = None,
+    micro_cct_k: float | int | None = None,
 ) -> tuple[dict[str, Any], list[str], dict[str, str | None]]:
     from .color_calib_online import apply_threshold_adjustments
+    from .color_temp_capture import apply_lab_offset_to_stats, resolve_lab_offset
 
     face_thresh = apply_threshold_adjustments(
         FACE_LAB_THRESHOLDS, online_calib, modality="face"
@@ -2123,12 +2126,18 @@ def analyze_face_grid(
     flags: list[dict[str, Any]] = []
     stats_by_id: dict[int, dict[str, float]] = {}
     crops: dict[int, Image.Image] = {}
+    face_offset = resolve_lab_offset(
+        device_key=device_key,
+        camera_kind="phone" if (device_key or "").lower().startswith("android:") else None,
+        modality="face",
+        cct_k=micro_cct_k,
+    )
 
     for spec in FACE_CELL_LAYOUT:
         box = face_cell_box(spec)
         crop = crop_box(image, box["left"], box["top"], box["right"], box["bottom"])
         crops[spec["id"]] = crop
-        stats_by_id[spec["id"]] = region_stats(crop)
+        stats_by_id[spec["id"]] = apply_lab_offset_to_stats(region_stats(crop), face_offset)
 
     intra_stats = average_stats([stats_by_id[i] for i in FACE_LAB_BASELINE_IDS if i in stats_by_id])
     complexion_stats = average_stats([stats_by_id[i] for i in COMPLEXION_CELL_IDS if i in stats_by_id])
@@ -3183,8 +3192,11 @@ def analyze_tongue_grid(
     female: bool = False,
     severe_gate: bool = False,
     online_calib: dict[str, Any] | None = None,
+    device_key: str | None = None,
+    micro_cct_k: float | int | None = None,
 ) -> tuple[dict[str, Any], list[str], dict[str, str | None]]:
     from .color_calib_online import apply_threshold_adjustments
+    from .color_temp_capture import apply_lab_offset_to_stats, resolve_lab_offset
 
     findings: list[str] = []
     marks: list[dict[str, Any]] = []
@@ -3192,7 +3204,20 @@ def analyze_tongue_grid(
     thresh = apply_threshold_adjustments(
         TONGUE_LAB_THRESHOLDS, online_calib, modality="tongue"
     )
+    cam_kind = "phone" if (device_key or "").lower().startswith("android:") else None
+    tongue_offset = resolve_lab_offset(
+        device_key=device_key, camera_kind=cam_kind, modality="tongue", cct_k=micro_cct_k
+    )
+    coat_offset = resolve_lab_offset(
+        device_key=device_key, camera_kind=cam_kind, modality="coating", cct_k=micro_cct_k
+    )
     seg = segment_tongue_body_coat(image)
+    if isinstance(seg.get("body_stats"), dict):
+        seg["body_stats"] = apply_lab_offset_to_stats(seg["body_stats"], tongue_offset)
+    if isinstance(seg.get("coat_stats"), dict):
+        seg["coat_stats"] = apply_lab_offset_to_stats(seg["coat_stats"], coat_offset)
+    if isinstance(seg.get("all_stats"), dict):
+        seg["all_stats"] = apply_lab_offset_to_stats(seg["all_stats"], tongue_offset)
     baseline = _lab_baseline(seg["all_stats"])
     coating_ratio = float(seg.get("coating_ratio") or tongue_coating_ratio(seg))
 
@@ -3475,6 +3500,7 @@ def analyze_tongue_grid(
     )
     if coat_box_stats.get("pixel_count", 0) < thresh["min_mask_pixels"]:
         coat_box_stats = seg["coat_stats"] if seg["coat_stats"].get("pixel_count", 0) else packed["center"]["all"]
+    coat_box_stats = apply_lab_offset_to_stats(coat_box_stats, coat_offset)
     surface = tongue_surface_metrics(seg)
     appearance = classify_tongue_coat_appearance(surface)
     if appearance:
@@ -4219,6 +4245,8 @@ def inspect_image(
             female=female,
             severe_gate=severe_gate,
             online_calib=online_calib,
+            device_key=device_key,
+            micro_cct_k=cct,
         )
         findings.extend(grid_findings)
     else:
@@ -4228,6 +4256,8 @@ def inspect_image(
             female=female,
             severe_gate=severe_gate,
             online_calib=online_calib,
+            device_key=device_key,
+            micro_cct_k=cct,
         )
         findings.extend(grid_findings)
 

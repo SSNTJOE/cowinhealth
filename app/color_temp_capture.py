@@ -1,8 +1,8 @@
 """Offline color-temperature capture log for face / tongue / coating.
 
 Records announced camera_kind + kelvin with raw judgment outputs (Lab/RGB when
-present). Does NOT invent or apply micro-adjustment coefficients — fit_* stubs
-only report readiness until enough same-session batches exist.
+present). Once PC+phone 3-kelvin batches exist, fit_micro_adjustments() writes
+docs/color-temp-micro-adjust.json (fitted Lab offsets, not invented a priori).
 """
 
 from __future__ import annotations
@@ -334,26 +334,269 @@ def summarize_batches(rows: list[dict[str, Any]] | None = None, csv_path: Path |
     }
 
 
+DEFAULT_COEFF_PATH = Path("docs") / "color-temp-micro-adjust.json"
+MAX_LAB_OFFSET = {"L": 25.0, "a_star": 12.0, "b_star": 12.0}
+
+
+def _float_or_none(value: Any) -> float | None:
+    if value is None or value == "":
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _clamp_offset(offset: dict[str, float]) -> dict[str, float]:
+    out: dict[str, float] = {}
+    for key, cap in MAX_LAB_OFFSET.items():
+        raw = float(offset.get(key) or 0.0)
+        out[key] = max(-cap, min(cap, raw))
+    return out
+
+
+def _lab_tuple(row: dict[str, Any]) -> tuple[float, float, float] | None:
+    L = _float_or_none(row.get("L"))
+    a = _float_or_none(row.get("a_star"))
+    b = _float_or_none(row.get("b_star"))
+    if L is None or a is None or b is None:
+        return None
+    return L, a, b
+
+
+def _mean_lab(points: list[tuple[float, float, float]]) -> dict[str, float] | None:
+    if not points:
+        return None
+    n = float(len(points))
+    return {
+        "L": sum(p[0] for p in points) / n,
+        "a_star": sum(p[1] for p in points) / n,
+        "b_star": sum(p[2] for p in points) / n,
+    }
+
+
+def _drop_lab_outliers(
+    points: list[tuple[float, float, float]],
+) -> list[tuple[float, float, float]]:
+    """Drop gross L outliers (e.g. same-day tongue carry mixed into a phone face-only shot)."""
+    if len(points) < 3:
+        return points
+    ls = sorted(p[0] for p in points)
+    mid = ls[len(ls) // 2]
+    kept = [p for p in points if abs(p[0] - mid) <= 15.0]
+    return kept or points
+
+
+def nearest_kelvin_bin(cct: float | int | None) -> int:
+    if cct is None:
+        return 4200
+    value = float(cct)
+    return min((2700, 4200, 6500), key=lambda k: abs(k - value))
+
+
 def fit_micro_adjustments(
     rows: list[dict[str, Any]] | None = None,
     csv_path: Path | None = None,
+    coeff_path: Path | None = None,
+    write: bool = True,
 ) -> dict[str, Any]:
-    """Stub only — never invents coefficients before batches exist.
+    """Fit Lab micro-offsets from capture log once PC+phone 3-kelvin batches exist.
 
-    Later: same-camera 3-kelvin agreement, then PC vs phone agreement.
+    1) Within each camera: pull each kelvin toward that camera's 4200K (or mean) Lab.
+    2) Cross-camera: pull phone modality means toward PC means.
+    Coefficients are fitted from logged samples — not invented a priori.
     """
+    rows = list(rows if rows is not None else read_log_rows(csv_path))
     summary = summarize_batches(rows, csv_path)
     ready_same_camera = bool(summary.get("pc_three_kelvins_ready") or summary.get("phone_three_kelvins_ready"))
     ready_cross_device = bool(summary.get("pc_vs_phone_ready"))
-    return {
-        "status": "waiting_for_batches" if not ready_same_camera else "ready_to_fit_later",
-        "coefficients": None,
-        "invented": False,
-        "ready_same_camera_three_kelvins": ready_same_camera,
-        "ready_pc_vs_phone": ready_cross_device,
+    if not ready_cross_device:
+        return {
+            "status": "waiting_for_batches" if not ready_same_camera else "ready_to_fit_later",
+            "coefficients": None,
+            "invented": False,
+            "ready_same_camera_three_kelvins": ready_same_camera,
+            "ready_pc_vs_phone": ready_cross_device,
+            "summary": summary,
+            "note": (
+                "Waiting for PC+phone 6500/4200/2700 rows before fitting micro-adjustments."
+            ),
+        }
+
+    # index: camera -> modality -> kelvin -> lab
+    indexed: dict[str, dict[str, dict[int, tuple[float, float, float]]]] = {}
+    device_by_camera: dict[str, str] = {}
+    for row in rows:
+        cam = str(row.get("camera_kind") or "")
+        mod = str(row.get("modality") or "")
+        if cam not in CAMERA_KINDS or mod not in MODALITIES:
+            continue
+        try:
+            kelvin = int(round(float(row.get("kelvin_announced"))))
+        except (TypeError, ValueError):
+            continue
+        lab = _lab_tuple(row)
+        if lab is None:
+            continue
+        indexed.setdefault(cam, {}).setdefault(mod, {})[kelvin] = lab
+        if row.get("device_key") and cam not in device_by_camera:
+            device_by_camera[cam] = str(row.get("device_key"))
+
+    devices: dict[str, Any] = {}
+    for cam, by_mod in indexed.items():
+        device_key = device_by_camera.get(cam) or cam
+        kelvin_lab_offset: dict[str, dict[str, dict[str, float]]] = {}
+        for mod, by_k in by_mod.items():
+            ref = by_k.get(4200) or _mean_lab(list(by_k.values()))
+            if ref is None:
+                continue
+            if isinstance(ref, tuple):
+                ref_lab = {"L": ref[0], "a_star": ref[1], "b_star": ref[2]}
+            else:
+                ref_lab = ref
+            for kelvin, lab in by_k.items():
+                offset = _clamp_offset(
+                    {
+                        "L": ref_lab["L"] - lab[0],
+                        "a_star": ref_lab["a_star"] - lab[1],
+                        "b_star": ref_lab["b_star"] - lab[2],
+                    }
+                )
+                kelvin_lab_offset.setdefault(str(kelvin), {})[mod] = offset
+        entry: dict[str, Any] = {
+            "camera_kind": cam,
+            "kelvin_lab_offset": kelvin_lab_offset,
+            "modality_lab_offset": {},
+        }
+        devices[device_key] = entry
+        # Also alias by camera_kind for lookup fallback.
+        devices.setdefault(cam, entry)
+
+    # Cross-camera: phone → PC mean Lab per modality.
+    phone_to_pc: dict[str, dict[str, float]] = {}
+    for mod in MODALITIES:
+        pc_points = list(((indexed.get("pc") or {}).get(mod) or {}).values())
+        phone_points = list(((indexed.get("phone") or {}).get(mod) or {}).values())
+        phone_points = _drop_lab_outliers(phone_points)
+        pc_mean = _mean_lab(pc_points)
+        phone_mean = _mean_lab(phone_points)
+        if not pc_mean or not phone_mean:
+            continue
+        phone_to_pc[mod] = _clamp_offset(
+            {
+                "L": pc_mean["L"] - phone_mean["L"],
+                "a_star": pc_mean["a_star"] - phone_mean["a_star"],
+                "b_star": pc_mean["b_star"] - phone_mean["b_star"],
+            }
+        )
+    for key, entry in list(devices.items()):
+        if entry.get("camera_kind") == "phone" or key == "phone" or str(key).startswith("android:"):
+            entry["modality_lab_offset"] = phone_to_pc
+
+    payload = {
+        "version": 1,
+        "fitted_at": datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds"),
+        "reference": {"camera": "pc", "kelvin": 4200},
+        "devices": devices,
+        "phone_to_pc_modality_offset": phone_to_pc,
         "summary": summary,
+        "invented": False,
         "note": (
-            "No micro-adjustment coefficients yet. Capture PC 6500/4200/2700 first, "
-            "then phone; fit only after comparable batches land in the log."
+            "Fitted from docs/color-temp-calib-log.csv: within-camera kelvin centering "
+            "toward 4200K, plus phone→PC modality Lab offsets."
         ),
     }
+    path = Path(coeff_path or DEFAULT_COEFF_PATH)
+    if write:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        payload["coeff_path"] = str(path.resolve())
+    return {
+        "status": "fitted",
+        "coefficients": payload,
+        "invented": False,
+        "ready_same_camera_three_kelvins": True,
+        "ready_pc_vs_phone": True,
+        "summary": summary,
+        "coeff_path": str(path.resolve()) if write else None,
+        "note": payload["note"],
+    }
+
+
+def load_micro_adjust(coeff_path: Path | None = None) -> dict[str, Any]:
+    path = Path(coeff_path or DEFAULT_COEFF_PATH)
+    if not path.exists():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, TypeError, ValueError, json.JSONDecodeError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def resolve_lab_offset(
+    *,
+    device_key: str | None,
+    camera_kind: str | None,
+    modality: str,
+    cct_k: float | int | None = None,
+    coeff_path: Path | None = None,
+) -> dict[str, float]:
+    """Combine phone→PC modality offset + within-camera kelvin centering."""
+    data = load_micro_adjust(coeff_path)
+    devices = data.get("devices") if isinstance(data.get("devices"), dict) else {}
+    entry = None
+    for key in (device_key or "", camera_kind or ""):
+        if key and key in devices and isinstance(devices[key], dict):
+            entry = devices[key]
+            break
+    if entry is None and camera_kind == "phone":
+        # Any android device entry.
+        for key, value in devices.items():
+            if str(key).startswith("android:") and isinstance(value, dict):
+                entry = value
+                break
+    if not isinstance(entry, dict):
+        # Fallback global phone→PC table.
+        phone_to_pc = data.get("phone_to_pc_modality_offset") or {}
+        raw = phone_to_pc.get(modality) if isinstance(phone_to_pc, dict) else None
+        return _clamp_offset(raw or {})
+
+    total = {"L": 0.0, "a_star": 0.0, "b_star": 0.0}
+    mod_off = (entry.get("modality_lab_offset") or {}).get(modality) or {}
+    for key in total:
+        total[key] += float(mod_off.get(key) or 0.0)
+    kelvin = nearest_kelvin_bin(cct_k)
+    kelvin_off = ((entry.get("kelvin_lab_offset") or {}).get(str(kelvin)) or {}).get(modality) or {}
+    for key in total:
+        total[key] += float(kelvin_off.get(key) or 0.0)
+    return _clamp_offset(total)
+
+
+def apply_lab_offset_to_stats(
+    stats: dict[str, Any] | None,
+    offset: dict[str, float] | None,
+) -> dict[str, Any]:
+    """Return a shallow-copied stats dict with L/a*/b* nudged by fitted offsets."""
+    if not isinstance(stats, dict) or not offset:
+        return stats or {}
+    if not any(float(offset.get(k) or 0.0) for k in ("L", "a_star", "b_star")):
+        return stats
+    out = dict(stats)
+    if "L" in out and out["L"] is not None:
+        out["L"] = float(out["L"]) + float(offset.get("L") or 0.0)
+    if "a_star" in out and out["a_star"] is not None:
+        out["a_star"] = float(out["a_star"]) + float(offset.get("a_star") or 0.0)
+    if "b_star" in out and out["b_star"] is not None:
+        out["b_star"] = float(out["b_star"]) + float(offset.get("b_star") or 0.0)
+    # Compact-lab aliases used in some blobs.
+    if "a" in out and out["a"] is not None and "a_star" in offset:
+        out["a"] = float(out["a"]) + float(offset.get("a_star") or 0.0)
+    if "b" in out and out["b"] is not None and "b_star" in offset:
+        out["b"] = float(out["b"]) + float(offset.get("b_star") or 0.0)
+    out["_micro_lab_offset"] = {
+        "L": float(offset.get("L") or 0.0),
+        "a_star": float(offset.get("a_star") or 0.0),
+        "b_star": float(offset.get("b_star") or 0.0),
+    }
+    return out

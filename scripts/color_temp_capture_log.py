@@ -164,15 +164,6 @@ def cmd_from_db(args: argparse.Namespace) -> int:
         print("no health_records found", file=sys.stderr)
         return 1
 
-    # Prefer the newest record that actually has face and/or tongue color fields.
-    chosen = None
-    for row in records:
-        if row.get("face_color") or row.get("tongue_body_color") or row.get("face_grid_json") or row.get("tongue_grid_json"):
-            chosen = row
-            break
-    if chosen is None:
-        chosen = records[0]
-
     def _loads(raw):
         if not raw:
             return None
@@ -183,12 +174,70 @@ def cmd_from_db(args: argparse.Namespace) -> int:
         except (TypeError, ValueError, json.JSONDecodeError):
             return None
 
+    def _device_of(row: dict) -> str:
+        organ = _loads(row.get("organ_composite_json")) or {}
+        lighting = organ.get("lighting") if isinstance(organ, dict) else {}
+        key = ""
+        if isinstance(organ, dict):
+            key = str(organ.get("device_key") or (lighting or {}).get("device_key") or "")
+        if not key:
+            for sample in samples_by_record.get(int(row.get("record_id") or 0), []):
+                if sample.get("device_key"):
+                    key = str(sample.get("device_key"))
+                    break
+        return key
+
+    def _looks_phone(device_key: str) -> bool:
+        lower = (device_key or "").lower()
+        return lower.startswith("android:") or "android" in lower or lower.startswith("okhttp")
+
+    def _looks_pc(device_key: str) -> bool:
+        lower = (device_key or "").lower()
+        return any(tok in lower for tok in ("chrome:", "firefox:", "edge:", "safari:", ":windows", ":mac", ":linux"))
+
+    # Prefer newest complete face/tongue row matching camera_kind device hint.
+    chosen = None
+    ranked: list[dict] = []
+    for row in records:
+        if not (
+            row.get("face_color")
+            or row.get("tongue_body_color")
+            or row.get("face_grid_json")
+            or row.get("tongue_grid_json")
+        ):
+            continue
+        device = _device_of(row)
+        score = 0
+        if args.camera == "phone":
+            if _looks_phone(device):
+                score += 10
+            if _looks_pc(device):
+                score -= 5
+        elif args.camera == "pc":
+            if _looks_pc(device):
+                score += 10
+            if _looks_phone(device):
+                score -= 5
+        ranked.append({**row, "_device_hint": device, "_score": score})
+    ranked.sort(key=lambda r: (int(r.get("_score") or 0), int(r.get("record_id") or 0)), reverse=True)
+    if ranked:
+        chosen = ranked[0]
+        if args.camera == "phone" and int(chosen.get("_score") or 0) < 10:
+            print(
+                "warn: no android device_key row yet; refusing to tag chrome/PC as phone. "
+                "Shoot on phone then re-run from-db.",
+                file=sys.stderr,
+            )
+            return 2
+    if chosen is None:
+        chosen = records[0]
+
     face_grid = _loads(chosen.get("face_grid_json"))
     tongue_grid = _loads(chosen.get("tongue_grid_json"))
     organ = _loads(chosen.get("organ_composite_json")) or {}
     lighting = organ.get("lighting") if isinstance(organ, dict) else {}
-    device_key = ""
-    if isinstance(organ, dict):
+    device_key = str(chosen.get("_device_hint") or "")
+    if isinstance(organ, dict) and not device_key:
         device_key = str(organ.get("device_key") or (lighting or {}).get("device_key") or "")
 
     reports: list[dict] = []
