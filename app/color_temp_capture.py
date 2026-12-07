@@ -433,18 +433,19 @@ def fit_micro_adjustments(
         if cam not in CAMERA_KINDS or mod not in MODALITIES:
             continue
         notes_l = f"{row.get('notes') or ''} {row.get('judgment_bias') or ''}".lower()
-        # Food-stain / chocolate tongue rows are confounders — prefer face+coating.
-        if mod == "tongue" and (
+        # Explicit food-stain exclude only — do not match negation like "no chocolate confounder".
+        food_stain_exclude = (
             "food-stained" in notes_l
-            or "chocolate" in notes_l
             or "food_stain" in notes_l
-        ):
+            or "food-stained-suspect" in notes_l
+        ) and ("ignore chocolate" not in notes_l and "no chocolate" not in notes_l and "tongue included" not in notes_l)
+        if mod == "tongue" and food_stain_exclude:
             excluded_confounders.append(
                 {
                     "camera_kind": cam,
                     "kelvin": row.get("kelvin_announced"),
                     "modality": mod,
-                    "reason": "food_stain_or_chocolate_confounder",
+                    "reason": "food_stain_confounder",
                     "L": row.get("L"),
                     "a_star": row.get("a_star"),
                     "b_star": row.get("b_star"),
@@ -720,15 +721,14 @@ def compare_verify_rows(
             comparisons.append({"modality": mod, "status": "missing_lab"})
             continue
         notes_l = f"{row.get('notes') or ''} {row.get('judgment_bias') or ''}".lower()
+        # User correction: verify rounds ignore chocolate; only explicit food-stain flags count.
         confounded = mod == "tongue" and (
-            "food-stained" in notes_l or "chocolate" in notes_l or "food_stain" in notes_l
+            ("food-stained" in notes_l or "food_stain" in notes_l)
+            and "ignore chocolate" not in notes_l
+            and "no chocolate" not in notes_l
+            and "tongue included" not in notes_l
         )
-        # Carry forward known phone-6500 chocolate flag from baseline if verify notes empty.
         baseline = baseline_lab_for(camera_kind, kelvin, mod, csv_path=calib_csv)
-        if not confounded and baseline and mod == "tongue":
-            bnotes = f"{baseline.get('notes') or ''}".lower()
-            if "chocolate" in bnotes or "food-stained" in bnotes:
-                confounded = True
 
         offset = resolve_lab_offset(
             device_key=device_key or str(row.get("device_key") or "") or None,
