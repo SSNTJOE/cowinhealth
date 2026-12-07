@@ -1,13 +1,18 @@
 from __future__ import annotations
 
 import base64
+import re
 from collections import Counter
 from io import BytesIO
 from typing import Any
 
 from PIL import Image, ImageFilter
 
-from .health_flags import CONDITION_OPTIONS
+from .health_flags import (
+    CONDITION_OPTIONS,
+    canonicalize_condition_label,
+    disease_affected_organs,
+)
 from .syndrome import (
     ORGAN_META,
     add,
@@ -32,6 +37,72 @@ def clamp(value: float, low: int = 1, high: int = 10) -> int:
     return max(low, min(high, int(round(value))))
 
 
+_USER_PROSE_KEYS = frozenset(
+    {
+        "interpretation",
+        "meaning",
+        "reading",
+        "text",
+        "note",
+        "tip_heat_flag_text",
+        "liver_side_flag_text",
+        "root_flag_text",
+        "sixth_note",
+        "lab_text",
+        "color_label",
+    }
+)
+
+
+def strip_color_measurement_prose(text: str) -> str:
+    """Drop Lab / YCrCb / hex / ΔE teaching numbers; keep short clinical words."""
+    s = str(text or "").strip()
+    if not s:
+        return ""
+    s = re.sub(
+        r"（[^）]*(?:Cr|Cb|Δ[CELab\*]|ΔE|L\*|a\*|b\*|YCrCb|CIELAB|教學|色澤|健康分|#(?:[0-9A-Fa-f]{6}))[^）]*）",
+        "",
+        s,
+    )
+    s = re.sub(
+        r"\([^)]*(?:Cr|Cb|Δ[CELab\*]|ΔE|L\*|a\*|b\*|YCrCb|CIELAB|#(?:[0-9A-Fa-f]{6}))[^)]*\)",
+        "",
+        s,
+    )
+    s = re.sub(r"#[0-9A-Fa-f]{6}", "", s)
+    s = re.sub(r"[Δ]?Cr\s*[-+]?\d+(?:\.\d+)?", "", s)
+    s = re.sub(r"[Δ]?Cb\s*[-+]?\d+(?:\.\d+)?", "", s)
+    s = re.sub(r"[Δ]?L\*\s*[=:]?\s*[-+]?\d+(?:\.\d+)?", "", s)
+    s = re.sub(r"[Δ]?[ab]\*\s*[=:]?\s*[-+]?\d+(?:\.\d+)?", "", s)
+    s = re.sub(r"ΔE\*?/?\d*", "", s)
+    s = re.sub(r"／a\*", "", s)
+    s = re.sub(r"(?:L\*|a\*|b\*|YCrCb|CIELAB)", "", s)
+    s = re.sub(r"\s{2,}", " ", s).strip()
+    return s.strip("，,／/ →\-")
+
+
+def sanitize_user_prose_tree(obj: Any) -> Any:
+    """Walk analysis payloads and strip measurement teaching from user prose fields."""
+    if isinstance(obj, dict):
+        out: dict[str, Any] = {}
+        for key, value in obj.items():
+            if key == "lab_text":
+                out[key] = ""
+            elif key in _USER_PROSE_KEYS and isinstance(value, str):
+                out[key] = strip_color_measurement_prose(value)
+            elif key == "findings" and isinstance(value, list):
+                out[key] = [
+                    strip_color_measurement_prose(str(item)) if item is not None else item
+                    for item in value
+                ]
+            else:
+                out[key] = sanitize_user_prose_tree(value)
+        return out
+    if isinstance(obj, list):
+        return [sanitize_user_prose_tree(item) for item in obj]
+    return obj
+
+
 COLOR_DELTA_TINY = 1.0
 DELTA_E_REF = 20.0
 TONGUE_COAT_DELTA_E_REF = 24.0
@@ -42,6 +113,8 @@ SEVERE_DELTA_E_FRAC = 0.65
 # Quiet cohort (no special disease / severe wording): never show 1–3.
 QUIET_HEALTH_FLOOR = 4
 HEALTHY_SCORE_MIN = 8
+# Score 1 needs face+tongue+stool+urine all ≤ this (severe band).
+SCORE_ONE_AGREE_MAX = 3
 # Opens the 1–3 band when ΔE is extreme (checked conditions or severe symptom wording).
 SEVERE_SYMPTOM_KEYWORDS = (
     "很痛",
@@ -64,6 +137,7 @@ FACE_ZH_TO_ORGAN = {
     "心": "heart",
     "腎": "kidney",
 }
+SCORE_KEY_TO_ORGAN = {score_key: key for key, _name, score_key, _pk in ORGAN_META}
 
 
 def organs_from_zh(text: str) -> list[str]:
@@ -105,27 +179,134 @@ def relative_delta_health_score(
     return clamp(10 - 9 * (delta_e - d_min) / span)
 
 
+def severe_symptom_wording(symptoms: str = "", discomfort: str = "") -> bool:
+    """True when今日感覺／不舒服 wording alone opens the severe 1–3 band."""
+    blob = f"{symptoms or ''} {discomfort or ''}"
+    return any(keyword in blob for keyword in SEVERE_SYMPTOM_KEYWORDS)
+
+
 def severe_health_gate(
     conditions: list[str] | tuple[str, ...] | None = None,
     symptoms: str = "",
     discomfort: str = "",
 ) -> bool:
-    """True when 1–3 scores may open: any checked special disease or severe wording."""
+    """True when extreme ΔE may enter 1–3 before per-organ floors apply.
+
+    Any checked CONDITION_OPTIONS label (aliases OK) or severe wording opens the
+    color band; organ_allows_severe then floors organs outside the disease map.
+    """
+    if severe_symptom_wording(symptoms, discomfort):
+        return True
     allowed = set(CONDITION_OPTIONS)
     for label in conditions or ():
-        text = str(label or "").strip()
+        canon = canonicalize_condition_label(str(label or ""))
+        text = canon or str(label or "").strip()
         if text and text in allowed:
             return True
-    blob = f"{symptoms or ''} {discomfort or ''}"
-    return any(keyword in blob for keyword in SEVERE_SYMPTOM_KEYWORDS)
+    return False
 
 
-def clamp_organ_health_score(score: int | float, severe_gate: bool = False) -> int:
-    """1–10 organ health; without severe_gate never below QUIET_HEALTH_FLOOR (4)."""
+def organ_allows_severe(
+    organ_key: str,
+    conditions: list[str] | tuple[str, ...] | None = None,
+    symptoms: str = "",
+    discomfort: str = "",
+) -> bool:
+    """Whether this organ may score below quiet floor 4.
+
+    Severe symptom wording → all organs. Special disease → only TCM-affected set.
+    """
+    if severe_symptom_wording(symptoms, discomfort):
+        return True
+    if not organ_key:
+        return False
+    return organ_key in disease_affected_organs(conditions)
+
+
+def modalities_agree_organ_damage(
+    score_key: str,
+    source_maps: dict[str, dict[str, int] | None] | None,
+    *,
+    agree_max: int = SCORE_ONE_AGREE_MAX,
+) -> bool:
+    """True when face + tongue + stool + urine all score this organ ≤ agree_max.
+
+    Tongue = min(tongue_body, tongue_coat) when either is present. Missing any of
+    the four modalities → no score-1 consensus.
+    """
+    if not score_key or not isinstance(source_maps, dict):
+        return False
+    face = source_maps.get("face") or {}
+    stool = source_maps.get("stool") or {}
+    urine = source_maps.get("urine") or {}
+    body = source_maps.get("tongue_body") or {}
+    coat = source_maps.get("tongue_coat") or {}
+    if score_key not in face or score_key not in stool or score_key not in urine:
+        return False
+    tongue_vals = [int(body[score_key])] if score_key in body else []
+    if score_key in coat:
+        tongue_vals.append(int(coat[score_key]))
+    if not tongue_vals:
+        return False
+    try:
+        face_v = int(face[score_key])
+        stool_v = int(stool[score_key])
+        urine_v = int(urine[score_key])
+        tongue_v = min(tongue_vals)
+    except (TypeError, ValueError):
+        return False
+    return (
+        face_v <= agree_max
+        and tongue_v <= agree_max
+        and stool_v <= agree_max
+        and urine_v <= agree_max
+    )
+
+
+def clamp_organ_health_score(
+    score: int | float,
+    severe_gate: bool = False,
+    *,
+    allow_one: bool = True,
+) -> int:
+    """1–10 organ health; without severe_gate never below QUIET_HEALTH_FLOOR (4).
+
+    When severe_gate is open but allow_one is False, floor at 2 (score 1 needs
+    face+tongue+stool+urine consensus).
+    """
     n = max(1, min(10, int(round(float(score)))))
     if not severe_gate and n < QUIET_HEALTH_FLOOR:
         return QUIET_HEALTH_FLOOR
+    if n < 2 and not allow_one:
+        return 2
     return n
+
+
+def clamp_score_map_for_conditions(
+    scores: dict[str, int] | None,
+    conditions: list[str] | tuple[str, ...] | None,
+    symptoms: str = "",
+    discomfort: str = "",
+    *,
+    source_maps: dict[str, dict[str, int] | None] | None = None,
+    apply_one_consensus: bool = False,
+) -> dict[str, int] | None:
+    """Clamp *_score ints with per-organ disease floors and optional score-1 gate."""
+    if not scores:
+        return scores
+    out: dict[str, int] = {}
+    for score_key, value in scores.items():
+        if value is None:
+            continue
+        organ_key = SCORE_KEY_TO_ORGAN.get(score_key, "")
+        gate = organ_allows_severe(organ_key, conditions, symptoms, discomfort)
+        allow_one = True
+        if apply_one_consensus and gate:
+            allow_one = modalities_agree_organ_damage(score_key, source_maps)
+        out[score_key] = clamp_organ_health_score(
+            value, severe_gate=gate, allow_one=allow_one
+        )
+    return out
 
 
 def delta_e_ref_health_score(
@@ -179,7 +360,8 @@ def apply_relative_color_scores(
             )
     return {
         "formula": (
-            "規格內（ΔE≤3）10→8；超出規格 7→4；嚴重門開啟且 ΔE≳0.65·ref 才 3→1。"
+            "規格內（ΔE≤3）10→8；超出規格 7→4；嚴重門開啟且 ΔE≳0.65·ref 才 3→1；"
+            "特殊疾病僅對應臟腑可留在 1–3，其餘地板 4；1 分須四模態同意。"
             "8–10 健康。"
             if mode != "minmax"
             else "score=round(10-9*(ΔE-d_min)/(d_max-d_min)) clamp 1–10；近基準→10，最大ΔE→1。"
@@ -286,17 +468,17 @@ def classify_tongue_bianzheng(
     label = "正常"
     reason = "近淡紅舌、薄白苔"
     if heat and mirror:
-        label, reason = "虛熱", "舌質 a* 升且 coating_ratio<0.20（少苔／鏡面）→ 陰虛火旺"
+        label, reason = "虛熱", "少苔／鏡面 → 陰虛火旺"
     elif heat and yellow_thick:
-        label, reason = "實熱", "舌質 a* 升且苔 b* 升、苔 L* 降（厚黃）→ 邪熱熾盛"
+        label, reason = "實熱", "厚黃苔 → 邪熱熾盛"
     elif ischemic and pale_bright:
-        label, reason = "虛寒", "舌質 a* 降且 L* 升（淡白晄白）→ 陽虛血虛"
+        label, reason = "虛寒", "淡白晄白 → 陽虛血虛"
     elif ischemic and dark_stasis:
-        label, reason = "實寒", "舌質 a* 降且 L* 降（青紫）→ 寒邪凝滯"
+        label, reason = "實寒", "青紫 → 寒邪凝滯"
     elif damp_coat and body_de <= 6.0:
-        label, reason = "濕症", "苔 L* 降且 b* 升（厚膩）→ 痰濕／濕熱"
+        label, reason = "濕症", "厚膩苔 → 痰濕／濕熱"
         if greasy:
-            reason += "；膩苔（GLCM 能量高、高光少）"
+            reason += "；膩苔"
     elif heat and coating_ratio < 0.28:
         label, reason = "虛熱", "舌質偏紅、苔偏少"
     elif heat:
@@ -1326,35 +1508,35 @@ def classify_face_color(stats: dict[str, float], base: dict[str, float], kind: s
 
     if kind == "eye":
         if heat or (d_cr >= 12 and d_cr >= d_cb):
-            return _ycrcb_reading("實熱", "肝實熱（Cr 上升、皮下充血）", "strong-hot.png", (("實證", 1.6), ("熱證", 1.8)), d_cr, cr, cb, d_cr, d_cb)
+            return _ycrcb_reading("實熱", "肝實熱", "strong-hot.png", (("實證", 1.6), ("熱證", 1.8)), d_cr, cr, cb, d_cr, d_cb)
         if cheek_heat or (6 <= d_cr < 12 and d_cb > -6):
-            return _ycrcb_reading("虛熱", "肝虛熱（Cr 中度上升）", "weak-hot.png", (("虛證", 1.6), ("熱證", 1.8)), d_cr, cr, cb, d_cr, d_cb)
+            return _ycrcb_reading("虛熱", "肝虛熱", "weak-hot.png", (("虛證", 1.6), ("熱證", 1.8)), d_cr, cr, cb, d_cr, d_cb)
         if yellow >= 12:
             return _ycrcb_reading("較黃", "濕氣較重", DAMP_OVERLAY, (("實證", 1.4),), yellow, cr, cb, d_cr, d_cb)
         return _ycrcb_reading("白／黑", "眼色以白與黑為主", None, (), 0.0, cr, cb, d_cr, d_cb)
 
     if heat:
-        meaning = "實熱（Cr 極高、Cb 極低）"
+        meaning = "實熱"
         targets = None
         if kind == "lip":
-            meaning = "腸胃實熱（Cr 極高、Cb 極低）"
+            meaning = "腸胃實熱"
             targets = ["large_intestine", "stomach"]
         return _ycrcb_reading("實熱", meaning, "strong-hot.png", (("實證", 1.6), ("熱證", 1.8)), d_cr - d_cb, cr, cb, d_cr, d_cb, targets)
     if cold:
-        meaning = "實寒（Cb 上升、Cr 被抑制）"
+        meaning = "實寒"
         targets = ["heart", "lung"] if kind == "lip" else None
         return _ycrcb_reading("實寒", meaning, "strong-cold.png", (("實證", 1.6), ("寒證", 1.8)), d_cb - d_cr, cr, cb, d_cr, d_cb, targets)
     if empty:
-        meaning = "虛寒（Cr、Cb 同時偏低，血色不足）"
+        meaning = "虛寒（血色不足）"
         targets = ["spleen"] if kind == "lip" else None
         return _ycrcb_reading("虛寒", meaning, "weak-cold.png", (("虛證", 1.6), ("寒證", 1.8)), base_chroma - chroma, cr, cb, d_cr, d_cb, targets)
     if cheek_heat or (kind == "lip" and 6 <= d_cr < 12 and d_cb > -6):
-        meaning = "虛熱（顴部 Cr 中度上升）" if kind == "cheek" else "虛熱（Cr 中度上升）"
+        meaning = "虛熱（顴部）" if kind == "cheek" else "虛熱"
         targets = ["spleen"] if kind == "lip" else None
         return _ycrcb_reading("虛熱", meaning, "weak-hot.png", (("虛證", 1.6), ("熱證", 1.8)), d_cr, cr, cb, d_cr, d_cb, targets)
     if yellow >= 14:
         return _ycrcb_reading("較黃", "濕氣較重", DAMP_OVERLAY, (("實證", 1.4),), yellow, cr, cb, d_cr, d_cb)
-    return _ycrcb_reading("接近基本色", "未見明顯色差", None, (), 0.0, cr, cb, d_cr, d_cb)
+    return _ycrcb_reading("接近基本色", "未見明顯偏色", None, (), 0.0, cr, cb, d_cr, d_cb)
 
 
 def baseline_ycrcb_pattern(base: dict[str, float]) -> dict[str, Any] | None:
@@ -1458,9 +1640,10 @@ def classify_face_lab(
     base: dict[str, float],
     kind: str,
     uneven: float = 0.0,
+    thresholds: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """CIELAB vs teaching normal L*65 a*12 b*20; eyes still vs personal/intra baseline."""
-    t = FACE_LAB_THRESHOLDS
+    t = thresholds or FACE_LAB_THRESHOLDS
     ref = FACE_NORMAL_LAB if kind != "eye" else base
     d = _lab_delta(stats, ref)
     dL, da, db, dS = d["dL"], d["da"], d["db"], d["dS"]
@@ -1491,16 +1674,17 @@ def classify_face_lab(
 
     if kind == "eye":
         if shi_re or da >= t["shi_re_da"]:
-            return pack("實熱", "肝實熱（a* 相對基準明顯上升）", "strong-hot.png", (("實證", 1.6), ("熱證", 1.8)), da)
+            return pack("實熱", "肝實熱", "strong-hot.png", (("實證", 1.6), ("熱證", 1.8)), da)
         if damp:
-            return pack("濕氣", "濕氣較重（b* 上升、明度下降）", DAMP_OVERLAY, (("實證", 1.4),), db)
+            return pack("濕氣", "濕氣較重", DAMP_OVERLAY, (("實證", 1.4),), db)
         return pack("白／黑", "眼色以白與黑為主", None, (), 0.0)
 
     hit = nearest_face_class(stats)
     delta = lab_cie76(stats, FACE_NORMAL_LAB)
     health = delta_e_ref_health_score(delta, DELTA_E_REF)
     overlay = hit["overlay"] if health < HEALTHY_SCORE_MIN and hit["id"] != "normal" else None
-    meaning = f"{hit['look']}（近 {hit['hex']}，ΔE* {delta:.1f} vs L*65 a*12 b*20）"
+    # User-facing: clinical look only — no #hex / ΔE* / L*a*b* teaching numbers.
+    meaning = str(hit.get("look") or hit.get("bias") or "").strip()
     return pack(hit["bias"], meaning, overlay, hit["patterns"] if overlay else (), delta)
 
 
@@ -1641,7 +1825,7 @@ def analyze_eye_subregions(
         sclera_read = delta_reading(
             sclera_stats,
             "實熱",
-            "白睛血絲／a* 偏高 → 肺實熱",
+            "白睛血絲 → 肺實熱",
             "strong-hot.png",
             (("實證", 1.6), ("熱證", 1.8)),
             d["da"] + bloodshot * 10,
@@ -1651,7 +1835,7 @@ def analyze_eye_subregions(
         sclera_read = delta_reading(
             sclera_stats,
             "濕氣",
-            "白睛晦黃（b* 升、L* 降）→ 肝膽脾胃濕",
+            "白睛晦黃 → 肝膽脾胃濕",
             DAMP_OVERLAY,
             (("實證", 1.5),),
             d["db"] - d["dL"],
@@ -1665,7 +1849,7 @@ def analyze_eye_subregions(
         sclera_read = delta_reading(
             sclera_stats,
             "虛寒",
-            "白睛淡青白（L* 高、a*／b* 近 0）→ 肺虛寒",
+            "白睛淡青白 → 肺虛寒",
             "weak-cold.png",
             (("虛證", 1.6), ("寒證", 1.6)),
             d["dL"],
@@ -1698,7 +1882,7 @@ def analyze_eye_subregions(
             reading = delta_reading(
                 stats,
                 "實熱",
-                "眼眥 a* 與紅飽和偏高 → 心實熱",
+                "眼眥偏紅 → 心實熱",
                 "strong-hot.png",
                 (("實證", 1.4), ("熱證", 1.8)),
                 d["da"],
@@ -1708,7 +1892,7 @@ def analyze_eye_subregions(
             reading = delta_reading(
                 stats,
                 "虛寒",
-                "眼眥淡白（L* 高、a* 近 0）→ 心虛寒",
+                "眼眥淡白 → 心虛寒",
                 "weak-cold.png",
                 (("虛證", 1.6), ("寒證", 1.4)),
                 d["dL"],
@@ -1732,7 +1916,7 @@ def analyze_eye_subregions(
             reading = delta_reading(
                 stats,
                 "濕氣",
-                f"{spec['name']}晦黃黏滯（b* 升、L* 降）→ 脾胃濕",
+                f"{spec['name']}晦黃黏滯 → 脾胃濕",
                 DAMP_OVERLAY,
                 (("實證", 1.5),),
                 d["db"] - d["dL"],
@@ -1927,7 +2111,13 @@ def analyze_face_grid(
     personal_lab: dict[str, Any] | None = None,
     female: bool = False,
     severe_gate: bool = False,
+    online_calib: dict[str, Any] | None = None,
 ) -> tuple[dict[str, Any], list[str], dict[str, str | None]]:
+    from .color_calib_online import apply_threshold_adjustments
+
+    face_thresh = apply_threshold_adjustments(
+        FACE_LAB_THRESHOLDS, online_calib, modality="face"
+    )
     findings: list[str] = []
     cells: list[dict[str, Any]] = []
     flags: list[dict[str, Any]] = []
@@ -1952,12 +2142,8 @@ def analyze_face_grid(
         lab_base = intra_stats
         base_source = "intra_face_mean_1_2_3_5_7_8_9_10_12"
     base_hex = hex_from_stats(complexion_stats)
-    _base_y, base_cb, base_cr = rgb_to_ycrcb(complexion_stats["r"], complexion_stats["g"], complexion_stats["b"])
-    c_text = (
-        f"教學正常值 L*65 a*12 b*20 #E2AC8A（紅黃隱隱）。本圖平均 {base_hex}，"
-        f"Cr {base_cr:.1f}、Cb {base_cb:.1f}。臉色分數 ΔE*/20 → 1–10（8–10 健康）（{TEACHING_NOTE}）"
-    )
-    findings.append(c_text)
+    # Internal measurement blob kept off user-facing interpretation (swatch hex may still exist in payload).
+    c_text = f"臉色基準（{TEACHING_NOTE}）"
 
     best_overlay: dict[str, tuple[float, str, tuple[tuple[str, float], ...]]] = {}
     face_blocks: list[dict[str, Any]] = []
@@ -1975,7 +2161,9 @@ def analyze_face_grid(
         ycrcb_kind = "face" if kind == "nose" else kind
         ycrcb_base = cheek_base if ycrcb_kind == "cheek" else complexion_stats
         reading = classify_face_color(stats, ycrcb_base, ycrcb_kind)
-        lab = classify_face_lab(stats, base, kind, lab_uneven_score(crop))
+        lab = classify_face_lab(
+            stats, base, kind, lab_uneven_score(crop), thresholds=face_thresh
+        )
         reading["dL"] = lab.get("dL")
         reading["da"] = lab.get("da")
         reading["db"] = lab.get("db")
@@ -1995,10 +2183,10 @@ def analyze_face_grid(
             stats_by_id[cell_id] = stats
             reading = read_cell(stats, lab_base, "lip", crops[cell_id])
             if reading["bias"] == "實熱":
-                reading["meaning"] = "腸胃實熱（Cr 極高、Cb 極低）"
+                reading["meaning"] = "腸胃實熱"
                 reading["targets"] = ["large_intestine", "stomach"]
             elif reading["bias"] == "實寒":
-                reading["meaning"] = "心和肺實寒（Cb 上升、Cr 被抑制）"
+                reading["meaning"] = "心和肺實寒"
                 reading["targets"] = ["heart", "lung"]
             elif reading["bias"] == "虛熱":
                 reading["targets"] = ["spleen"]
@@ -2132,12 +2320,12 @@ def analyze_face_grid(
             targets = reading.get("targets") or (spec["targets"] if reading.get("overlay") else [])
 
         lab_stats = stats_by_id[cell_id]
+        meaning_clean = strip_color_measurement_prose(str(reading.get("meaning") or ""))
         interpretation = (
-            f"第{cell_id}格{spec['name']}（{spec['organs']}）{hex_from_stats(lab_stats)} "
-            f"Cr {reading.get('cr')} Cb {reading.get('cb')}（ΔCr {reading.get('d_cr')} ΔCb {reading.get('d_cb')}）"
-            f" → {reading['meaning']}（{TEACHING_NOTE}）"
+            f"第{cell_id}格{spec['name']}（{spec['organs']}）"
+            f" → {meaning_clean or reading.get('bias') or ''}（{TEACHING_NOTE}）"
         )
-        if reading["meaning"] not in ("未見明顯色差", "眼色以白與黑為主"):
+        if meaning_clean not in ("未見明顯色差", "未見明顯偏色", "眼色以白與黑為主", ""):
             findings.append(interpretation)
         remember(targets, reading)
         cells.append(
@@ -2269,7 +2457,7 @@ def analyze_face_grid(
         return ""
 
     if any(sub_bias(cid, "sclera") == "實熱" for cid in (4, 6)):
-        flags.append({"id": "eye_lung_heat", "cells": [4, 6], "subregion": "sclera", "pattern": "實熱", "text": "白睛血絲／a* 偏高 → 肺實熱"})
+        flags.append({"id": "eye_lung_heat", "cells": [4, 6], "subregion": "sclera", "pattern": "實熱", "text": "白睛血絲 → 肺實熱"})
     if any(sub_bias(cid, "sclera") == "濕氣" for cid in (4, 6)):
         flags.append({"id": "eye_damp_yellow", "cells": [4, 6], "subregion": "sclera", "pattern": "濕氣", "text": "白睛晦黃 → 肝膽脾胃濕"})
     if any(sub_bias(cid, "sclera") == "虛寒" for cid in (4, 6)):
@@ -2297,8 +2485,8 @@ def analyze_face_grid(
         for name, weight in patterns
     ]
     colors = {
-        "face_color": f"基本色 {base_hex}",
-        "lip_color": lip_color,
+        "face_color": "基本色",
+        "lip_color": strip_color_measurement_prose(lip_color) if lip_color else lip_color,
         "tongue_body_color": None,
         "tongue_coat_color": None,
     }
@@ -2331,7 +2519,7 @@ def analyze_face_grid(
             "hsv": complexion_hsv,
             "lab": complexion_lab,
             "bias": "基本色",
-            "meaning": "各區 YCrCb 的比較基準",
+            "meaning": "臉色基準",
             "reading": c_text,
         }
     )
@@ -2367,8 +2555,10 @@ def analyze_face_grid(
             "S": round(intra_stats.get("s", 0), 3),
             "baseline_lab": compact_lab(lab_base),
             "bias": overall.get("bias") if overall.get("overlay") else "基本色",
-            "pattern": overall.get("bias") if overall.get("overlay") else "色差基準",
-            "interpretation": c_text,
+            "pattern": overall.get("bias") if overall.get("overlay") else "基本色",
+            "interpretation": strip_color_measurement_prose(
+                str(overall.get("meaning") or overall.get("bias") or "")
+            ),
             "included_cells": list(COMPLEXION_CELL_IDS),
             "excluded_cells": list(COMPLEXION_EXCLUDED_IDS),
             "baseline_source": base_source,
@@ -2376,10 +2566,20 @@ def analyze_face_grid(
                 {"id": spec["id"], "label": spec["label"], "hex": spec["hex"], "centroid": spec["centroid"]}
                 for spec in FACE_COLOR_CLASSES
             ]},
-            "thresholds": FACE_LAB_THRESHOLDS,
+            "thresholds": face_thresh,
         },
         "color_health": color_health,
         "disclaimer": TEACHING_NOTE,
+        "online_calib": {
+            "thresh_applied": bool(face_thresh.get("_online_applied")),
+            "n": int((online_calib or {}).get("n") or 0),
+        },
+    }
+    face_grid = sanitize_user_prose_tree(face_grid)
+    findings = [strip_color_measurement_prose(str(item)) for item in findings]
+    colors = {
+        key: strip_color_measurement_prose(str(val)) if isinstance(val, str) else val
+        for key, val in colors.items()
     }
     return face_grid, findings, colors
 
@@ -2682,13 +2882,11 @@ def classify_tongue_coat_appearance(metrics: dict[str, float]) -> dict[str, Any]
 
 
 def _coat_feature_text(metrics: dict[str, float]) -> str:
+    """Clinical coat look only — no L*a*b* / texture teaching numbers for users."""
     covered = metrics["coat_ratio"] >= 0.15
-    color_L = metrics["coat_L"] if covered else metrics["all_L"]
-    color_b = metrics["coat_b"] if covered else metrics["all_b"]
-    return (
-        f"L* {color_L:.1f} a* {metrics['body_a']:.1f} b* {color_b:.1f}，"
-        f"能量 {metrics['energy']:.2f}、對比 {metrics['contrast']:.1f}、高光 {metrics['highlight']:.2f}"
-    )
+    if not covered:
+        return "苔偏少"
+    return "苔象已察"
 
 
 def _speckle_ratio(a_vals: list[float], extra: float) -> float:
@@ -2984,11 +3182,16 @@ def analyze_tongue_grid(
     image: Image.Image,
     female: bool = False,
     severe_gate: bool = False,
+    online_calib: dict[str, Any] | None = None,
 ) -> tuple[dict[str, Any], list[str], dict[str, str | None]]:
+    from .color_calib_online import apply_threshold_adjustments
+
     findings: list[str] = []
     marks: list[dict[str, Any]] = []
     best_overlay: dict[str, tuple[float, str, tuple[tuple[str, float], ...]]] = {}
-    thresh = TONGUE_LAB_THRESHOLDS
+    thresh = apply_threshold_adjustments(
+        TONGUE_LAB_THRESHOLDS, online_calib, modality="tongue"
+    )
     seg = segment_tongue_body_coat(image)
     baseline = _lab_baseline(seg["all_stats"])
     coating_ratio = float(seg.get("coating_ratio") or tongue_coating_ratio(seg))
@@ -3059,9 +3262,7 @@ def analyze_tongue_grid(
         body_stats = layers["body"]
         coat_stats = layers["coat"]
         bias, meaning = tongue_body_from_lab(body_stats, baseline)
-        interpretation = (
-            f"{spec['label']}（{spec['organs']}／{spec['anatomy']}）舌質{bias} → {meaning}（{TEACHING_NOTE}）"
-        )
+        interpretation = f"{spec['label']}（{spec['organs']}）舌質{bias} → {meaning}"
         zone_findings: list[str] = []
 
         if spec["id"] == "bottom":
@@ -3073,11 +3274,8 @@ def analyze_tongue_grid(
             dots = thresh["tip_speckle_min_ratio"] <= speckle <= thresh["tip_speckle_max_ratio"]
             if heat:
                 bias, meaning = "偏紅", "心火盛（實熱）"
-                extra = "，點刺（舌尖高 a* 斑點）" if dots else ""
-                interpretation = (
-                    f"下（心肺／舌尖）a* 相對舌中 {da_center:+.1f}、相對全舌中位 {da_base:+.1f}"
-                    f"{extra} → 心火盛（實熱）（{TEACHING_NOTE}）"
-                )
+                extra = "，點刺" if dots else ""
+                interpretation = f"舌尖偏紅{extra} → 心火盛（實熱）"
                 zone_findings.append(interpretation)
                 remember(("heart",), "strong-hot.png", (("熱證", 2.2), ("實證", 1.6)), 8.0)
                 remember(("lung",), "strong-hot.png", (("熱證", 1.2),), 5.0)
@@ -3085,10 +3283,7 @@ def analyze_tongue_grid(
                     remember(("heart",), "strong-hot.png", (("熱證", 0.8),), 3.0)
             elif vacuity:
                 bias, meaning = "淡白無血色", "心肺氣虛（虛寒）"
-                interpretation = (
-                    f"下（心肺／舌尖）L* 相對全舌中位 {dL_base:+.1f} 且 a* {da_base:+.1f} → "
-                    f"心肺氣虛（虛寒）、淡白無血色（{TEACHING_NOTE}）"
-                )
+                interpretation = "舌尖淡白無血色 → 心肺氣虛（虛寒）"
                 zone_findings.append(interpretation)
                 remember(("heart", "lung"), "weak-cold.png", (("虛證", 2.0), ("寒證", 1.6)), 8.0)
         elif spec["id"] == "center":
@@ -3106,9 +3301,7 @@ def analyze_tongue_grid(
                 scorch = dL_peer <= thresh["center_scorch_dL_vs_peer"]
                 bias = "焦黃苔" if scorch else "黃苔"
                 meaning = "胃腸實熱／濕熱（熱盛傷津）" if scorch else "胃腸實熱／濕熱"
-                interpretation = (
-                    f"中（脾胃／舌中）舌苔 b* 相對他區 {db_peer:+.1f}、L* {dL_peer:+.1f} → {meaning}（{TEACHING_NOTE}）"
-                )
+                interpretation = f"舌中{bias} → {meaning}"
                 zone_findings.append(interpretation)
                 remember(("stomach", "large_intestine"), "strong-hot.png", (("熱證", 2.0), ("實證", 1.6)), 8.0, "coat")
                 remember(("gallbladder",), "strong-hot.png", (("熱證", 1.3),), 4.0, "coat")
@@ -3116,10 +3309,7 @@ def analyze_tongue_grid(
                     remember(("stomach",), DAMP_OVERLAY, (("熱證", 1.4), ("實證", 1.2)), 9.0, "coat")
             elif cold_coat:
                 bias, meaning = "白厚苔", "胃虛寒（寒濕）"
-                interpretation = (
-                    f"中（脾胃／舌中）舌苔 b*={center_coat['b_star']:.1f} 近 0、L* 相對 {dL_peer:+.1f}、S={s_center:.2f} → "
-                    f"胃虛寒（寒濕）、白厚苔（{TEACHING_NOTE}）"
-                )
+                interpretation = "舌中白厚苔 → 胃虛寒（寒濕）"
                 zone_findings.append(interpretation)
                 remember(("stomach",), "weak-cold.png", (("虛證", 1.8), ("寒證", 2.0)), 8.0, "coat")
             else:
@@ -3169,26 +3359,19 @@ def analyze_tongue_grid(
                 and dL_gap >= thresh["root_yin_dL_gap"]
             ):
                 bias, meaning = "剝苔", "腎陰虛（虛熱）"
-                interpretation = (
-                    f"上（腎／舌根）剝苔，露出舌質 a* {exposed['a_star']:.1f}（高於有苔區 {da_coat:+.1f}），"
-                    f"L* 與有苔區相差 {dL_gap:.1f} → 腎陰虛（虛熱）（{TEACHING_NOTE}）"
-                )
+                interpretation = "舌根剝苔 → 腎陰虛（虛熱）"
                 zone_findings.append(interpretation)
                 root_flags.append(interpretation)
                 remember(("kidney",), "weak-hot.png", (("虛證", 1.8), ("熱證", 2.0)), 8.0)
             elif thick_white and coat_visible is not None:
                 bias, meaning = "白厚苔", "命門火衰（腎陽虛）"
-                interpretation = (
-                    f"上（腎／舌根）苔厚白，苔 L* {coat_visible['L']:.1f}、S {coat_visible['s']:.2f}，"
-                    f"舌質 a* 相對舌中 {body_stats['a_star'] - center_body['a_star']:+.1f}、偏淡嫩"
-                    f" → 命門火衰（腎陽虛）（{TEACHING_NOTE}）"
-                )
+                interpretation = "舌根白厚苔、舌質偏淡嫩 → 命門火衰（腎陽虛）"
                 zone_findings.append(interpretation)
                 root_flags.append(interpretation)
                 remember(("kidney",), "weak-cold.png", (("虛證", 1.8), ("寒證", 2.0)), 8.0, "coat")
             else:
                 bias, meaning = "接近周圍", "舌根未見剝苔或厚白苔"
-                interpretation = f"上（腎／舌根）未見剝苔或厚白苔（{TEACHING_NOTE}）"
+                interpretation = "舌根未見剝苔或厚白苔"
         elif spec["id"] in ("left", "right"):
             da_center = body_stats["a_star"] - center_body["a_star"]
             db_center = body_stats["b_star"] - center_body["b_star"]
@@ -3197,26 +3380,19 @@ def analyze_tongue_grid(
             if da_center >= thresh["side_heat_da_vs_center"]:
                 if purple:
                     bias, meaning = "邊紅暗紫", "肝膽濕熱（氣鬱化火）"
-                    interpretation = (
-                        f"{side_name}（肝膽／舌邊）a* 高於舌中 {da_center:+.1f}，b* {db_center:+.1f} 略偏暗紫"
-                        f" → 肝膽濕熱、氣鬱化火（{TEACHING_NOTE}）"
-                    )
+                    interpretation = "舌邊紅暗紫 → 肝膽濕熱、氣鬱化火"
                     remember(("liver", "gallbladder"), "strong-hot.png", (("熱證", 2.0), ("實證", 1.6)), 8.0)
                     remember(("liver", "gallbladder"), DAMP_OVERLAY, (("熱證", 1.2), ("實證", 1.0)), 6.0)
                 else:
                     bias, meaning = "邊紅", "肝火旺"
-                    interpretation = (
-                        f"{side_name}（肝膽／舌邊）a* 高於舌中 {da_center:+.1f} → 肝火旺（{TEACHING_NOTE}）"
-                    )
+                    interpretation = "舌邊偏紅 → 肝火旺"
                     remember(("liver", "gallbladder"), "strong-hot.png", (("熱證", 2.0), ("實證", 1.5)), 8.0)
                 zone_findings.append(interpretation)
                 side_flags.append(interpretation)
             elif da_center <= thresh["side_pale_da_vs_center"]:
                 thin_note = "，並見舌體瘦小" if thin_tongue else ""
                 bias, meaning = "邊淡白", "肝血虛" + ("（舌體瘦小）" if thin_tongue else "")
-                interpretation = (
-                    f"{side_name}（肝膽／舌邊）a* 低於舌中 {da_center:+.1f}{thin_note} → 肝血虛（{TEACHING_NOTE}）"
-                )
+                interpretation = f"舌邊淡白{thin_note} → 肝血虛"
                 zone_findings.append(interpretation)
                 side_flags.append(interpretation)
                 remember(("liver",), "weak-cold.png", (("虛證", 1.8),), 7.0)
@@ -3303,15 +3479,13 @@ def analyze_tongue_grid(
     appearance = classify_tongue_coat_appearance(surface)
     if appearance:
         coat_bias, coat_meaning = appearance["bias"], appearance["meaning"]
-        coat_text = (
-            f"{coat_bias}（{_coat_feature_text(surface)}）→ {coat_meaning}（{TEACHING_NOTE}）"
-        )
+        coat_text = f"{coat_bias} → {coat_meaning}"
         remember(appearance["targets"], appearance["overlay"], appearance["patterns"], appearance["score"], "coat")
         if appearance.get("damp"):
             remember(("stomach",), DAMP_OVERLAY, (("熱證", 1.4), ("實證", 1.2)), 7.0, "coat")
     else:
         coat_bias, coat_meaning = tongue_coat_from_lab(coat_box_stats, peer)
-        coat_text = f"舌苔（全舌疊加，分離後苔像素）{coat_bias} → {coat_meaning}（{TEACHING_NOTE}）"
+        coat_text = f"舌苔{coat_bias} → {coat_meaning}"
         if coat_bias == "黑灰苔":
             remember(("kidney",), "strong-cold.png", (("寒證", 1.8), ("實證", 1.4)), 6.0, "coat")
         elif coat_bias in ("黃苔", "焦黃苔"):
@@ -3521,6 +3695,12 @@ def analyze_tongue_grid(
         "coating_ratio": coating_ratio,
         "coating_ratio_def": TONGUE_COATING_RATIO_DEF,
         "disclaimer": TEACHING_NOTE,
+    }
+    tongue_grid = sanitize_user_prose_tree(tongue_grid)
+    findings = [strip_color_measurement_prose(str(item)) for item in findings]
+    colors = {
+        key: strip_color_measurement_prose(str(val)) if isinstance(val, str) else val
+        for key, val in colors.items()
     }
     return tongue_grid, findings, colors
 
@@ -3956,7 +4136,9 @@ def inspect_image(
     confounders: str | None = None,
     lighting_calib: dict[str, Any] | None = None,
     device_key: str | None = None,
+    online_calib: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
+    from .color_calib_online import apply_lighting_compensation
     from .lighting_calib import compensate_lighting
 
     raw_image = Image.open(BytesIO(image_bytes)).convert("RGB")
@@ -3970,12 +4152,18 @@ def inspect_image(
                 color_temperature_k=color_temperature_k,
                 confounders=confounders,
                 severe_gate=severe_gate,
+                lighting_calib=lighting_calib,
+                device_key=device_key,
+                online_calib=online_calib,
             )
         return analyze_urine_image(
             raw_image,
             color_temperature_k=color_temperature_k,
             confounders=confounders,
             severe_gate=severe_gate,
+            lighting_calib=lighting_calib,
+            device_key=device_key,
+            online_calib=online_calib,
         )
     if shot_type == "tongue":
         image, crop_info = frame_tongue_image(raw_image)
@@ -4001,6 +4189,10 @@ def inspect_image(
         lighting_calib,
         device_key,
     )
+    cct, _blended_bright, brightness_gain, online_meta = apply_lighting_compensation(
+        cct, _blended_bright, float(brightness_gain), online_calib
+    )
+    calib_meta = {**(calib_meta or {}), "online": online_meta}
     cct = int(round(normalize_color_temperature_k(cct)))
     image = adapt_rgb_image(image, cct)
     brightness = estimate_relative_brightness(image)
@@ -4023,12 +4215,19 @@ def inspect_image(
     tongue_grid = None
     if shot_type == "tongue":
         tongue_grid, grid_findings, colors = analyze_tongue_grid(
-            image, female=female, severe_gate=severe_gate
+            image,
+            female=female,
+            severe_gate=severe_gate,
+            online_calib=online_calib,
         )
         findings.extend(grid_findings)
     else:
         face_grid, grid_findings, colors = analyze_face_grid(
-            image, personal_lab=personal_lab, female=female, severe_gate=severe_gate
+            image,
+            personal_lab=personal_lab,
+            female=female,
+            severe_gate=severe_gate,
+            online_calib=online_calib,
         )
         findings.extend(grid_findings)
 
@@ -4068,6 +4267,7 @@ def inspect_image(
         "brightness_gain": round(float(brightness_gain), 4),
         "brightness_after": round(float(brightness_after), 4),
         "lighting_calib": calib_meta,
+        "online_calib": online_calib,
         "cct_raw": round(float(raw_cct), 1),
     }
 
@@ -4083,10 +4283,13 @@ def analyze_session(
     color_temperature_k: int | float | str | None = None,
     prior_session: dict[str, Any] | None = None,
     conditions: list[str] | tuple[str, ...] | None = None,
+    allergies: list[str] | tuple[str, ...] | None = None,
     confounders: str | None = None,
     lighting_calib: dict[str, Any] | None = None,
     device_hint: str | None = None,
+    user_id: str | None = None,
 ) -> dict[str, Any]:
+    from .color_calib_online import load_compensation
     from .lighting_calib import device_key_from_hint, learn_from_session, parse_calib_blob
 
     # Prefer camera auto-CCT per shot; ignore legacy discrete UI presets.
@@ -4102,6 +4305,27 @@ def analyze_session(
     gate = severe_health_gate(conditions, symptoms, discomfort)
     device_key = device_key_from_hint(device_hint)
     calib_state = parse_calib_blob(lighting_calib)
+    online_by_mod: dict[str, Any] = {}
+    try:
+        from .db import connect
+
+        conn = connect()
+        try:
+            # Only load modalities present in this request (circle-only skips face/tongue DB).
+            mods = {shot for shot, _raw in images} or {"face", "tongue", "stool", "urine"}
+            for mod in mods:
+                online_by_mod[mod] = load_compensation(
+                    conn,
+                    modality=mod,
+                    user_id=user_id,
+                    device_key=device_key,
+                    conditions=conditions,
+                    allergies=allergies,
+                )
+        finally:
+            conn.close()
+    except Exception:
+        online_by_mod = {}
     color_reports = [
         inspect_image(
             raw,
@@ -4113,6 +4337,7 @@ def analyze_session(
             confounders=confounders if shot_type in ("stool", "urine") else None,
             lighting_calib=calib_state,
             device_key=device_key,
+            online_calib=online_by_mod.get(shot_type),
         )
         for shot_type, raw in images
     ]
@@ -4134,6 +4359,9 @@ def analyze_session(
     crops: dict[str, Any] = {}
     stool_note = None
     urine_note = None
+    face_findings: list[str] = []
+    tongue_findings: list[str] = []
+    shot_types_present = {r.get("shot_type") for r in color_reports if r.get("shot_type")}
     for report in color_reports:
         shot = report.get("shot_type")
         # Keep stool/urine text out of organ-score keyword mapping.
@@ -4143,6 +4371,12 @@ def analyze_session(
                 stool_note = report["stool"]
             if report.get("urine"):
                 urine_note = report["urine"]
+        elif shot == "face":
+            face_findings.extend(report.get("findings") or [])
+            findings.extend(report["findings"])
+        elif shot == "tongue":
+            tongue_findings.extend(report.get("findings") or [])
+            findings.extend(report["findings"])
         else:
             findings.extend(report["findings"])
         for key, value in (report.get("region_colors") or {}).items():
@@ -4163,6 +4397,69 @@ def analyze_session(
         if shot == "tongue" and report.get("preview"):
             tongue_preview = report["preview"]
 
+    # Same calendar day: keep prior modalities until that modality is re-shot.
+    prior = prior_session if isinstance(prior_session, dict) else {}
+    same_day = bool(prior.get("same_day"))
+    prior_day = prior.get("day_modalities") if isinstance(prior.get("day_modalities"), dict) else {}
+    prior_su = prior.get("stool_urine") if isinstance(prior.get("stool_urine"), dict) else {}
+    if same_day:
+        if face_grid is None and isinstance(prior.get("face_grid"), dict):
+            face_grid = prior["face_grid"]
+            prior_face = prior_day.get("face") if isinstance(prior_day.get("face"), dict) else {}
+            face_findings = list(prior_face.get("findings") or [])
+            findings.extend(face_findings)
+            for key, value in (prior.get("region_colors") or {}).items():
+                if key in ("face_color", "lip_color") and value and not region_colors.get(key):
+                    region_colors[key] = value
+            if prior_face.get("color_label") and color_label == "尚未拍照":
+                color_label = str(prior_face["color_label"])
+        if tongue_grid is None and isinstance(prior.get("tongue_grid"), dict):
+            tongue_grid = prior["tongue_grid"]
+            prior_tongue = prior_day.get("tongue") if isinstance(prior_day.get("tongue"), dict) else {}
+            tongue_findings = list(prior_tongue.get("findings") or [])
+            findings.extend(tongue_findings)
+            for key, value in (prior.get("region_colors") or {}).items():
+                if key in ("tongue_body_color", "tongue_coat_color") and value and not region_colors.get(key):
+                    region_colors[key] = value
+            if prior_tongue.get("color_label"):
+                color_label = (
+                    f"{color_label}／{prior_tongue['color_label']}"
+                    if color_label and color_label != "尚未拍照"
+                    else str(prior_tongue["color_label"])
+                )
+        # Carry the other modality only. Re-shot modality keeps the fresh report note/findings.
+        def _prior_circle_note(kind: str) -> dict[str, Any] | None:
+            raw = prior_su.get(kind) if isinstance(prior_su.get(kind), dict) else None
+            if isinstance(raw, dict) and raw:
+                return raw
+            block = prior_day.get(kind) if isinstance(prior_day.get(kind), dict) else None
+            note = block.get("note") if isinstance(block, dict) else None
+            return note if isinstance(note, dict) else None
+
+        if "stool" not in shot_types_present:
+            prior_stool = _prior_circle_note("stool")
+            if isinstance(prior_stool, dict):
+                stool_note = prior_stool
+                prior_stool_findings = prior_su.get("findings") or []
+                stool_bits = [
+                    t for t in prior_stool_findings
+                    if str(t).startswith("大便") or "大便" in str(t)[:8]
+                ]
+                if not stool_bits and isinstance(prior_day.get("stool"), dict):
+                    stool_bits = list(prior_day["stool"].get("findings") or [])
+                stool_urine_findings = list(stool_bits) + list(stool_urine_findings)
+        if "urine" not in shot_types_present:
+            prior_urine = _prior_circle_note("urine")
+            if isinstance(prior_urine, dict):
+                urine_note = prior_urine
+                prior_urine_findings = prior_su.get("findings") or []
+                urine_bits = [
+                    t for t in prior_urine_findings
+                    if str(t).startswith("尿尿") or "尿尿" in str(t)[:8]
+                ]
+                if not urine_bits and isinstance(prior_day.get("urine"), dict):
+                    urine_bits = list(prior_day["urine"].get("findings") or [])
+                stool_urine_findings = list(stool_urine_findings) + list(urine_bits)
     evidence = empty_evidence()
     text_notes = apply_text(evidence, f"{symptoms} {discomfort}", include_uterus=female)
     pattern_scores, pattern_notes = score_spleen_stomach_symptoms(f"{symptoms} {discomfort}")
@@ -4182,6 +4479,14 @@ def analyze_session(
             continue
         add(evidence, mark["organ"], mark["pattern"], mark["weight"])
     pulse_notes = apply_pulse(evidence, pulse)
+    if (
+        same_day
+        and not pulse_notes
+        and isinstance(prior_day.get("pulse"), dict)
+        and isinstance(prior_day["pulse"].get("findings"), list)
+    ):
+        # Pulse payload was carried; restore prior pulse narrative if apply_pulse was quiet.
+        pulse_notes = list(prior_day["pulse"]["findings"] or [])
     for organ, name in (("spleen", "脾"), ("stomach", "胃")):
         for kind in pattern_kinds_gained(evidence[organ], pattern_baseline[organ]):
             pattern_scores[f"{name}{kind}"] += 1
@@ -4194,28 +4499,41 @@ def analyze_session(
     body_scores = body_color.get("organ_scores") if tongue_grid else None
     coat_scores = coat_color.get("organ_scores") if tongue_grid else None
     # Modality organ scores only when this session actually captured them with numerics.
+    # Per-organ disease floors: unaffected organs stay ≥4 even when special disease opens
+    # the global ΔE severe band. Score-1 consensus applied after compose.
     stool_scores = None
     urine_scores = None
     if isinstance(stool_note, dict):
         raw = stool_note.get("organ_scores")
         if isinstance(raw, dict) and raw:
-            stool_scores = {
-                k: clamp_organ_health_score(v, severe_gate=gate)
-                for k, v in raw.items()
-                if v is not None
-            }
+            stool_scores = clamp_score_map_for_conditions(
+                {k: v for k, v in raw.items() if v is not None},
+                conditions,
+                symptoms,
+                discomfort,
+            )
             if not stool_scores:
                 stool_scores = None
     if isinstance(urine_note, dict):
         raw = urine_note.get("organ_scores")
         if isinstance(raw, dict) and raw:
-            urine_scores = {
-                k: clamp_organ_health_score(v, severe_gate=gate)
-                for k, v in raw.items()
-                if v is not None
-            }
+            urine_scores = clamp_score_map_for_conditions(
+                {k: v for k, v in raw.items() if v is not None},
+                conditions,
+                symptoms,
+                discomfort,
+            )
             if not urine_scores:
                 urine_scores = None
+    face_scores = clamp_score_map_for_conditions(
+        face_scores, conditions, symptoms, discomfort
+    )
+    body_scores = clamp_score_map_for_conditions(
+        body_scores, conditions, symptoms, discomfort
+    )
+    coat_scores = clamp_score_map_for_conditions(
+        coat_scores, conditions, symptoms, discomfort
+    )
     # Denominator per organ = sources present this session (unshot modalities omitted).
     source_maps = {
         "face": face_scores,
@@ -4225,10 +4543,14 @@ def analyze_session(
         "urine": urine_scores,
     }
     scores, breakdown = compose_organ_health(source_maps, include_uterus=female)
-    scores = {
-        key: clamp_organ_health_score(value, severe_gate=gate)
-        for key, value in scores.items()
-    }
+    scores = clamp_score_map_for_conditions(
+        scores,
+        conditions,
+        symptoms,
+        discomfort,
+        source_maps=source_maps,
+        apply_one_consensus=True,
+    ) or {}
     used_sources = [key for key, value in source_maps.items() if value is not None]
 
     # Aggregate lighting from this session's shots (mean CCT / brightness).
@@ -4254,6 +4576,17 @@ def analyze_session(
     scores, stabilize_meta = stabilize_organ_scores(
         scores, prior_scores, session_lighting, prior_lighting, severe_gate=gate
     )
+    # Stabilize still uses the global gate; re-apply disease floors + score-1 consensus.
+    scores = clamp_score_map_for_conditions(
+        scores,
+        conditions,
+        symptoms,
+        discomfort,
+        source_maps=source_maps,
+        apply_one_consensus=True,
+    ) or {}
+    stabilize_meta["disease_affected_organs"] = sorted(disease_affected_organs(conditions))
+    stabilize_meta["symptom_severe"] = bool(severe_symptom_wording(symptoms, discomfort))
     for key, info in breakdown.items():
         score_key = next((sk for k, _n, sk, _pk in ORGAN_META if k == key), None)
         if score_key and score_key in scores:
@@ -4314,6 +4647,97 @@ def analyze_session(
             "findings": list(stool_urine_findings),
         }
 
+    # Persist today's modality snapshots so the next shot can update only one item.
+    day_modalities: dict[str, Any] = {}
+    if isinstance(prior_day, dict):
+        day_modalities.update(prior_day)
+    if face_grid is not None:
+        day_modalities["face"] = {
+            "color_label": next(
+                (
+                    r.get("color_label")
+                    for r in color_reports
+                    if r.get("shot_type") == "face" and r.get("color_label")
+                ),
+                (day_modalities.get("face") or {}).get("color_label")
+                or (face_grid.get("complexion") or {}).get("bias")
+                or "臉色已測",
+            ),
+            "findings": list(face_findings)
+            or list((day_modalities.get("face") or {}).get("findings") or []),
+        }
+    if tongue_grid is not None:
+        day_modalities["tongue"] = {
+            "color_label": next(
+                (
+                    r.get("color_label")
+                    for r in color_reports
+                    if r.get("shot_type") == "tongue" and r.get("color_label")
+                ),
+                (day_modalities.get("tongue") or {}).get("color_label") or "舌頭已測",
+            ),
+            "findings": list(tongue_findings)
+            or list((day_modalities.get("tongue") or {}).get("findings") or []),
+        }
+    def _circle_findings(kind: str) -> list[str]:
+        if kind == "stool":
+            matched = [
+                t for t in stool_urine_findings
+                if str(t).startswith("大便") or "大便" in str(t)[:8]
+            ]
+        else:
+            matched = [
+                t for t in stool_urine_findings
+                if str(t).startswith("尿尿") or "尿尿" in str(t)[:8]
+            ]
+        # Re-shot this session: never fall back to yesterday-of-today prior findings.
+        if kind in shot_types_present:
+            if matched:
+                return matched
+            note = stool_note if kind == "stool" else urine_note
+            label = ""
+            if isinstance(note, dict) and isinstance(note.get("class"), dict):
+                label = str(note["class"].get("label") or "").strip()
+            tag = "大便" if kind == "stool" else "尿尿"
+            return [f"{tag}：{label or '已測'}"]
+        return matched or list((day_modalities.get(kind) or {}).get("findings") or [])
+
+    if stool_note is not None:
+        day_modalities["stool"] = {
+            "color_label": (stool_note.get("class") or {}).get("label")
+            if isinstance(stool_note.get("class"), dict)
+            else "大便已測",
+            "findings": _circle_findings("stool"),
+            "note": stool_note,
+        }
+    if urine_note is not None:
+        day_modalities["urine"] = {
+            "color_label": (urine_note.get("class") or {}).get("label")
+            if isinstance(urine_note.get("class"), dict)
+            else "尿尿已測",
+            "findings": _circle_findings("urine"),
+            "note": urine_note,
+        }
+    if pulse is not None or pulse_notes:
+        day_modalities["pulse"] = {
+            "present": True,
+            "findings": list(pulse_notes)
+            or list((day_modalities.get("pulse") or {}).get("findings") or []),
+        }
+    if day_modalities:
+        organ_health["day_modalities"] = day_modalities
+        # Prefer a stable multi-modality color label for UI.
+        label_bits = []
+        for key in ("face", "tongue", "stool", "urine"):
+            block = day_modalities.get(key)
+            if isinstance(block, dict) and block.get("color_label"):
+                tag = {"face": "臉", "tongue": "舌", "stool": "大便", "urine": "尿尿"}[key]
+                label_bits.append(f"{tag}：{block['color_label']}")
+        if day_modalities.get("pulse"):
+            label_bits.append("脈：已測")
+        if label_bits:
+            color_label = "／".join(label_bits)
+
     def merge_color_patterns(pattern_map: dict[str, str] | None) -> None:
         for organ, label in (pattern_map or {}).items():
             if not label or label in ("健康", "待觀察", "未定"):
@@ -4350,7 +4774,10 @@ def analyze_session(
     for key, _name, score_key, pattern_key in ORGAN_META:
         if not female and key == "uterus":
             continue
-        score = scores[score_key]
+        if score_key not in scores or scores.get(score_key) is None:
+            # No real source this session — leave pattern unset; UI shows shoot prompt.
+            continue
+        score = int(scores[score_key])
         if score >= HEALTHY_SCORE_MIN:
             patterns[pattern_key] = "健康"
             overlays[key] = None
@@ -4373,7 +4800,7 @@ def analyze_session(
     if not female:
         all_findings = [item for item in all_findings if "子宮" not in str(item)]
     if not all_findings:
-        all_findings = ["資料不足，各臟腑先記 10 分（正常），不放置證型圖"]
+        all_findings = ["資料不足：尚未有可判分來源的臟腑不記分，請依各格提示拍攝"]
 
     result = {
         "dominant_color": dominant,
@@ -4407,6 +4834,11 @@ def analyze_session(
         "score_stabilize": stabilize_meta,
         "device_key": device_key,
         "lighting_calib_json": updated_calib,
+        "calib_reports": [
+            {k: v for k, v in report.items() if k != "preview"}
+            for report in color_reports
+        ],
+        "online_calib": online_by_mod,
         "disclaimer": "此為教學示範用色彩／臟腑對應邏輯，不能取代醫師診斷。CNN 醫學模型可於蒐集標註照片後再訓練。",
     }
     if not female:
