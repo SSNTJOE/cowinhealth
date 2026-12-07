@@ -1406,7 +1406,9 @@ function renderResult(result) {
   const lightNote = lightBits.length ? `（自動${lightBits.join("，")}）` : "";
   document.getElementById("color-label").textContent = " " + (result.color_label || "") + lightNote;
   syncTongueDetailFold(result.tongue_grid || lastTongueGrid);
-  document.getElementById("disclaimer").textContent = result.disclaimer || "";
+  document.getElementById("disclaimer").textContent = result.disclaimer
+    ? (typeof uiText === "function" ? uiText("dayCumulativeDisclaimer") : result.disclaimer)
+    : "";
   const split = splitFindingsForDisplay(result);
   const findings = document.getElementById("findings");
   findings.innerHTML = "";
@@ -2628,7 +2630,9 @@ async function loadRecords(opts = {}) {
         bias: latest.complexion_label,
         hex: latest.complexion_hex,
       },
-      disclaimer: "以下為今日累積檢測（同一天內換拍只更新該項）。教學示範，非診斷。",
+      disclaimer: (typeof uiText === "function"
+        ? uiText("dayCumulativeDisclaimer")
+        : "以下為今日累積檢測（同一天內換拍只更新該項）。教學示範，非診斷。"),
     };
     renderResult(payload);
   } else {

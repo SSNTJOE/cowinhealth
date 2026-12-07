@@ -121,6 +121,7 @@
     <string name="server_note">手機請填電腦 Wi‑Fi 真實 IPv4（現網常見 http://192.168.66.16:8000；PC 執行 ipconfig 確認）。模擬器用 http://10.0.2.2:8000。須同一 Wi‑Fi；uvicorn 綁 0.0.0.0:8000；防火牆放行 TCP 8000。</string>
     <string name="session_summary_heading">今日檢測總結</string>
     <string name="session_summary_idle">送出紀錄後會顯示今日總結（教學示範，非診斷）。</string>
+    <string name="day_cumulative_disclaimer">以下為今日累積檢測（同一天內換拍只更新該項）。教學示範，非診斷。</string>
     <string name="shot_face">拍臉／唇</string>
     <string name="shot_stool">拍大便</string>
     <string name="shot_tongue">拍舌頭</string>

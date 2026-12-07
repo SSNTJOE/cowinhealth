@@ -121,6 +121,7 @@
     <string name="server_note">On a phone enter the PC Wi‑Fi IPv4 from ipconfig (do not copy sample digits). Format http://YOUR-IPv4:8000. Not 192.168.x.x. Emulator: http://10.0.2.2:8000. Same Wi‑Fi; uvicorn --host 0.0.0.0; allow TCP 8000.</string>
     <string name="session_summary_heading">Today’s session summary</string>
     <string name="session_summary_idle">Submit today’s record to see the session summary (teaching demo, not diagnosis).</string>
+    <string name="day_cumulative_disclaimer">Below is today’s cumulative session (retakes on the same day update only that item). Teaching demo, not a diagnosis.</string>
     <string name="shot_face">Face / lips</string>
     <string name="shot_stool">Stool</string>
     <string name="shot_tongue">Tongue</string>

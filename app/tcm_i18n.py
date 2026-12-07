@@ -109,6 +109,11 @@ PHRASE_I18N: dict[str, dict[str, str]] = {
         "ja": "教材参考であり診断ではありません",
         "ko": "교육 참고이며 진단이 아닙니다",
     },
+    "以下為今日累積檢測（同一天內換拍只更新該項）。教學示範，非診斷。": {
+        "en": "Below is today’s cumulative session (retakes on the same day update only that item). Teaching demo, not a diagnosis.",
+        "ja": "以下は本日の累積検査です（同日内の撮り直しはその項目のみ更新）。教材デモであり診断ではありません。",
+        "ko": "아래는 오늘 누적 검사입니다(같은 날 재촬영은 해당 항목만 갱신). 교육 시연이며 진단이 아닙니다.",
+    },
     "請拍攝臉／舌／大便以便判讀": {
         "en": "Photograph face / tongue / stool for reading",
         "ja": "顔／舌／便を撮影して判定してください",

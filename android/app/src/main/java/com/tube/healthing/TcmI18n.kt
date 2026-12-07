@@ -92,6 +92,11 @@ object TcmI18n {
         "建議參考" to mapOf("en" to "Suggested recipes", "ja" to "参考レシピ", "ko" to "참고 레시피"),
         "教學參考非診斷。" to mapOf("en" to "Teaching reference, not a diagnosis.", "ja" to "教材参考であり診断ではありません。", "ko" to "교육 참고이며 진단이 아닙니다."),
         "教學參考非診斷" to mapOf("en" to "Teaching reference, not a diagnosis", "ja" to "教材参考であり診断ではありません", "ko" to "교육 참고이며 진단이 아닙니다"),
+        "以下為今日累積檢測（同一天內換拍只更新該項）。教學示範，非診斷。" to mapOf(
+            "en" to "Below is today’s cumulative session (retakes on the same day update only that item). Teaching demo, not a diagnosis.",
+            "ja" to "以下は本日の累積検査です（同日内の撮り直しはその項目のみ更新）。教材デモであり診断ではありません。",
+            "ko" to "아래는 오늘 누적 검사입니다(같은 날 재촬영은 해당 항목만 갱신). 교육 시연이며 진단이 아닙니다.",
+        ),
     )
 
     private val prefix: Map<String, Map<String, String>> = mapOf(
