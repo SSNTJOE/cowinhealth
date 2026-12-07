@@ -411,7 +411,8 @@ fun buildSessionSummary(
 
     val advice = json.optString("diet_advice").trim()
     if (advice.isNotBlank()) {
-        lines.add(L("食療整理：") + advice)
+        // Localize wrapper tokens (建議參考／教學參考非診斷); recipe names stay as returned.
+        lines.add(L("食療整理：$advice"))
     }
 
     val findings = json.optJSONArray("findings")

@@ -344,7 +344,7 @@ async function startCamera() {
     try {
       const stream = await navigator.mediaDevices.getUserMedia(constraints);
       await attachCameraStream(stream);
-      camMsg.textContent = "相機已開啟。請對準黃框後再拍照";
+      camMsg.textContent = uiText("cameraOpenReady");
       camMsg.className = "status ok";
       setAlignMode(alignMode || "face");
       return;
@@ -726,7 +726,7 @@ function drawOrgans(result) {
       label.className = "sticker-label";
       label.style.left = spot.x + "%";
       label.style.top = spot.y + "%";
-      label.textContent = name;
+      label.textContent = patternLoc ? `${name} · ${patternLoc}` : name;
       box.appendChild(label);
     });
   });
@@ -1376,7 +1376,9 @@ function renderCircleResultPanel() {
     el.classList.add("hidden");
     return;
   }
-  el.textContent = lines.join("\n");
+  el.textContent = lines
+    .map((line) => (typeof localizeTcmText === "function" ? localizeTcmText(line) : line))
+    .join("\n");
   el.classList.remove("hidden");
 }
 
@@ -1405,7 +1407,7 @@ function renderResult(result) {
   findings.innerHTML = "";
   split.summary.forEach((line) => {
     const li = document.createElement("li");
-    li.textContent = line;
+    li.textContent = typeof localizeTcmText === "function" ? localizeTcmText(line) : line;
     findings.appendChild(li);
   });
   const detailFold = document.getElementById("findings-detail-fold");
@@ -1414,7 +1416,7 @@ function renderResult(result) {
     detailList.innerHTML = "";
     split.detail.forEach((line) => {
       const li = document.createElement("li");
-      li.textContent = line;
+      li.textContent = typeof localizeTcmText === "function" ? localizeTcmText(line) : line;
       detailList.appendChild(li);
     });
     if (split.detail.length) detailFold.classList.remove("hidden");
@@ -1426,7 +1428,7 @@ function renderResult(result) {
     ? ""
     : advice;
   document.getElementById("advice").textContent = adviceClean
-    ? localizeTcmText("食療整理：") + adviceClean
+    ? localizeTcmText("食療整理：" + adviceClean)
     : "";
   const dietLinks = document.getElementById("diet-links") || document.getElementById("links");
   const acuLinks = document.getElementById("acupoint-links") || dietLinks;
@@ -2778,7 +2780,10 @@ async function loadMealMonth() {
 
 async function loadMealDay() {
   if (!mealSelectedDate) return;
-  mealDayData = await api(`/api/meals/day?date=${encodeURIComponent(mealSelectedDate)}`);
+  const lang = encodeURIComponent(getUiLang());
+  mealDayData = await api(
+    `/api/meals/day?date=${encodeURIComponent(mealSelectedDate)}&lang=${lang}`,
+  );
 }
 
 function renderMealCalendarGrid() {
@@ -3721,8 +3726,15 @@ bindUiLang(() => {
       if (detail) detail.textContent = formatApiError(err);
     });
     if (lastTrendData) renderTrend(lastTrendData);
-    if (mealDayData) renderMealDay();
-    if (mealMonthData) renderMealCalendarGrid();
+    // Refetch meals so recipe_name follows UI lang (name_en/ja/ko).
+    refreshMealViews().catch(() => {
+      if (mealDayData) renderMealDay();
+      if (mealMonthData) renderMealCalendarGrid();
+    });
+    if (lastResult) {
+      renderResult(lastResult);
+      renderCircleResultPanel();
+    }
     const mealMsg = document.getElementById("meal-msg");
     if (mealMsg && mealMsg.classList.contains("ok")) {
       const text = String(mealMsg.textContent || "").trim();

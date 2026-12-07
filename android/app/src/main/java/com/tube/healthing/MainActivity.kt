@@ -109,6 +109,10 @@ class MainActivity : AppCompatActivity() {
     private var lastScoresJson = ""
     private var lastPatternsJson = ""
     private var judgmentReady = false
+    /** Last session JSON for rebinding advice / organ UI after language change. */
+    private var lastSessionJson: JSONObject? = null
+    /** Canonical zh circle-panel text; localize only when assigning to the view. */
+    private var circlePanelZh = ""
     private var selectedRecipeId = -1
     @Volatile private var recipeShowAllPasses = 0
     private var cameraProvider: ProcessCameraProvider? = null
@@ -1163,7 +1167,7 @@ class MainActivity : AppCompatActivity() {
             else -> "stool"
         }
         val analyzing = if (focus == "urine") t("circleAnalyzingUrine") else t("circleAnalyzingStool")
-        val panel = binding.circleResult.text?.toString().orEmpty()
+        val panel = circlePanelZh.ifBlank { binding.circleResult.text?.toString().orEmpty() }
         val merged = linkedMapOf<String, String>()
         panel.lineSequence().forEach { line ->
             val t = line.trim()
@@ -1176,11 +1180,12 @@ class MainActivity : AppCompatActivity() {
             }
         }
         merged[focus] = analyzing
-        binding.circleResult.text = listOfNotNull(
-            merged["tongue_body"], merged["tongue_coat"],
-            merged["stool"], merged["urine"], merged["pulse"],
-        ).joinToString("\n")
-        binding.circleResult.visibility = View.VISIBLE
+        setCirclePanelText(
+            listOfNotNull(
+                merged["tongue_body"], merged["tongue_coat"],
+                merged["stool"], merged["urine"], merged["pulse"],
+            ).joinToString("\n"),
+        )
         Toast.makeText(this, t("toastCircleBusy"), Toast.LENGTH_SHORT).show()
     }
 
@@ -1203,7 +1208,7 @@ class MainActivity : AppCompatActivity() {
         )
         // Rebuild panel from JSON + forced live line; never keep prior modality string.
         showDayResult(json, focusKind = focus)
-        val panel = binding.circleResult.text?.toString().orEmpty()
+        val panel = circlePanelZh.ifBlank { binding.circleResult.text?.toString().orEmpty() }
         val merged = linkedMapOf<String, String>()
         panel.lineSequence().forEach { line ->
             val t = line.trim()
@@ -1216,12 +1221,12 @@ class MainActivity : AppCompatActivity() {
             }
         }
         merged[focus] = forced
-        val text = listOfNotNull(
-            merged["tongue_body"], merged["tongue_coat"],
-            merged["stool"], merged["urine"], merged["pulse"],
-        ).joinToString("\n")
-        binding.circleResult.text = text
-        binding.circleResult.visibility = View.VISIBLE
+        setCirclePanelText(
+            listOfNotNull(
+                merged["tongue_body"], merged["tongue_coat"],
+                merged["stool"], merged["urine"], merged["pulse"],
+            ).joinToString("\n"),
+        )
         binding.circleResult.invalidate()
         binding.result.text = prettyCircle(json, focus)
         bindAdvice(json)
@@ -1300,8 +1305,7 @@ class MainActivity : AppCompatActivity() {
     private fun hydrateCircleResult(json: JSONObject) {
         val text = dayPanelText(json)
         if (text.isBlank()) return
-        binding.circleResult.text = text
-        binding.circleResult.visibility = View.VISIBLE
+        setCirclePanelText(text)
     }
 
     /**
@@ -1311,7 +1315,7 @@ class MainActivity : AppCompatActivity() {
      */
     private fun showDayResult(json: JSONObject, focusKind: String? = null) {
         val panel = binding.circleResult
-        val prior = panel.text?.toString().orEmpty()
+        val prior = circlePanelZh.ifBlank { panel.text?.toString().orEmpty() }
         val lines = linkedMapOf<String, String>()
         val focusKey = when (focusKind) {
             CameraFacing.STOOL, "stool" -> "stool"
@@ -1371,14 +1375,14 @@ class MainActivity : AppCompatActivity() {
                 else -> ""
             }
             if (fallback.isBlank()) {
+                circlePanelZh = ""
                 panel.visibility = View.GONE
                 return
             }
-            panel.text = fallback
+            setCirclePanelText(fallback)
         } else {
-            panel.text = text
+            setCirclePanelText(text)
         }
-        panel.visibility = View.VISIBLE
         panel.post {
             val scroll = binding.root as? android.widget.ScrollView ?: return@post
             var y = 0
@@ -1765,7 +1769,7 @@ class MainActivity : AppCompatActivity() {
         try {
             rememberServer()
             val month = api.mealsMonth(mealViewYear, mealViewMonth)
-            val day = api.mealsDay(mealSelectedDate.toString())
+            val day = api.mealsDay(mealSelectedDate.toString(), currentLang())
             if (token != mealLoadToken) return
             mealMonthData = month
             mealDayData = day
@@ -1812,7 +1816,7 @@ class MainActivity : AppCompatActivity() {
         val token = ++mealLoadToken
         try {
             rememberServer()
-            val day = api.mealsDay(mealSelectedDate.toString())
+            val day = api.mealsDay(mealSelectedDate.toString(), currentLang())
             if (token != mealLoadToken) return
             mealDayData = day
             runOnUiThread {
@@ -2251,7 +2255,7 @@ class MainActivity : AppCompatActivity() {
     private fun fetchStepsDay(): JSONObject? {
         val today = runCatching { api.activityToday(todayIso()) }.getOrNull()
         unwrapDay(today)?.let { return it }
-        return unwrapDay(runCatching { api.mealsDay(todayIso()) }.getOrNull())
+        return unwrapDay(runCatching { api.mealsDay(todayIso(), currentLang()) }.getOrNull())
     }
 
     private fun syncStepsFromDevice(preferHc: Boolean = true) {
@@ -2491,13 +2495,32 @@ class MainActivity : AppCompatActivity() {
                     runCatching { api.updatePreferredLang(code) }
                     val flags = flagsOrNull()
                     runOnUiThread { applyFlagOptions(flags) }
+                    // Refetch meals + rebind session so recipe names / organ cards follow UI lang.
+                    runCatching { refreshMealCalendar() }
+                    runCatching { loadLatestAdvice() }
                 }.start()
+                lastSessionJson?.let { session ->
+                    bindAdvice(session)
+                    bindOrganSessionUi(session)
+                    if (circlePanelZh.isNotBlank()) setCirclePanelText(circlePanelZh)
+                    binding.bodyImage.post {
+                        Thread {
+                            applyBodyOverlays(
+                                binding.bodyMap,
+                                binding.bodyImage,
+                                session.optJSONObject("overlays"),
+                                session.optJSONObject("scores"),
+                                female,
+                                api::mediaUrl,
+                                http,
+                            )
+                        }.start()
+                    }
+                }
                 val country = selectedCountry()
                 if (country.isNotBlank()) requestRecipes(country, keepSelection = true)
                 else refreshRecipeChoices(keepSelection = true)
-                if (mealMonthData != null) renderMealCalendarGrid()
-                if (mealDayData != null) renderMealDay()
-                else if (apiTokenMissing()) showMealIdleState()
+                if (apiTokenMissing()) showMealIdleState()
                 refreshTrend()
             }
             override fun onNothingSelected(parent: AdapterView<*>?) {}
@@ -2513,9 +2536,14 @@ class MainActivity : AppCompatActivity() {
                 runCatching { api.updatePreferredLang(detected) }
                 val flags = flagsOrNull()
                 runOnUiThread { applyFlagOptions(flags) }
+                runCatching { refreshMealCalendar() }
+                runCatching { loadLatestAdvice() }
             }.start()
-            if (mealMonthData != null) renderMealCalendarGrid()
-            if (mealDayData != null) renderMealDay()
+            lastSessionJson?.let { session ->
+                bindAdvice(session)
+                bindOrganSessionUi(session)
+                if (circlePanelZh.isNotBlank()) setCirclePanelText(circlePanelZh)
+            }
             refreshTrend()
         }
         binding.localeSuggestKeep.setOnClickListener {
@@ -2875,6 +2903,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun bindOrganSessionUi(json: JSONObject) {
+        lastSessionJson = json
         rememberJudgment(json)
         // Prefer nested scores/patterns; records may also flatten organ_* columns.
         val nestedScores = json.optJSONObject("scores")
@@ -2931,7 +2960,15 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
+    private fun setCirclePanelText(zhText: String) {
+        circlePanelZh = zhText
+        val shown = if (zhText.isBlank()) "" else TcmI18n.localize(zhText, currentLang())
+        binding.circleResult.text = shown
+        binding.circleResult.visibility = if (shown.isBlank()) View.GONE else View.VISIBLE
+    }
+
     private fun bindAdvice(json: JSONObject) {
+        lastSessionJson = json
         rememberJudgment(json)
         // Prefer explicit structured queries from advice.py; fall back to URL ?q=.
         // Google Search only: theme tokens + 特殊疾病 + 今日症狀（無則五臟六腑）.

@@ -40,7 +40,13 @@ function formatApiError(err) {
 }
 
 async function api(url, options = {}) {
-  const res = await fetch(url, { credentials: "include", ...options });
+  const headers = new Headers((options && options.headers) || {});
+  if (typeof getUiLang === "function") {
+    const lang = getUiLang();
+    if (lang && !headers.has("X-App-Lang")) headers.set("X-App-Lang", lang);
+    if (lang && !headers.has("Accept-Language")) headers.set("Accept-Language", lang);
+  }
+  const res = await fetch(url, { credentials: "include", ...options, headers });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(formatApiDetail(data.detail) || "請求失敗");
@@ -696,8 +702,8 @@ const UI_I18N = {
     langLabel: "Language",
     homeSub: "After email login the page shows only an anonymous ID. Record today’s symptoms, photograph face/lips/tongue, and view organ pattern maps.",
     dietLink: "Diet search link",
-    dietLinkArticles: "Recipe articles",
-    dietLinkVideos: "Recipe videos",
+    dietLinkArticles: "Recipe article search",
+    dietLinkVideos: "Recipe video search",
     dietSafeRecipes: "Recipes hard-filtered for your conditions and allergies",
     dietSafeRecipesEmpty: "No local recipes passed the disease and allergen hard filter.",
     affiliateCarouselLabel: "Healthy picks",
@@ -705,8 +711,8 @@ const UI_I18N = {
     mealNearbyAffiliateLabel: "Nearby healthy restaurants",
     mealRecipeDestAffiliateLabel: "Related cooking trips & destinations",
     acupointLink: "Acupoint massage search",
-    acupointLinkImages: "Acupoint massage images",
-    acupointLinkVideos: "Acupoint massage videos",
+    acupointLinkImages: "Acupoint massage image search",
+    acupointLinkVideos: "Acupoint massage video search",
     recipeHeading: "Today’s recipes (teaching demo)",
     recipeNote: "",
     recipeBodyAdvice: "依身體狀況建議",
@@ -1044,6 +1050,7 @@ const UI_I18N_EXTRA = {
     "openDialog": "再開今日狀況對話框",
     "cameraHeading": "相機擷取",
     "alignHintFace": "對準臉：髮際以下～下巴，兩耳以內",
+    "cameraOpenReady": "相機已開啟。請對準黃框後再拍照",
     "btnFace": "拍臉 / 眼 / 唇",
     "btnTongue": "拍舌頭",
     "btnStool": "大便",
@@ -1158,6 +1165,7 @@ const UI_I18N_EXTRA = {
     "openDialog": "Open today’s status dialog again",
     "cameraHeading": "Camera capture",
     "alignHintFace": "Align face: hairline to chin, within both ears",
+    "cameraOpenReady": "Camera on. Align to the yellow frame, then take the photo",
     "btnFace": "Face / eyes / lips",
     "btnTongue": "Tongue",
     "btnStool": "Stool",
@@ -1273,6 +1281,7 @@ const UI_I18N_EXTRA = {
     "openDialog": "今日の体調ダイアログを再開",
     "cameraHeading": "カメラ撮影",
     "alignHintFace": "顔合わせ：生え際〜あご、両耳の内側",
+    "cameraOpenReady": "カメラ起動。黄枠に合わせてから撮影してください",
     "btnFace": "顔／目／唇",
     "btnTongue": "舌",
     "btnStool": "便",
@@ -1388,6 +1397,7 @@ const UI_I18N_EXTRA = {
     "openDialog": "오늘 상태 대화상자 다시 열기",
     "cameraHeading": "카메라 촬영",
     "alignHintFace": "얼굴 맞춤: 헤어라인~턱, 양 귀 안쪽",
+    "cameraOpenReady": "카메라가 켜졌습니다. 노란 칸에 맞춘 뒤 촬영하세요",
     "btnFace": "얼굴 / 눈 / 입술",
     "btnTongue": "혀",
     "btnStool": "대변",
@@ -1485,6 +1495,14 @@ const TCM_I18N = {
     "基本色": { en: "Baseline", ja: "基準色", ko: "기준색" },
     "鮮紅": { en: "Bright red", ja: "鮮紅", ko: "선홍" },
     "深紅": { en: "Deep red", ja: "深紅", ko: "심홍" },
+    "青紫": { en: "Bluish-purple", ja: "青紫", ko: "청자색" },
+    "淡白晄白": { en: "Pale / bright-white", ja: "淡白晄白", ko: "담백·晄백" },
+    "苔色中性": { en: "Neutral coating color", ja: "苔色中性", ko: "태색 중성" },
+    "黑灰苔": { en: "Dark-gray coating", ja: "黒灰苔", ko: "흑회태" },
+    "白苔很少": { en: "Very little white coat", ja: "白苔が少ない", ko: "백태 거의 없음" },
+    "少白苔": { en: "Scant white coat", ja: "少白苔", ko: "소백태" },
+    "未見黃": { en: "No yellow", ja: "黄なし", ko: "황태 없음" },
+    "中性": { en: "Neutral", ja: "中性", ko: "중성" },
   },
   phrase: {
     "心火盛": { en: "Heart fire", ja: "心火旺", ko: "심화 왕성" },
@@ -1507,23 +1525,44 @@ const TCM_I18N = {
     "心實熱": { en: "Heart excess heat", ja: "心実熱", ko: "심 실열" },
     "心虛寒": { en: "Heart deficiency cold", ja: "心虚寒", ko: "심 허한" },
     "脾虛寒": { en: "Spleen deficiency cold", ja: "脾虚寒", ko: "비 허한" },
+    "全臉實寒": { en: "Whole-face excess cold", ja: "全顔の実寒", ko: "전면 실한" },
+    "全臉實熱": { en: "Whole-face excess heat", ja: "全顔の実熱", ko: "전면 실열" },
+    "全臉虛寒": { en: "Whole-face deficiency cold", ja: "全顔の虚寒", ko: "전면 허한" },
+    "全臉虛熱": { en: "Whole-face deficiency heat", ja: "全顔の虚熱", ko: "전면 허열" },
+    "血瘀傾向": { en: "Blood-stasis tendency", ja: "血瘀傾向", ko: "혈어 경향" },
+    "寒邪凝滯": { en: "Cold pathogen stagnation", ja: "寒邪凝滞", ko: "한사 응체" },
+    "陽虛血虛": { en: "Yang and blood deficiency", ja: "陽虚血虚", ko: "양허·혈허" },
+    "實熱證": { en: "Excess-heat pattern", ja: "実熱証", ko: "실열증" },
+    "實寒證": { en: "Excess-cold pattern", ja: "実寒証", ko: "실한증" },
+    "虛熱證": { en: "Deficiency-heat pattern", ja: "虚熱証", ko: "허열증" },
+    "虛寒證": { en: "Deficiency-cold pattern", ja: "虚寒証", ko: "허한증" },
+    "未見黃／黑灰／少白苔": { en: "No yellow / dark-gray / scant white coat", ja: "黄／黒灰／少白苔なし", ko: "황·흑회·소백태 없음" },
+    "舌質偏青紫": { en: "Tongue body bluish-purple", ja: "舌質が青紫寄り", ko: "설질 청자색" },
+    "舌質偏紅": { en: "Tongue body reddish", ja: "舌質がやや赤い", ko: "설질 다소 붉음" },
+    "舌質偏白": { en: "Tongue body pale", ja: "舌質がやや白い", ko: "설질 다소 창백" },
+    "舌質偏淡嫩": { en: "Tongue body pale and tender", ja: "舌質が淡嫩", ko: "설질 담연" },
+    "未見明顯偏色": { en: "No clear color bias", ja: "明らかな偏色なし", ko: "뚜렷한 편색 없음" },
+    "未見全臉色偏": { en: "No whole-face color bias", ja: "全顔の偏色なし", ko: "전면 편색 없음" },
+    "未見明顯色差": { en: "No clear color difference", ja: "明らかな色差なし", ko: "뚜렷한 색차 없음" },
+    "接近基本色": { en: "Near baseline color", ja: "基準色に近い", ko: "기준색에 가까움" },
+    "建議參考": { en: "Suggested recipes", ja: "参考レシピ", ko: "참고 레시피" },
+    "教學參考非診斷。": { en: "Teaching reference, not a diagnosis.", ja: "教材参考であり診断ではありません。", ko: "교육 참고이며 진단이 아닙니다." },
+    "教學參考非診斷": { en: "Teaching reference, not a diagnosis", ja: "教材参考であり診断ではありません", ko: "교육 참고이며 진단이 아닙니다" },
   },
   prefix: {
     "臉色": { en: "Complexion", ja: "顔色", ko: "안색" },
+    "臉": { en: "Face", ja: "顔", ko: "얼굴" },
     "唇": { en: "Lips", ja: "唇", ko: "입술" },
     "舌質": { en: "Tongue body", ja: "舌質", ko: "설질" },
     "舌苔": { en: "Tongue coat", ja: "舌苔", ko: "설태" },
     "舌": { en: "Tongue", ja: "舌", ko: "혀" },
+    "脈": { en: "Pulse", ja: "脈", ko: "맥" },
     "大便": { en: "Stool", ja: "便", ko: "대변" },
     "尿尿": { en: "Urine", ja: "尿", ko: "소변" },
     "食療整理": { en: "Diet notes", ja: "食養生まとめ", ko: "식양생 정리" },
     "主要證型": { en: "Main patterns", ja: "主な証型", ko: "주요 증형" },
     "本場有測來源": { en: "Sources this session", ja: "今回の測定源", ko: "이번 측정 출처" },
-    "教學示範，非診斷。": {
-      en: "Teaching demo, not a diagnosis.",
-      ja: "教材デモであり診断ではありません。",
-      ko: "교육 시연이며 진단이 아닙니다.",
-    },
+    "教學示範，非診斷。": { en: "Teaching demo, not a diagnosis.", ja: "教材デモであり診断ではありません。", ko: "교육 시연이며 진단이 아닙니다." },
   },
 };
 

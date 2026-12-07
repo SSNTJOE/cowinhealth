@@ -20,7 +20,7 @@ from .nutrient_targets import (
     sum_nutrient_maps,
     surplus_map,
 )
-from .recipes import recipe_by_id, recipe_nutrient_map
+from .recipes import localized_name, recipe_by_id, recipe_nutrient_map
 
 
 MEAL_SLOTS = ("早餐", "午餐", "晚餐", "點心")
@@ -104,13 +104,29 @@ def _meal_recipe_affiliate(recipe_id) -> dict | None:
     return affiliate_payload_from_join(recipe)
 
 
+def _display_recipe_name(row: dict, lang: str = "zh") -> str:
+    """Prefer catalog name_zh/en/ja/ko for the UI lang; fall back to stored meal label."""
+    stored = str(row.get("recipe_name") or "").strip()
+    recipe_id = row.get("recipe_id")
+    if recipe_id is None or recipe_id == "":
+        return stored
+    try:
+        recipe = recipe_by_id(recipe_id)
+    except Exception:
+        recipe = None
+    if not recipe:
+        return stored
+    return str(localized_name(recipe, lang) or stored).strip() or stored
+
+
 def _serialize_meal(
     row: dict,
     *,
     conditions: list[str] | None = None,
     allergies: list[str] | None = None,
+    lang: str = "zh",
 ) -> dict:
-    name = row.get("recipe_name") or ""
+    name = _display_recipe_name(row, lang)
     method_query = ""
     method_url = ""
     if str(name).strip():
@@ -144,6 +160,7 @@ def list_meals(
     user: dict | None = None,
     conditions: list[str] | None = None,
     allergies: list[str] | None = None,
+    lang: str = "zh",
 ) -> list[dict]:
     meal_day = _parse_day(day)
     conds = list(conditions) if conditions is not None else user_conditions(user)
@@ -164,7 +181,10 @@ def list_meals(
             rows = cur.fetchall() or []
     finally:
         conn.close()
-    return [_serialize_meal(row, conditions=conds, allergies=algs) for row in rows]
+    return [
+        _serialize_meal(row, conditions=conds, allergies=algs, lang=lang)
+        for row in rows
+    ]
 
 
 def add_meal(
@@ -188,9 +208,8 @@ def add_meal(
         raise ValueError("找不到食譜")
     base = recipe_nutrient_map(row)
     nutrients = _scale_nutrients(base, amount)
-    from .recipes import localized_name
-
-    name = localized_name(row, lang)
+    # Store canonical Chinese title; API serializes localized name for the UI lang.
+    name = str(row.get("name_zh") or localized_name(row, "zh") or localized_name(row, lang) or "").strip()
     country = row.get("country") or ""
     conn = connect()
     try:
@@ -242,6 +261,7 @@ def add_meal(
         saved,
         conditions=user_conditions(profile_row),
         allergies=user_allergies(profile_row),
+        lang=lang,
     )
 
 
@@ -258,9 +278,15 @@ def delete_meal(user_id: str, meal_id: int) -> bool:
         conn.close()
 
 
-def day_summary(user_id: str, user: dict, day: str | date | None = None) -> dict:
+def day_summary(
+    user_id: str,
+    user: dict,
+    day: str | date | None = None,
+    *,
+    lang: str = "zh",
+) -> dict:
     meal_day = _parse_day(day)
-    meals = list_meals(user_id, meal_day, user=user)
+    meals = list_meals(user_id, meal_day, user=user, lang=lang)
     totals = sum_nutrient_maps([m.get("nutrients") for m in meals])
     age = user.get("age")
     if age is None and user.get("birth_year"):
