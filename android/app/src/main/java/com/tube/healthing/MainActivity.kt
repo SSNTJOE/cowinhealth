@@ -754,7 +754,8 @@ class MainActivity : AppCompatActivity() {
     private fun refreshBmi() {
         binding.bmiLive.text = Bmi.formatDisplay(
             binding.height.text.toString(),
-            binding.weight.text.toString()
+            binding.weight.text.toString(),
+            currentLang(),
         )
     }
 
@@ -1576,6 +1577,7 @@ class MainActivity : AppCompatActivity() {
         binding.genderOther.text = t("other")
         binding.height.hint = t("height")
         binding.weight.hint = t("weight")
+        refreshBmi()
         binding.conditionsHeading.text = t("conditions")
         binding.allergiesHeading.text = t("allergies")
         binding.saveProfile.text = t("saveProfile")

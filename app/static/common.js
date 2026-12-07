@@ -550,14 +550,70 @@ function computeBmi(heightCm, weightKg) {
   return weight / (meters * meters);
 }
 
-function bmiCategoryTw(bmi) {
+const BMI_CATEGORY_I18N = {
+  zh: {
+    under: "過輕",
+    healthy: "健康體重",
+    over: "過重",
+    mild: "輕度肥胖",
+    moderate: "中度肥胖",
+    severe: "重度肥胖",
+  },
+  en: {
+    under: "Underweight",
+    healthy: "Healthy weight",
+    over: "Overweight",
+    mild: "Mild obesity",
+    moderate: "Moderate obesity",
+    severe: "Severe obesity",
+  },
+  ja: {
+    under: "低体重",
+    healthy: "健康体重",
+    over: "過体重",
+    mild: "軽度肥満",
+    moderate: "中等度肥満",
+    severe: "高度肥満",
+  },
+  ko: {
+    under: "저체중",
+    healthy: "건강 체중",
+    over: "과체중",
+    mild: "경도 비만",
+    moderate: "중등도 비만",
+    severe: "고도 비만",
+  },
+};
+
+const BMI_REF_I18N = {
+  zh: { ref: "參考：", suggested: "建議體重", join: "，", open: "（", close: "）" },
+  en: { ref: "Ref: ", suggested: "suggested weight", join: ", ", open: " (", close: ")" },
+  ja: { ref: "参考：", suggested: "推奨体重", join: "、", open: "（", close: "）" },
+  ko: { ref: "참고: ", suggested: "권장 체중", join: ", ", open: "（", close: "）" },
+};
+
+function bmiCategoryKey(bmi) {
   if (bmi == null || !Number.isFinite(bmi)) return "";
-  if (bmi < 18.5) return "過輕";
-  if (bmi < 24) return "健康體重";
-  if (bmi < 27) return "過重";
-  if (bmi < 30) return "輕度肥胖";
-  if (bmi < 35) return "中度肥胖";
-  return "重度肥胖";
+  if (bmi < 18.5) return "under";
+  if (bmi < 24) return "healthy";
+  if (bmi < 27) return "over";
+  if (bmi < 30) return "mild";
+  if (bmi < 35) return "moderate";
+  return "severe";
+}
+
+function bmiCategoryTw(bmi) {
+  const key = bmiCategoryKey(bmi);
+  return key ? BMI_CATEGORY_I18N.zh[key] : "";
+}
+
+function bmiCategoryLabel(bmi, lang) {
+  const key = bmiCategoryKey(bmi);
+  if (!key) return "";
+  const code =
+    typeof normalizeUiLang === "function" ? normalizeUiLang(lang) : String(lang || "zh");
+  const pack = BMI_CATEGORY_I18N[code] || BMI_CATEGORY_I18N.zh;
+  return pack[key] || BMI_CATEGORY_I18N.zh[key] || "";
 }
 
 function healthyWeightRangeKg(heightCm) {
@@ -571,15 +627,23 @@ function healthyWeightRangeKg(heightCm) {
   return { min: minKg, max: maxKg };
 }
 
-function formatHealthyBmiReference(heightCm) {
+function formatHealthyBmiReference(heightCm, lang) {
   const range = healthyWeightRangeKg(heightCm);
   if (!range) return "";
+  const code =
+    typeof normalizeUiLang === "function"
+      ? normalizeUiLang(lang || (typeof getUiLang === "function" ? getUiLang() : "zh"))
+      : String(lang || "zh");
+  const labels = BMI_REF_I18N[code] || BMI_REF_I18N.zh;
   return (
-    "參考：BMI " +
+    labels.ref +
+    "BMI " +
     HEALTHY_BMI_MIN.toFixed(1) +
     "–" +
     HEALTHY_BMI_MAX_DISPLAY.toFixed(1) +
-    "，建議體重 " +
+    labels.join +
+    labels.suggested +
+    " " +
     range.min.toFixed(1) +
     "–" +
     range.max.toFixed(1) +
@@ -587,13 +651,19 @@ function formatHealthyBmiReference(heightCm) {
   );
 }
 
-function formatBmiDisplay(heightCm, weightKg) {
+function formatBmiDisplay(heightCm, weightKg, lang) {
   const height = parsePositiveNumber(heightCm);
   if (height == null) return "";
-  const ref = formatHealthyBmiReference(height);
+  const code =
+    typeof normalizeUiLang === "function"
+      ? normalizeUiLang(lang || (typeof getUiLang === "function" ? getUiLang() : "zh"))
+      : String(lang || "zh");
+  const labels = BMI_REF_I18N[code] || BMI_REF_I18N.zh;
+  const ref = formatHealthyBmiReference(height, code);
   const bmi = computeBmi(height, weightKg);
   if (bmi == null) return "";
-  const line = "BMI " + bmi.toFixed(1) + "（" + bmiCategoryTw(bmi) + "）";
+  const category = bmiCategoryLabel(bmi, code);
+  const line = "BMI " + bmi.toFixed(1) + labels.open + category + labels.close;
   return ref ? line + "　" + ref : line;
 }
 
@@ -1867,6 +1937,13 @@ function applyUiLangChrome() {
       const key = map[opt.value];
       if (key) opt.textContent = uiText(key);
     });
+  }
+  // BMI line follows UI lang (過重／參考／建議體重 → en/ja/ko).
+  const bmiLive = document.getElementById("bmi-live");
+  const heightEl = document.getElementById("height");
+  const weightEl = document.getElementById("weight");
+  if (bmiLive && heightEl && weightEl) {
+    bmiLive.textContent = formatBmiDisplay(heightEl.value, weightEl.value, lang);
   }
   // Let pages refresh dynamic blocks (score cards, charts) after lang chrome.
   if (typeof window !== "undefined" && typeof window.__onUiLangChrome === "function") {
