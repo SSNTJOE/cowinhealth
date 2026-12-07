@@ -2292,12 +2292,20 @@ class MainActivity : AppCompatActivity() {
                 }
                 if (name == loadedCountry && name.isNotEmpty()) return
                 if (name in countryNames) {
-                    // Preserve a typed dish name; do not replace it with the country's first recipe.
-                    // requestRecipes clears list + shows under-recipe loading (web parity).
-                    requestRecipes(name, keepSelection = false, preserveTypedName = true)
+                    // Country changed: clear prior dish and reload this country's recipes.
+                    cancelRecipeDebounce()
+                    recipeNameSearchGen += 1
+                    selectedRecipeId = -1
+                    // Mark loading before clearing dish so the recipePick watcher does not
+                    // drop the in-flight country list / loading status.
+                    recipeListLoading = true
+                    ensureRecipePickEditable()
+                    binding.recipePick.setText("", false)
+                    binding.recipePick.dismissDropDown()
+                    requestRecipes(name, keepSelection = false, preserveTypedName = false)
                 } else {
-                    // Country cleared / incomplete: drop in-flight country + name loads so they
-                    // cannot rewrite recipePick (stuck field after clearing country).
+                    // Country cleared / incomplete: drop dish + in-flight loads so an old
+                    // country's selection cannot stick while the user retypes country.
                     cancelRecipeDebounce()
                     loadedCountry = ""
                     recipeListLoading = false
@@ -2307,15 +2315,11 @@ class MainActivity : AppCompatActivity() {
                     recipeRows = emptyList()
                     ensureRecipePickEditable()
                     binding.recipePick.dismissDropDown()
-                    // Keep pending dish text; do not setText on recipePick here.
-                    val typed = recipeNamePlain(binding.recipePick.text?.toString().orEmpty())
+                    binding.recipePick.setText("", false)
                     bindSearch(binding.recipePick, emptyList(), revealAll = true)
-                    if (typed.isEmpty()) {
+                    if (!recipeEnsureBusy) {
+                        binding.recipeDetailTop.text = ""
                         setRecipeStatus("")
-                    } else {
-                        // No valid country: search dish name across Recipe.xls (web parity).
-                        showRecipeSearchingStatus()
-                        scheduleRecipeNameSearch(typed)
                     }
                 }
             }
@@ -2410,9 +2414,13 @@ class MainActivity : AppCompatActivity() {
         if (label.isEmpty()) {
             (binding.recipePick.adapter as? ArrayAdapter<*>)?.filter?.filter("")
             selectedRecipeId = -1
-            recipeRows = emptyList()
-            bindSearch(binding.recipePick, emptyList(), revealAll = true)
-            if (!recipeEnsureBusy) binding.recipeDetail.text = ""
+            // Country-change clears the dish field on purpose; keep an in-flight country
+            // list load so the new country's recipes can still populate the dropdown.
+            if (!recipeListLoading) {
+                recipeRows = emptyList()
+                bindSearch(binding.recipePick, emptyList(), revealAll = true)
+            }
+            if (!recipeEnsureBusy && !recipeListLoading) binding.recipeDetail.text = ""
             return
         }
         val exact = findRecipeByTypedName(label)
@@ -3186,8 +3194,18 @@ class MainActivity : AppCompatActivity() {
     ) {
         if (countryName.isBlank()) return
         val keepId = if (keepSelection) selectedRecipeId else -1
-        val typedName = recipeNamePlain(binding.recipePick.text?.toString().orEmpty())
-        if (!keepSelection && !preserveTypedName) selectedRecipeId = -1
+        val typedName = if (preserveTypedName || keepSelection) {
+            recipeNamePlain(binding.recipePick.text?.toString().orEmpty())
+        } else {
+            ""
+        }
+        if (!keepSelection && !preserveTypedName) {
+            selectedRecipeId = -1
+            // Country-change path: ensure the dish field is empty before reload.
+            if (binding.recipePick.text?.isNotEmpty() == true) {
+                binding.recipePick.setText("", false)
+            }
+        }
         val token = ++recipeLoadToken
         loadedCountry = countryName
         // Web loadRecipesForCountry: close combo, empty adapter, show recipeListLoading under detail.
@@ -3247,7 +3265,7 @@ class MainActivity : AppCompatActivity() {
                         applyCountryRecipeSelection(
                             rows = pageRows,
                             keepId = keepId,
-                            typedName = typedName,
+                            typedName = if (preserveTypedName || keepId >= 0) typedName else "",
                             byBody = byBody,
                         )
                         // After first page: open dropdown so recipes are visible immediately.
@@ -3265,7 +3283,7 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
                     // Typed dish may land on a later page — re-check once full list is in.
-                    if (!hasMore && typedName.isNotEmpty() && selectedRecipeId < 0) {
+                    if (!hasMore && preserveTypedName && typedName.isNotEmpty() && selectedRecipeId < 0) {
                         applyCountryRecipeSelection(
                             rows = pageRows,
                             keepId = keepId,

@@ -2112,6 +2112,7 @@ function clearRecipeSelection() {
   if (pick) pick.value = "";
   if (detail) detail.textContent = "";
   closeCombo(pick, list);
+  clearAffiliatePanels();
 }
 
 async function loadRecipeCountries() {
@@ -2270,14 +2271,15 @@ async function loadRecipesForCountry(options) {
   detail.textContent = recipeRows.length ? "" : uiText(recipeByBody ? "emptyRecipesBody" : "emptyRecipes");
 }
 
-/** Country just became valid: reload that country's recipe list into the dropdown. */
+/** Country just became valid: clear prior dish and reload that country's recipe list. */
 function onRecipeCountryChosen() {
   const pick = document.getElementById("recipe-name");
   const detail = document.getElementById("recipe-detail");
   const pickList = document.getElementById("recipe-name-list");
-  const typed = pick ? recipeNamePlain(pick.value) : "";
+  // Country change must drop the previous selection so the user picks again.
+  clearRecipeSelection();
   if (detail && !recipeEnsureBusy) detail.textContent = uiText("recipeListLoading");
-  loadRecipesForCountry({ preserveTyped: typed || true })
+  loadRecipesForCountry({ keepSelection: false })
     .then(() => {
       // Always open/refresh the country recipe dropdown after a successful load.
       if (pick && pickList && recipeRows.length) {
@@ -2288,18 +2290,9 @@ function onRecipeCountryChosen() {
       } else if (pick && pickList) {
         renderCombo(pick, pickList, [], () => {}, "all", uiText("emptyRecipes"));
       }
-      if (!typed) {
-        if (detail && !recipeEnsureBusy) {
-          detail.textContent = recipeRows.length ? "" : uiText(recipeByBody ? "emptyRecipesBody" : "emptyRecipes");
-        }
-        return;
+      if (detail && !recipeEnsureBusy) {
+        detail.textContent = recipeRows.length ? "" : uiText(recipeByBody ? "emptyRecipesBody" : "emptyRecipes");
       }
-      if (findRecipeByTypedName(typed)) {
-        showSelectedRecipe();
-        return;
-      }
-      // Missing from this country's list — hint to tap create; do not silent-create.
-      if (detail && !recipeEnsureBusy) detail.textContent = uiText("recipeCreateHint");
     })
     .catch((err) => {
       if (detail) detail.textContent = formatApiError(err);
@@ -2338,7 +2331,7 @@ function bindRecipePickers() {
     });
   }
   const showCountries = () => renderCombo(country, countryList, countryNames, () => {
-    // Keep a typed pending dish; do not clear selection into the country's first recipe.
+    // Clear prior dish and load this country's recipes for a fresh pick.
     onRecipeCountryChosen();
   }, "prefix");
   const hasCountry = () => countryNames.includes(country.value.trim());
@@ -2418,16 +2411,11 @@ function bindRecipePickers() {
     if (exact) {
       onRecipeCountryChosen();
     } else {
-      // Keep dish text; search across countries when the user types a recipe name.
-      selectedRecipeId = null;
-      recipeRows = [];
+      // Country changed away from a valid pick — clear dish so it cannot stick from the old country.
+      clearRecipeSelection();
       closeCombo(pick, pickList);
       const detail = document.getElementById("recipe-detail");
-      if (detail && !recipeNamePlain(pick.value) && !recipeEnsureBusy) detail.textContent = "";
-      else if (detail && recipeNamePlain(pick.value) && !recipeEnsureBusy && !isRecipeStatusMessage(detail.textContent)) {
-        detail.textContent = "";
-      }
-      searchRecipesWithoutCountry();
+      if (detail && !recipeEnsureBusy) detail.textContent = "";
     }
   });
   country.addEventListener("blur", () => closeCombo(country, countryList));
