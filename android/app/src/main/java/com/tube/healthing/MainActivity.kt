@@ -1544,7 +1544,9 @@ class MainActivity : AppCompatActivity() {
         binding.save.text = t("save")
         binding.bodyHeading.text = t("bodyHeading")
         binding.bodyNote.text = t("bodyNote")
-        binding.organScoresHeading.text = t("organScoresHeading")
+        // Match website: hide organ-average grid; scores stay on body map / trend.
+        binding.organScoresHeading.visibility = View.GONE
+        binding.organScores.visibility = View.GONE
         binding.sessionSummaryHeading.text = t("sessionSummaryHeading")
         if (binding.sessionSummary.text.isNullOrBlank() ||
             binding.sessionSummary.text.toString() in setOf(
@@ -2690,14 +2692,9 @@ class MainActivity : AppCompatActivity() {
         }
         val shownScores = withoutMaleUterus(scores)
         val shownPatterns = withoutMaleUterus(patterns)
-        bindOrganScores(
-            binding.organScores,
-            shownScores,
-            shownPatterns,
-            female,
-            organLabel = { key -> UiLang.organName(currentLang(), key) },
-            organHealth = json.optJSONObject("organ_health"),
-        )
+        binding.organScoresHeading.visibility = View.GONE
+        binding.organScores.visibility = View.GONE
+        binding.organScores.removeAllViews()
         val summaryJson = JSONObject(json.toString())
         summaryJson.put("scores", shownScores ?: JSONObject())
         summaryJson.put("patterns", shownPatterns ?: JSONObject())
@@ -2716,8 +2713,6 @@ class MainActivity : AppCompatActivity() {
                     else -> sourceKeyLabel(key)
                 }
             },
-            organLabel = { key -> UiLang.organName(currentLang(), key) },
-            organScoresHeading = t("organScoresHeading"),
             lang = currentLang(),
         )
     }
