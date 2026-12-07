@@ -710,11 +710,13 @@ function drawOrgans(result) {
     const opacity = SYNDROME_STICKERS.has(file) ? syndromeStickerOpacity(score) : 1;
     if (opacity <= 0) return;
     const pattern = (result.patterns && result.patterns[org.pattern]) || "";
+    const name = organDisplayName(org);
+    const patternLoc = typeof localizeTcmText === "function" ? localizeTcmText(pattern) : pattern;
     org.spots.forEach((spot) => {
       const img = document.createElement("img");
       img.className = "sticker";
       img.src = "/media/" + file;
-      img.alt = org.name + pattern;
+      img.alt = name + patternLoc;
       img.style.left = spot.x + "%";
       img.style.top = spot.y + "%";
       img.style.opacity = String(opacity);
@@ -723,7 +725,7 @@ function drawOrgans(result) {
       label.className = "sticker-label";
       label.style.left = spot.x + "%";
       label.style.top = spot.y + "%";
-      label.textContent = org.name;
+      label.textContent = name;
       box.appendChild(label);
     });
   });
@@ -1004,9 +1006,18 @@ function hidesSpleenStomachPatternList(text) {
 function patternLabel(score, pattern) {
   if (!isRealOrganScore(score)) return "";
   const n = Number(score);
-  if (n >= 8) return "健康";
-  if (n === 5 && (pattern === "未定" || pattern == null || pattern === "")) return "待觀察";
-  return pattern || "";
+  let zh = "";
+  if (n >= 8) zh = "健康";
+  else if (n === 5 && (pattern === "未定" || pattern == null || pattern === "")) zh = "待觀察";
+  else zh = pattern || "";
+  if (!zh) return "";
+  return typeof localizeTcmText === "function" ? localizeTcmText(zh) : zh;
+}
+
+function organDisplayName(org) {
+  if (!org) return "";
+  const fromKey = typeof organUiLabel === "function" ? organUiLabel(org.key) : "";
+  return fromKey || org.name || org.key || "";
 }
 
 function renderScoreCards(result) {
@@ -1016,16 +1027,18 @@ function renderScoreCards(result) {
   visibleOrgans().forEach((org) => {
     const div = document.createElement("div");
     div.className = "score";
+    const name = organDisplayName(org);
     const score = result.scores ? result.scores[org.score] : result[org.score];
     const rawPattern = result.patterns ? result.patterns[org.pattern] : result[org.pattern];
     if (!isRealOrganScore(score)) {
       const prompt = organShootPrompt(result, org);
+      const promptLoc = typeof localizeTcmText === "function" ? localizeTcmText(prompt) : prompt;
       div.classList.add("score-missing");
-      div.innerHTML = `<span>${org.name}</span><b class="shoot-prompt">${prompt}</b>`;
+      div.innerHTML = `<span>${name}</span><b class="shoot-prompt">${promptLoc}</b>`;
       scores.appendChild(div);
       return;
     }
-    div.innerHTML = `<span>${org.name}</span><b>${shownScore(score)}</b><small>${patternLabel(score, rawPattern)}</small>`;
+    div.innerHTML = `<span>${name}</span><b>${shownScore(score)}</b><small>${patternLabel(score, rawPattern)}</small>`;
     scores.appendChild(div);
   });
 }

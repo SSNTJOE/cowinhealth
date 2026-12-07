@@ -3939,8 +3939,9 @@ class MainActivity : AppCompatActivity() {
             if (meta.femaleOnly && !female) return@forEach
             val score = scores?.optInt(meta.scoreKey, -1)?.takeIf { it >= 0 }
             val rawPattern = patterns?.optString(meta.patternKey).orEmpty()
-            val label = patternDisplayLabel(score, rawPattern)
-            val name = UiLang.organName(currentLang(), meta.key)
+            val lang = currentLang()
+            val label = patternDisplayLabel(score, rawPattern, lang)
+            val name = UiLang.organName(lang, meta.key)
             if (score != null) scoreBits.add("$name$score")
             if (label.isNotBlank()) patternBits.add("$name$label")
         }
