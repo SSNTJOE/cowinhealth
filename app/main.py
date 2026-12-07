@@ -1163,11 +1163,14 @@ def api_nutrient_targets(request: Request, age: int | None = None, gender: str |
 
 
 @app.get("/api/meals/day")
-def api_meals_day(request: Request, date: str | None = None):
+def api_meals_day(request: Request, date: str | None = None, lang: str | None = None):
     user_id = require_user(request)
     user = fetch_user(user_id) or {}
+    from .locale import resolve_ui_lang
+
+    ui_lang = resolve_ui_lang(request, lang, preferred_lang=user.get("preferred_lang"))
     try:
-        summary = user_meals.day_summary(user_id, user, date)
+        summary = user_meals.day_summary(user_id, user, date, lang=ui_lang)
         return user_activity.attach_activity_to_day(summary, user_id)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -1244,21 +1247,27 @@ async def api_meals_add(request: Request):
             detail = "找不到食譜或營養建議資料檔"
         raise HTTPException(status_code=404, detail=detail) from exc
     user = fetch_user(user_id) or {}
+    from .locale import resolve_ui_lang
+
+    ui_lang = resolve_ui_lang(request, lang, preferred_lang=user.get("preferred_lang"))
     summary = user_activity.attach_activity_to_day(
-        user_meals.day_summary(user_id, user, meal["meal_date"]),
+        user_meals.day_summary(user_id, user, meal["meal_date"], lang=ui_lang),
         user_id,
     )
     return {"ok": True, "meal": meal, "day": summary}
 
 
 @app.delete("/api/meals/{meal_id}")
-def api_meals_delete(request: Request, meal_id: int, date: str | None = None):
+def api_meals_delete(request: Request, meal_id: int, date: str | None = None, lang: str | None = None):
     user_id = require_user(request)
     if not user_meals.delete_meal(user_id, meal_id):
         raise HTTPException(status_code=404, detail="找不到這筆飲食紀錄")
     user = fetch_user(user_id) or {}
+    from .locale import resolve_ui_lang
+
+    ui_lang = resolve_ui_lang(request, lang, preferred_lang=user.get("preferred_lang"))
     summary = user_activity.attach_activity_to_day(
-        user_meals.day_summary(user_id, user, date),
+        user_meals.day_summary(user_id, user, date, lang=ui_lang),
         user_id,
     )
     return {"ok": True, "day": summary}
@@ -1344,8 +1353,15 @@ async def api_activity_steps(request: Request):
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     user = fetch_user(user_id) or {}
+    from .locale import resolve_ui_lang
+
+    ui_lang = resolve_ui_lang(
+        request,
+        payload.get("lang"),
+        preferred_lang=user.get("preferred_lang"),
+    )
     day = user_activity.attach_activity_to_day(
-        user_meals.day_summary(user_id, user, saved["date"]),
+        user_meals.day_summary(user_id, user, saved["date"], lang=ui_lang),
         user_id,
     )
     return {"ok": True, "activity": saved, "day": day}

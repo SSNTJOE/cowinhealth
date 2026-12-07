@@ -121,6 +121,7 @@
     <string name="server_note">실기는 PC Wi‑Fi 실제 IPv4(ipconfig, 예시 숫자 복사 금지). 형식 http://실제IPv4:8000. 192.168.x.x 금지. 에뮬레이터: http://10.0.2.2:8000. 같은 Wi‑Fi, uvicorn --host 0.0.0.0, TCP 8000 허용.</string>
     <string name="session_summary_heading">오늘 검사 요약</string>
     <string name="session_summary_idle">기록을 보내면 오늘 요약이 표시됩니다(교육 시연, 진단 아님).</string>
+    <string name="day_cumulative_disclaimer">아래는 오늘 누적 검사입니다(같은 날 재촬영은 해당 항목만 갱신). 교육 시연이며 진단이 아닙니다.</string>
     <string name="shot_face">얼굴/입술</string>
     <string name="shot_stool">대변</string>
     <string name="shot_tongue">혀</string>

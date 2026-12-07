@@ -40,7 +40,13 @@ function formatApiError(err) {
 }
 
 async function api(url, options = {}) {
-  const res = await fetch(url, { credentials: "include", ...options });
+  const headers = new Headers((options && options.headers) || {});
+  if (typeof getUiLang === "function") {
+    const lang = getUiLang();
+    if (lang && !headers.has("X-App-Lang")) headers.set("X-App-Lang", lang);
+    if (lang && !headers.has("Accept-Language")) headers.set("Accept-Language", lang);
+  }
+  const res = await fetch(url, { credentials: "include", ...options, headers });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(formatApiDetail(data.detail) || "請求失敗");
@@ -291,12 +297,31 @@ function localizeMealSlot(slot, lang) {
   return uiTextForLang(normalizeUiLang(lang || getUiLang()), key);
 }
 
+/** Chinese organ display → organ_* key when API/cards only have the glyph. */
+const ORGAN_ZH_TO_KEY = {
+  "心": "organ_heart",
+  "肝": "organ_liver",
+  "脾": "organ_spleen",
+  "胃": "organ_stomach",
+  "肺": "organ_lung",
+  "腎": "organ_kidney",
+  "胆": "organ_gallbladder",
+  "膽": "organ_gallbladder",
+  "大腸": "organ_large_intestine",
+  "小腸": "organ_small_intestine",
+  "膀胱": "organ_bladder",
+  "子宮": "organ_uterus",
+  "命門": "organ_mingmen",
+  "腎（命門）": "organ_mingmen",
+};
+
 function organUiLabel(organKey, lang) {
-  const key = String(organKey || "").trim();
+  let key = String(organKey || "").trim();
   if (!key) return key;
-  const i18nKey = key === "mingmen" || key === "kidney_mingmen"
+  if (ORGAN_ZH_TO_KEY[key]) key = ORGAN_ZH_TO_KEY[key];
+  const i18nKey = (key === "mingmen" || key === "kidney_mingmen")
     ? "organ_mingmen"
-    : `organ_${key}`;
+    : (key.indexOf("organ_") === 0 ? key : `organ_${key}`);
   return uiTextForLang(normalizeUiLang(lang || getUiLang()), i18nKey);
 }
 
@@ -525,14 +550,70 @@ function computeBmi(heightCm, weightKg) {
   return weight / (meters * meters);
 }
 
-function bmiCategoryTw(bmi) {
+const BMI_CATEGORY_I18N = {
+  zh: {
+    under: "過輕",
+    healthy: "健康體重",
+    over: "過重",
+    mild: "輕度肥胖",
+    moderate: "中度肥胖",
+    severe: "重度肥胖",
+  },
+  en: {
+    under: "Underweight",
+    healthy: "Healthy weight",
+    over: "Overweight",
+    mild: "Mild obesity",
+    moderate: "Moderate obesity",
+    severe: "Severe obesity",
+  },
+  ja: {
+    under: "低体重",
+    healthy: "健康体重",
+    over: "過体重",
+    mild: "軽度肥満",
+    moderate: "中等度肥満",
+    severe: "高度肥満",
+  },
+  ko: {
+    under: "저체중",
+    healthy: "건강 체중",
+    over: "과체중",
+    mild: "경도 비만",
+    moderate: "중등도 비만",
+    severe: "고도 비만",
+  },
+};
+
+const BMI_REF_I18N = {
+  zh: { ref: "參考：", suggested: "建議體重", join: "，", open: "（", close: "）" },
+  en: { ref: "Ref: ", suggested: "suggested weight", join: ", ", open: " (", close: ")" },
+  ja: { ref: "参考：", suggested: "推奨体重", join: "、", open: "（", close: "）" },
+  ko: { ref: "참고: ", suggested: "권장 체중", join: ", ", open: "（", close: "）" },
+};
+
+function bmiCategoryKey(bmi) {
   if (bmi == null || !Number.isFinite(bmi)) return "";
-  if (bmi < 18.5) return "過輕";
-  if (bmi < 24) return "健康體重";
-  if (bmi < 27) return "過重";
-  if (bmi < 30) return "輕度肥胖";
-  if (bmi < 35) return "中度肥胖";
-  return "重度肥胖";
+  if (bmi < 18.5) return "under";
+  if (bmi < 24) return "healthy";
+  if (bmi < 27) return "over";
+  if (bmi < 30) return "mild";
+  if (bmi < 35) return "moderate";
+  return "severe";
+}
+
+function bmiCategoryTw(bmi) {
+  const key = bmiCategoryKey(bmi);
+  return key ? BMI_CATEGORY_I18N.zh[key] : "";
+}
+
+function bmiCategoryLabel(bmi, lang) {
+  const key = bmiCategoryKey(bmi);
+  if (!key) return "";
+  const code =
+    typeof normalizeUiLang === "function" ? normalizeUiLang(lang) : String(lang || "zh");
+  const pack = BMI_CATEGORY_I18N[code] || BMI_CATEGORY_I18N.zh;
+  return pack[key] || BMI_CATEGORY_I18N.zh[key] || "";
 }
 
 function healthyWeightRangeKg(heightCm) {
@@ -546,15 +627,23 @@ function healthyWeightRangeKg(heightCm) {
   return { min: minKg, max: maxKg };
 }
 
-function formatHealthyBmiReference(heightCm) {
+function formatHealthyBmiReference(heightCm, lang) {
   const range = healthyWeightRangeKg(heightCm);
   if (!range) return "";
+  const code =
+    typeof normalizeUiLang === "function"
+      ? normalizeUiLang(lang || (typeof getUiLang === "function" ? getUiLang() : "zh"))
+      : String(lang || "zh");
+  const labels = BMI_REF_I18N[code] || BMI_REF_I18N.zh;
   return (
-    "參考：BMI " +
+    labels.ref +
+    "BMI " +
     HEALTHY_BMI_MIN.toFixed(1) +
     "–" +
     HEALTHY_BMI_MAX_DISPLAY.toFixed(1) +
-    "，建議體重 " +
+    labels.join +
+    labels.suggested +
+    " " +
     range.min.toFixed(1) +
     "–" +
     range.max.toFixed(1) +
@@ -562,13 +651,19 @@ function formatHealthyBmiReference(heightCm) {
   );
 }
 
-function formatBmiDisplay(heightCm, weightKg) {
+function formatBmiDisplay(heightCm, weightKg, lang) {
   const height = parsePositiveNumber(heightCm);
   if (height == null) return "";
-  const ref = formatHealthyBmiReference(height);
+  const code =
+    typeof normalizeUiLang === "function"
+      ? normalizeUiLang(lang || (typeof getUiLang === "function" ? getUiLang() : "zh"))
+      : String(lang || "zh");
+  const labels = BMI_REF_I18N[code] || BMI_REF_I18N.zh;
+  const ref = formatHealthyBmiReference(height, code);
   const bmi = computeBmi(height, weightKg);
   if (bmi == null) return "";
-  const line = "BMI " + bmi.toFixed(1) + "（" + bmiCategoryTw(bmi) + "）";
+  const category = bmiCategoryLabel(bmi, code);
+  const line = "BMI " + bmi.toFixed(1) + labels.open + category + labels.close;
   return ref ? line + "　" + ref : line;
 }
 
@@ -696,8 +791,8 @@ const UI_I18N = {
     langLabel: "Language",
     homeSub: "After email login the page shows only an anonymous ID. Record today’s symptoms, photograph face/lips/tongue, and view organ pattern maps.",
     dietLink: "Diet search link",
-    dietLinkArticles: "Recipe articles",
-    dietLinkVideos: "Recipe videos",
+    dietLinkArticles: "Recipe article search",
+    dietLinkVideos: "Recipe video search",
     dietSafeRecipes: "Recipes hard-filtered for your conditions and allergies",
     dietSafeRecipesEmpty: "No local recipes passed the disease and allergen hard filter.",
     affiliateCarouselLabel: "Healthy picks",
@@ -705,8 +800,8 @@ const UI_I18N = {
     mealNearbyAffiliateLabel: "Nearby healthy restaurants",
     mealRecipeDestAffiliateLabel: "Related cooking trips & destinations",
     acupointLink: "Acupoint massage search",
-    acupointLinkImages: "Acupoint massage images",
-    acupointLinkVideos: "Acupoint massage videos",
+    acupointLinkImages: "Acupoint massage image search",
+    acupointLinkVideos: "Acupoint massage video search",
     recipeHeading: "Today’s recipes (teaching demo)",
     recipeNote: "",
     recipeBodyAdvice: "依身體狀況建議",
@@ -1044,6 +1139,10 @@ const UI_I18N_EXTRA = {
     "openDialog": "再開今日狀況對話框",
     "cameraHeading": "相機擷取",
     "alignHintFace": "對準臉：髮際以下～下巴，兩耳以內",
+    "alignHintTongue": "對準舌：上緣對齊上排牙齒，舌體填滿黃框",
+    "alignHintStool": "對準大便：置於黃圓內；油光／淡脂為教學線索（非診斷）",
+    "alignHintUrine": "對準尿尿：置於黃圓內（教學示範，非診斷）",
+    "cameraOpenReady": "相機已開啟。請對準黃框後再拍照",
     "btnFace": "拍臉 / 眼 / 唇",
     "btnTongue": "拍舌頭",
     "btnStool": "大便",
@@ -1094,6 +1193,7 @@ const UI_I18N_EXTRA = {
     "mealDinner": "晚餐",
     "mealSnack": "點心",
     "teachingDemo": "教學示範，非診斷。",
+    "dayCumulativeDisclaimer": "以下為今日累積檢測（同一天內換拍只更新該項）。教學示範，非診斷。",
     "fallbackZhNote": "（部分內容僅有中文，教學示範）",
     "localeSuggest": "偵測到瀏覽器／裝置語言為 {lang}，要切換嗎？（不會強制）",
     "localeSuggestSwitch": "切換為 {lang}",
@@ -1158,6 +1258,10 @@ const UI_I18N_EXTRA = {
     "openDialog": "Open today’s status dialog again",
     "cameraHeading": "Camera capture",
     "alignHintFace": "Align face: hairline to chin, within both ears",
+    "alignHintTongue": "Align tongue: top edge with upper teeth; fill the yellow frame",
+    "alignHintStool": "Align stool: keep inside the yellow circle; sheen/pale fat are teaching cues (not diagnosis)",
+    "alignHintUrine": "Align urine: keep inside the yellow circle (teaching demo, not diagnosis)",
+    "cameraOpenReady": "Camera on. Align to the yellow frame, then take the photo",
     "btnFace": "Face / eyes / lips",
     "btnTongue": "Tongue",
     "btnStool": "Stool",
@@ -1208,6 +1312,7 @@ const UI_I18N_EXTRA = {
     "mealDinner": "Dinner",
     "mealSnack": "Snack",
     "teachingDemo": "Teaching demo, not a diagnosis.",
+    "dayCumulativeDisclaimer": "Below is today’s cumulative session (retakes on the same day update only that item). Teaching demo, not a diagnosis.",
     "fallbackZhNote": "(Some content is Chinese-only; teaching demo)",
     "recipeBodyAdvice": "Suggest by body reading",
     "localeSuggest": "Browser/device language looks like {lang}. Switch? (optional)",
@@ -1273,6 +1378,10 @@ const UI_I18N_EXTRA = {
     "openDialog": "今日の体調ダイアログを再開",
     "cameraHeading": "カメラ撮影",
     "alignHintFace": "顔合わせ：生え際〜あご、両耳の内側",
+    "alignHintTongue": "舌合わせ：上縁を上の歯に揃え、黄枠を埋める",
+    "alignHintStool": "便合わせ：黄円の中へ。油光／淡い脂は教材の手がかり（診断ではない）",
+    "alignHintUrine": "尿合わせ：黄円の中へ（教材デモ、診断ではない）",
+    "cameraOpenReady": "カメラ起動。黄枠に合わせてから撮影してください",
     "btnFace": "顔／目／唇",
     "btnTongue": "舌",
     "btnStool": "便",
@@ -1323,6 +1432,7 @@ const UI_I18N_EXTRA = {
     "mealDinner": "夕食",
     "mealSnack": "間食",
     "teachingDemo": "教材デモであり診断ではありません。",
+    "dayCumulativeDisclaimer": "以下は本日の累積検査です（同日内の撮り直しはその項目のみ更新）。教材デモであり診断ではありません。",
     "fallbackZhNote": "（一部は中国語のみ・教材デモ）",
     "recipeBodyAdvice": "体調に合わせて提案",
     "localeSuggest": "ブラウザ／端末の言語が {lang} のようです。切り替えますか？（任意）",
@@ -1388,6 +1498,10 @@ const UI_I18N_EXTRA = {
     "openDialog": "오늘 상태 대화상자 다시 열기",
     "cameraHeading": "카메라 촬영",
     "alignHintFace": "얼굴 맞춤: 헤어라인~턱, 양 귀 안쪽",
+    "alignHintTongue": "혀 맞춤: 상단을 윗니에 맞추고 노란 칸을 채우세요",
+    "alignHintStool": "대변 맞춤: 노란 원 안에 두세요. 유광/옅은 지방은 교육용 단서(진단 아님)",
+    "alignHintUrine": "소변 맞춤: 노란 원 안에 두세요(교육 시연, 진단 아님)",
+    "cameraOpenReady": "카메라가 켜졌습니다. 노란 칸에 맞춘 뒤 촬영하세요",
     "btnFace": "얼굴 / 눈 / 입술",
     "btnTongue": "혀",
     "btnStool": "대변",
@@ -1438,6 +1552,7 @@ const UI_I18N_EXTRA = {
     "mealDinner": "저녁",
     "mealSnack": "간식",
     "teachingDemo": "교육 시연이며 진단이 아닙니다.",
+    "dayCumulativeDisclaimer": "아래는 오늘 누적 검사입니다(같은 날 재촬영은 해당 항목만 갱신). 교육 시연이며 진단이 아닙니다.",
     "fallbackZhNote": "(일부 내용은 중국어만 있음 · 교육 시연)",
     "recipeBodyAdvice": "몸 상태에 맞춰 추천",
     "localeSuggest": "브라우저/기기 언어가 {lang}인 것 같습니다. 바꿀까요? (선택)",
@@ -1485,6 +1600,14 @@ const TCM_I18N = {
     "基本色": { en: "Baseline", ja: "基準色", ko: "기준색" },
     "鮮紅": { en: "Bright red", ja: "鮮紅", ko: "선홍" },
     "深紅": { en: "Deep red", ja: "深紅", ko: "심홍" },
+    "青紫": { en: "Bluish-purple", ja: "青紫", ko: "청자색" },
+    "淡白晄白": { en: "Pale / bright-white", ja: "淡白晄白", ko: "담백·晄백" },
+    "苔色中性": { en: "Neutral coating color", ja: "苔色中性", ko: "태색 중성" },
+    "黑灰苔": { en: "Dark-gray coating", ja: "黒灰苔", ko: "흑회태" },
+    "白苔很少": { en: "Very little white coat", ja: "白苔が少ない", ko: "백태 거의 없음" },
+    "少白苔": { en: "Scant white coat", ja: "少白苔", ko: "소백태" },
+    "未見黃": { en: "No yellow", ja: "黄なし", ko: "황태 없음" },
+    "中性": { en: "Neutral", ja: "中性", ko: "중성" },
   },
   phrase: {
     "心火盛": { en: "Heart fire", ja: "心火旺", ko: "심화 왕성" },
@@ -1507,23 +1630,49 @@ const TCM_I18N = {
     "心實熱": { en: "Heart excess heat", ja: "心実熱", ko: "심 실열" },
     "心虛寒": { en: "Heart deficiency cold", ja: "心虚寒", ko: "심 허한" },
     "脾虛寒": { en: "Spleen deficiency cold", ja: "脾虚寒", ko: "비 허한" },
+    "全臉實寒": { en: "Whole-face excess cold", ja: "全顔の実寒", ko: "전면 실한" },
+    "全臉實熱": { en: "Whole-face excess heat", ja: "全顔の実熱", ko: "전면 실열" },
+    "全臉虛寒": { en: "Whole-face deficiency cold", ja: "全顔の虚寒", ko: "전면 허한" },
+    "全臉虛熱": { en: "Whole-face deficiency heat", ja: "全顔の虚熱", ko: "전면 허열" },
+    "血瘀傾向": { en: "Blood-stasis tendency", ja: "血瘀傾向", ko: "혈어 경향" },
+    "寒邪凝滯": { en: "Cold pathogen stagnation", ja: "寒邪凝滞", ko: "한사 응체" },
+    "陽虛血虛": { en: "Yang and blood deficiency", ja: "陽虚血虚", ko: "양허·혈허" },
+    "實熱證": { en: "Excess-heat pattern", ja: "実熱証", ko: "실열증" },
+    "實寒證": { en: "Excess-cold pattern", ja: "実寒証", ko: "실한증" },
+    "虛熱證": { en: "Deficiency-heat pattern", ja: "虚熱証", ko: "허열증" },
+    "虛寒證": { en: "Deficiency-cold pattern", ja: "虚寒証", ko: "허한증" },
+    "未見黃／黑灰／少白苔": { en: "No yellow / dark-gray / scant white coat", ja: "黄／黒灰／少白苔なし", ko: "황·흑회·소백태 없음" },
+    "舌質偏青紫": { en: "Tongue body bluish-purple", ja: "舌質が青紫寄り", ko: "설질 청자색" },
+    "舌質偏紅": { en: "Tongue body reddish", ja: "舌質がやや赤い", ko: "설질 다소 붉음" },
+    "舌質偏白": { en: "Tongue body pale", ja: "舌質がやや白い", ko: "설질 다소 창백" },
+    "舌質偏淡嫩": { en: "Tongue body pale and tender", ja: "舌質が淡嫩", ko: "설질 담연" },
+    "未見明顯偏色": { en: "No clear color bias", ja: "明らかな偏色なし", ko: "뚜렷한 편색 없음" },
+    "未見全臉色偏": { en: "No whole-face color bias", ja: "全顔の偏色なし", ko: "전면 편색 없음" },
+    "未見明顯色差": { en: "No clear color difference", ja: "明らかな色差なし", ko: "뚜렷한 색차 없음" },
+    "接近基本色": { en: "Near baseline color", ja: "基準色に近い", ko: "기준색에 가까움" },
+    "建議參考": { en: "Suggested recipes", ja: "参考レシピ", ko: "참고 레시피" },
+    "教學參考非診斷。": { en: "Teaching reference, not a diagnosis.", ja: "教材参考であり診断ではありません。", ko: "교육 참고이며 진단이 아닙니다." },
+    "教學參考非診斷": { en: "Teaching reference, not a diagnosis", ja: "教材参考であり診断ではありません", ko: "교육 참고이며 진단이 아닙니다" },
+    "以下為今日累積檢測（同一天內換拍只更新該項）。教學示範，非診斷。": {
+      en: "Below is today’s cumulative session (retakes on the same day update only that item). Teaching demo, not a diagnosis.",
+      ja: "以下は本日の累積検査です（同日内の撮り直しはその項目のみ更新）。教材デモであり診断ではありません。",
+      ko: "아래는 오늘 누적 검사입니다(같은 날 재촬영은 해당 항목만 갱신). 교육 시연이며 진단이 아닙니다.",
+    },
   },
   prefix: {
     "臉色": { en: "Complexion", ja: "顔色", ko: "안색" },
+    "臉": { en: "Face", ja: "顔", ko: "얼굴" },
     "唇": { en: "Lips", ja: "唇", ko: "입술" },
     "舌質": { en: "Tongue body", ja: "舌質", ko: "설질" },
     "舌苔": { en: "Tongue coat", ja: "舌苔", ko: "설태" },
     "舌": { en: "Tongue", ja: "舌", ko: "혀" },
+    "脈": { en: "Pulse", ja: "脈", ko: "맥" },
     "大便": { en: "Stool", ja: "便", ko: "대변" },
     "尿尿": { en: "Urine", ja: "尿", ko: "소변" },
     "食療整理": { en: "Diet notes", ja: "食養生まとめ", ko: "식양생 정리" },
     "主要證型": { en: "Main patterns", ja: "主な証型", ko: "주요 증형" },
     "本場有測來源": { en: "Sources this session", ja: "今回の測定源", ko: "이번 측정 출처" },
-    "教學示範，非診斷。": {
-      en: "Teaching demo, not a diagnosis.",
-      ja: "教材デモであり診断ではありません。",
-      ko: "교육 시연이며 진단이 아닙니다.",
-    },
+    "教學示範，非診斷。": { en: "Teaching demo, not a diagnosis.", ja: "教材デモであり診断ではありません。", ko: "교육 시연이며 진단이 아닙니다." },
   },
 };
 
@@ -1809,6 +1958,17 @@ function applyUiLangChrome() {
       const key = map[opt.value];
       if (key) opt.textContent = uiText(key);
     });
+  }
+  // BMI line follows UI lang (過重／參考／建議體重 → en/ja/ko).
+  const bmiLive = document.getElementById("bmi-live");
+  const heightEl = document.getElementById("height");
+  const weightEl = document.getElementById("weight");
+  if (bmiLive && heightEl && weightEl) {
+    bmiLive.textContent = formatBmiDisplay(heightEl.value, weightEl.value, lang);
+  }
+  // Let pages refresh dynamic blocks (score cards, charts) after lang chrome.
+  if (typeof window !== "undefined" && typeof window.__onUiLangChrome === "function") {
+    try { window.__onUiLangChrome(lang); } catch (_err) { /* ignore */ }
   }
 }
 
