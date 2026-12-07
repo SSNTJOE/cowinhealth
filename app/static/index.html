@@ -112,6 +112,14 @@
 
       <h3 data-i18n="cameraHeading">相機擷取</h3>
       <div class="camera-stage is-face" id="camera-stage">
+        <!-- Always-present clipPath (not under display:none) for tongue camera-clip. -->
+        <svg width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute">
+          <defs>
+            <clipPath id="tongue-guide-clip" clipPathUnits="objectBoundingBox">
+              <path d="M 0.04 0 L 0.96 0 Q 1 0 1 0.025 L 0.875 0.6 A 0.375 0.4 0 0 1 0.125 0.6 L 0 0.025 Q 0 0 0.04 0 Z"/>
+            </clipPath>
+          </defs>
+        </svg>
         <div class="camera-clip" id="camera-clip">
           <video id="camera" autoplay muted playsinline webkit-playsinline></video>
         </div>
@@ -139,6 +147,9 @@
             </g>
           </svg>
           <svg class="tongue-guides" viewBox="0 0 100 160" width="100%" height="100%" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+            <!-- Trapezoid+U outline: top 0–100, body 12.5–87.5 (old 28% width). -->
+            <path d="M 4 0 L 96 0 Q 100 0 100 4 L 87.5 96 A 37.5 64 0 0 1 12.5 96 L 0 4 Q 0 0 4 0 Z"
+              fill="none" stroke="#ffcc00" stroke-width="2.4" stroke-linejoin="round"/>
             <line x1="6" y1="12" x2="94" y2="12" stroke="#ffcc00" stroke-width="2.4" stroke-linecap="round"/>
           </svg>
         </div>
@@ -247,6 +258,14 @@
       <div id="meal-calendar-grid" class="meal-calendar-grid" aria-label="飲食月曆"></div>
       <p id="meal-day-meta" class="note"></p>
       <div id="meal-list" class="meal-list"></div>
+      <div id="meal-nearby-affiliate-carousel" class="affiliate-carousel affiliate-carousel-restaurant" hidden>
+        <div class="affiliate-carousel-label" data-i18n="mealNearbyAffiliateLabel">附近健康餐廳推薦</div>
+        <div id="meal-nearby-affiliate-carousel-track" class="affiliate-carousel-track" role="list"></div>
+      </div>
+      <div id="meal-recipe-dest-affiliate-carousel" class="affiliate-carousel affiliate-carousel-recipe-dest" hidden>
+        <div class="affiliate-carousel-label" data-i18n="mealRecipeDestAffiliateLabel">相關料理體驗／景點推薦</div>
+        <div id="meal-recipe-dest-affiliate-carousel-track" class="affiliate-carousel-track" role="list"></div>
+      </div>
       <div class="meal-charts">
         <div class="trend-wrap meal-chart-wrap">
           <canvas id="meal-intake-chart"></canvas>
