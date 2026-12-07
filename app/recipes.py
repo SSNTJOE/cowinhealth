@@ -682,6 +682,53 @@ def top_ingredient_names(recipe: str, limit: int = 4) -> list[str]:
     return names
 
 
+def limit_nutrient_display_by_portion(
+    nutrient: str | None,
+    recipe: str | None,
+    *,
+    limit: int = 8,
+) -> str:
+    """Keep 元素 blurbs for the heaviest ingredients only (web + App API).
+
+    Stored ``nutrient`` text is usually ``食材:元素表;食材:元素表``. When that
+    shape is present, keep at most ``limit`` entries ranked by recipe gram
+    portion (份量較重), matching ``top_ingredient_names``. Unstructured text
+    is returned unchanged.
+    """
+    blob = (nutrient or "").strip()
+    if not blob:
+        return ""
+    cap = max(1, int(limit or 8))
+    by_name: dict[str, str] = {}
+    named_order: list[str] = []
+    for chunk in blob.split(";"):
+        piece = chunk.strip()
+        if not piece or ":" not in piece:
+            continue
+        name, rest = piece.split(":", 1)
+        name = name.strip()
+        rest = rest.strip()
+        if not name or not rest or name in by_name:
+            continue
+        by_name[name] = rest
+        named_order.append(name)
+    if not by_name or len(by_name) <= cap:
+        return blob
+
+    top = top_ingredient_names(recipe or "", limit=cap)
+    kept: list[str] = [name for name in top if name in by_name]
+    if len(kept) < cap:
+        for name in named_order:
+            if name in kept:
+                continue
+            kept.append(name)
+            if len(kept) >= cap:
+                break
+    if not kept:
+        return blob
+    return ";".join(f"{name}:{by_name[name]}" for name in kept[:cap])
+
+
 def _effect_tags_by_ingredient(blob: str) -> dict[str, list[str]]:
     """Parse `食材:證型,證型;食材:證型` (also bare comma lists)."""
     out: dict[str, list[str]] = {}
@@ -1063,6 +1110,13 @@ def public_recipe(
     else:
         benefit, ban = stored_benefit, stored_ban
 
+    # 元素 display: top 8 heaviest ingredients only (shared web + App payload).
+    nutrient_display = limit_nutrient_display_by_portion(
+        working.get("nutrient") or "",
+        working.get("recipe") or "",
+        limit=8,
+    )
+
     body_lang = code
     # If non-zh UI still shows zh body (no translation row), surface a soft note.
     body_still_zh = False
@@ -1082,7 +1136,7 @@ def public_recipe(
         "method": working.get("method") or "",
         "benefit": benefit,
         "ban": ban,
-        "nutrient": working.get("nutrient") or "",
+        "nutrient": nutrient_display,
         "allergens": working.get("allergens") or "",
         "nutrients": mapped,
         "has_nutrients": bool(working.get("has_nutrients")) or bool(line),
