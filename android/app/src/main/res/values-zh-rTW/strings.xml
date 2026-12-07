@@ -167,4 +167,23 @@
     <string name="lang_en">English</string>
     <string name="lang_ja">日本語</string>
     <string name="lang_ko">한국어</string>
+    <string name="trend_chart_title">分數趨勢</string>
+    <string name="trend_axis_x">時間</string>
+    <string name="trend_axis_y">分數</string>
+    <string name="meal_nutrient_trend_x">日期</string>
+    <string name="meal_nutrient_trend_y">相對建議量（%，0＝達標）</string>
+    <string name="nutrient_kcal">每日熱量</string>
+    <string name="nutrient_fiber">膳食纖維</string>
+    <string name="nutrient_calcium">鈣</string>
+    <string name="nutrient_iron">鐵</string>
+    <string name="nutrient_zinc">鋅</string>
+    <string name="nutrient_iodine">碘</string>
+    <string name="nutrient_selenium">硒</string>
+    <string name="nutrient_vitamin_b">維生素B</string>
+    <string name="nutrient_vitamin_c">維生素C</string>
+    <string name="nutrient_vitamin_d">維生素D</string>
+    <string name="nutrient_carb">碳水化合物</string>
+    <string name="nutrient_protein">蛋白質</string>
+    <string name="nutrient_fat">脂質</string>
+    <string name="nutrient_water">水分</string>
 </resources>

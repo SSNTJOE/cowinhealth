@@ -167,4 +167,23 @@
     <string name="lang_en">English</string>
     <string name="lang_ja">日本語</string>
     <string name="lang_ko">한국어</string>
+    <string name="trend_chart_title">점수 추세</string>
+    <string name="trend_axis_x">시간</string>
+    <string name="trend_axis_y">점수</string>
+    <string name="meal_nutrient_trend_x">일</string>
+    <string name="meal_nutrient_trend_y">권장 대비 %(0=달성)</string>
+    <string name="nutrient_kcal">열량</string>
+    <string name="nutrient_fiber">식이섬유</string>
+    <string name="nutrient_calcium">칼슘</string>
+    <string name="nutrient_iron">철</string>
+    <string name="nutrient_zinc">아연</string>
+    <string name="nutrient_iodine">요오드</string>
+    <string name="nutrient_selenium">셀레늄</string>
+    <string name="nutrient_vitamin_b">비타민 B</string>
+    <string name="nutrient_vitamin_c">비타민 C</string>
+    <string name="nutrient_vitamin_d">비타민 D</string>
+    <string name="nutrient_carb">탄수화물</string>
+    <string name="nutrient_protein">단백질</string>
+    <string name="nutrient_fat">지방</string>
+    <string name="nutrient_water">수분</string>
 </resources>

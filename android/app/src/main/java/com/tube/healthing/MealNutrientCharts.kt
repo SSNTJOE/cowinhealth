@@ -1,5 +1,6 @@
 package com.tube.healthing
 
+import android.content.Context
 import android.graphics.Color
 import com.github.mikephil.charting.charts.BarChart
 import com.github.mikephil.charting.charts.CombinedChart
@@ -29,6 +30,7 @@ import kotlin.math.max
  * Mirrors website meal charts in app.js:
  * - grouped bar: intake % vs 100% target
  * - multi-series trend: surplus/target % over days with meals (0 = on target)
+ * Category / series labels follow UI lang (API chart_labels are Chinese-only).
  */
 object MealNutrientCharts {
     private val TREND_COLORS = intArrayOf(
@@ -45,8 +47,17 @@ object MealNutrientCharts {
         emptyText: String,
         intakeLabel: String,
         targetLabel: String,
+        context: Context? = null,
+        chartTitle: String? = null,
+        axisYTitle: String = "%",
     ) {
-        chart.description.isEnabled = false
+        val ctx = context ?: chart.context
+        chart.description.isEnabled = !chartTitle.isNullOrBlank()
+        if (!chartTitle.isNullOrBlank()) {
+            chart.description.text = chartTitle
+            chart.description.textSize = 12f
+            chart.description.textColor = Color.BLACK
+        }
         chart.setDrawGridBackground(false)
         chart.axisRight.isEnabled = false
         chart.setFitBars(true)
@@ -61,7 +72,6 @@ object MealNutrientCharts {
         chart.setDrawValueAboveBar(true)
 
         val keys = day?.optJSONArray("nutrient_keys")
-        val labelsArr = day?.optJSONArray("chart_labels")
         val totals = day?.optJSONObject("totals")
         val targets = day?.optJSONObject("targets")
         if (keys == null || keys.length() == 0 || targets == null) {
@@ -81,7 +91,7 @@ object MealNutrientCharts {
             if (!(target > 0)) continue
             val total = totals?.optDouble(key, 0.0) ?: 0.0
             val intakePct = ((1000.0 * total) / target).toFloat() / 10f
-            labels.add(labelsArr?.optString(i)?.ifBlank { shortLabel(key) } ?: shortLabel(key))
+            labels.add(UiLang.nutrientLabel(ctx, key))
             intakeEntries.add(BarEntry(x.toFloat(), intakePct))
             targetEntries.add(BarEntry(x.toFloat(), 100f))
             maxPct = max(maxPct, intakePct)
@@ -123,11 +133,23 @@ object MealNutrientCharts {
             setCenterAxisLabels(true)
         }
         chart.axisLeft.apply {
+            removeAllLimitLines()
             axisMinimum = 0f
             axisMaximum = max(maxPct * 1.15f, 110f)
             granularity = 20f
             valueFormatter = PctFormatter()
             setDrawGridLines(true)
+            if (axisYTitle.isNotBlank()) {
+                addLimitLine(
+                    LimitLine(axisMaximum, axisYTitle).apply {
+                        lineWidth = 0f
+                        lineColor = Color.TRANSPARENT
+                        textColor = Color.BLACK
+                        textSize = 10f
+                        labelPosition = LimitLine.LimitLabelPosition.RIGHT_TOP
+                    }
+                )
+            }
         }
         chart.invalidate()
     }
@@ -137,8 +159,23 @@ object MealNutrientCharts {
         month: JSONObject?,
         dayFallback: JSONObject?,
         emptyText: String,
+        context: Context? = null,
+        chartTitle: String? = null,
+        axisXTitle: String? = null,
+        axisYTitle: String? = null,
     ) {
-        chart.description.isEnabled = false
+        val ctx = context ?: chart.context
+        chart.description.isEnabled = !chartTitle.isNullOrBlank()
+        if (!chartTitle.isNullOrBlank()) {
+            chart.description.text = chartTitle
+            chart.description.textSize = 12f
+            chart.description.textColor = Color.BLACK
+        } else if (!axisXTitle.isNullOrBlank()) {
+            chart.description.isEnabled = true
+            chart.description.text = axisXTitle
+            chart.description.textSize = 11f
+            chart.description.textColor = Color.BLACK
+        }
         chart.setDrawGridBackground(false)
         chart.axisRight.isEnabled = false
         chart.setNoDataText(emptyText)
@@ -157,8 +194,6 @@ object MealNutrientCharts {
 
         val keys = month?.optJSONArray("nutrient_keys")
             ?: dayFallback?.optJSONArray("nutrient_keys")
-        val labelsArr = month?.optJSONArray("chart_labels")
-            ?: dayFallback?.optJSONArray("chart_labels")
         val targets = month?.optJSONObject("targets")
             ?: dayFallback?.optJSONObject("targets")
         val days = month?.optJSONArray("days")
@@ -193,7 +228,7 @@ object MealNutrientCharts {
             val target = targets.optDouble(key, 0.0)
             if (!(target > 0)) continue
             val color = TREND_COLORS[seriesIndex % TREND_COLORS.size]
-            val label = labelsArr?.optString(i)?.ifBlank { shortLabel(key) } ?: shortLabel(key)
+            val label = UiLang.nutrientLabel(ctx, key)
             val lineEntries = ArrayList<Entry>()
             val scatterEntries = ArrayList<Entry>()
             for (dIdx in daysWithMeals.indices) {
@@ -262,6 +297,17 @@ object MealNutrientCharts {
                     enableDashedLine(0f, 0f, 0f)
                 }
             )
+            if (!axisYTitle.isNullOrBlank()) {
+                addLimitLine(
+                    LimitLine(axisBound, axisYTitle).apply {
+                        lineWidth = 0f
+                        lineColor = Color.TRANSPARENT
+                        textColor = Color.BLACK
+                        textSize = 10f
+                        labelPosition = LimitLine.LimitLabelPosition.RIGHT_TOP
+                    }
+                )
+            }
         }
         chart.data = CombinedData().apply {
             setData(lineData)
@@ -283,9 +329,6 @@ object MealNutrientCharts {
         )
         return shapes[index % shapes.size]
     }
-
-    private fun shortLabel(key: String): String =
-        key.replace(Regex("[（(][^）)]*[）)]"), "").trim().ifBlank { key }
 
     private class PctFormatter(private val signed: Boolean = false) : ValueFormatter() {
         override fun getFormattedValue(value: Float): String {

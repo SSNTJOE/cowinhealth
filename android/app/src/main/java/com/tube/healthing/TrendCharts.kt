@@ -1,5 +1,6 @@
 package com.tube.healthing
 
+import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -8,6 +9,7 @@ import android.graphics.RectF
 import com.github.mikephil.charting.charts.CombinedChart
 import com.github.mikephil.charting.charts.ScatterChart
 import com.github.mikephil.charting.components.Legend
+import com.github.mikephil.charting.components.LimitLine
 import com.github.mikephil.charting.components.XAxis
 import com.github.mikephil.charting.components.YAxis
 import com.github.mikephil.charting.data.CombinedData
@@ -26,6 +28,7 @@ object TrendCharts {
     /**
      * Bind `/api/records` → `trend` (same shape as web `renderTrend`): per-organ
      * color + marker time series, y 1–10. Shows [emptyView] when no history yet.
+     * Series/legend + axis titles follow UI lang via [context].
      */
     fun bind(
         chart: CombinedChart,
@@ -33,8 +36,18 @@ object TrendCharts {
         female: Boolean = true,
         emptyView: android.widget.TextView? = null,
         noDataText: String = "尚無足夠紀錄可畫趨勢",
+        context: Context? = null,
+        chartTitle: String? = null,
+        axisXTitle: String? = null,
+        axisYTitle: String? = null,
     ) {
-        chart.description.isEnabled = false
+        val ctx = context ?: chart.context
+        chart.description.isEnabled = !chartTitle.isNullOrBlank()
+        if (!chartTitle.isNullOrBlank()) {
+            chart.description.text = chartTitle
+            chart.description.textSize = 12f
+            chart.description.textColor = Color.BLACK
+        }
         chart.setDrawGridBackground(false)
         chart.axisRight.isEnabled = false
         chart.legend.verticalAlignment = Legend.LegendVerticalAlignment.BOTTOM
@@ -111,7 +124,10 @@ object TrendCharts {
                 scatterEntries.add(Entry(p.toFloat(), y))
             }
             if (lineEntries.isEmpty()) continue
-            val label = organ.optString("label")
+            val organKey = organ.optString("key")
+            val label = UiLang.organName(ctx, organKey).ifBlank {
+                organ.optString("label").ifBlank { organKey }
+            }
             val line = LineDataSet(lineEntries, "").apply {
                 this.color = color
                 lineWidth = 2f
@@ -147,12 +163,30 @@ object TrendCharts {
         xAxis.valueFormatter = IndexAxisValueFormatter(labels)
         xAxis.labelRotationAngle = -35f
         xAxis.setDrawGridLines(false)
+        // MPAndroidChart has no native axis title; stamp X title into description suffix when needed.
+        if (!axisXTitle.isNullOrBlank() && chartTitle.isNullOrBlank()) {
+            chart.description.isEnabled = true
+            chart.description.text = axisXTitle
+        }
 
         val y = chart.axisLeft
+        y.removeAllLimitLines()
         y.axisMinimum = (trend?.optInt("y_min", 1) ?: 1).toFloat()
         y.axisMaximum = (trend?.optInt("y_max", 10) ?: 10).toFloat()
         y.granularity = 1f
         y.setLabelCount(10, true)
+        // Transparent limit line carries the Y-axis title near the top of the scale.
+        if (!axisYTitle.isNullOrBlank()) {
+            y.addLimitLine(
+                LimitLine(y.axisMaximum, axisYTitle).apply {
+                    lineWidth = 0f
+                    lineColor = Color.TRANSPARENT
+                    textColor = Color.BLACK
+                    textSize = 10f
+                    labelPosition = LimitLine.LimitLabelPosition.RIGHT_TOP
+                }
+            )
+        }
 
         chart.data = CombinedData().apply {
             setData(lineData)

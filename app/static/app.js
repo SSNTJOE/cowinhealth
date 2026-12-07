@@ -88,6 +88,7 @@ function syncUterusNotes() {
   });
 }
 let trendChart = null;
+let lastTrendData = null;
 let mealIntakeChart = null;
 let mealSurplusChart = null;
 let mealNutrientTrendChart = null;
@@ -131,7 +132,9 @@ function todayIsoDate() {
 }
 
 function shortNutrientLabel(key) {
-  return String(key || "").replace(/[（(][^）)]*[）)]/g, "").trim() || key;
+  return typeof localizeNutrientLabel === "function"
+    ? localizeNutrientLabel(key)
+    : (String(key || "").replace(/[（(][^）)]*[）)]/g, "").trim() || key);
 }
 
 const TREND_POINT_STYLE = {
@@ -3144,9 +3147,8 @@ function renderMealCharts(day) {
   if (!intakeCanvas) return;
   const keys = (day && day.nutrient_keys) || [];
   if (!keys.length) return;
-  const allLabels = (day.chart_labels && day.chart_labels.length === keys.length)
-    ? day.chart_labels
-    : keys.map(shortNutrientLabel);
+  // Always localize from nutrient keys (API chart_labels are Chinese-only).
+  const allLabels = keys.map(shortNutrientLabel);
   const totals = (day && day.totals) || {};
   const targets = (day && day.targets) || {};
   // Daily bar chart: intake vs age/gender targets (% keeps mixed units readable).
@@ -3238,9 +3240,8 @@ function renderMealNutrientTrend(month) {
   if (typeof Chart === "undefined" || !canvas) return;
   const keys = (month && month.nutrient_keys) || (mealDayData && mealDayData.nutrient_keys) || [];
   const targets = (month && month.targets) || (mealDayData && mealDayData.targets) || {};
-  const allLabels = (month && month.chart_labels && month.chart_labels.length === keys.length)
-    ? month.chart_labels
-    : keys.map(shortNutrientLabel);
+  // Always localize from nutrient keys (API chart_labels are Chinese-only).
+  const allLabels = keys.map(shortNutrientLabel);
   const daysWithMeals = ((month && month.days) || []).filter((d) => d && d.has_meals);
   if (!keys.length || !daysWithMeals.length) return;
   const labels = daysWithMeals.map((d) => {
@@ -3402,6 +3403,7 @@ async function addSelectedRecipeMeal() {
 }
 
 function renderTrend(trend) {
+  lastTrendData = trend || null;
   const empty = document.getElementById("trend-empty");
   const canvas = document.getElementById("trend-chart");
   const trendOrgans = ((trend && trend.organs) || []).filter((org) => showsFemaleOrgans() || org.key !== "uterus");
@@ -3419,7 +3421,9 @@ function renderTrend(trend) {
     data: {
       labels,
       datasets: trendOrgans.map((org) => ({
-        label: org.label,
+        label: (typeof organUiLabel === "function" ? organUiLabel(org.key) : null)
+          || org.label
+          || org.key,
         data: (org.points || []).map((pt) => pt.y),
         borderColor: org.color,
         backgroundColor: org.color,
@@ -3443,13 +3447,13 @@ function renderTrend(trend) {
         },
         title: {
           display: true,
-          text: trend.y_label || "分數趨勢",
+          text: uiText("trendChartTitle"),
           color: "#000000",
         },
       },
       scales: {
         x: {
-          title: { display: true, text: "時間", color: "#000000" },
+          title: { display: true, text: uiText("trendAxisX"), color: "#000000" },
           ticks: { color: "#000000" },
           grid: { color: "rgba(0, 0, 0, 0.08)" },
           border: { color: "#000000" },
@@ -3458,7 +3462,7 @@ function renderTrend(trend) {
           min: trend.y_min || 1,
           max: trend.y_max || 10,
           ticks: { stepSize: 1, color: "#000000" },
-          title: { display: true, text: "分數", color: "#000000" },
+          title: { display: true, text: uiText("trendAxisY"), color: "#000000" },
           grid: { color: "rgba(0, 0, 0, 0.08)" },
           border: { color: "#000000" },
         },
@@ -3703,6 +3707,7 @@ bindUiLang(() => {
       const detail = document.getElementById("recipe-detail");
       if (detail) detail.textContent = formatApiError(err);
     });
+    if (lastTrendData) renderTrend(lastTrendData);
     if (mealDayData) renderMealDay();
     if (mealMonthData) renderMealCalendarGrid();
   }
