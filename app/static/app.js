@@ -700,10 +700,139 @@ function syndromeStickerOpacity(score) {
   return 1 - t;
 }
 
+/** Rough label box under a sticker (percent of body-map), for overlap checks. */
+function organLabelDefaultBox(ax, ay, text) {
+  const charW = /[\u3400-\u9fff]/.test(text) ? 1.35 : 0.72;
+  const w = Math.min(42, Math.max(8, text.length * charW + 2));
+  const h = 3.6;
+  // Matches .sticker-label translate(-50%, 70%) under the sticker center.
+  const cx = ax;
+  const cy = ay + 5.5;
+  return { left: cx - w / 2, right: cx + w / 2, top: cy - h / 2, bottom: cy + h / 2, cx, cy, w, h };
+}
+
+function organLabelBoxesOverlap(a, b, pad = 0.8) {
+  return !(
+    a.right + pad < b.left ||
+    b.right + pad < a.left ||
+    a.bottom + pad < b.top ||
+    b.bottom + pad < a.top
+  );
+}
+
+/** Pack side callout Y positions so neighboring labels do not collide. */
+function packSideLabelYs(items, labelH, minY, maxY) {
+  if (!items.length) return;
+  const gap = labelH + 1.2;
+  items.sort((a, b) => a.ay - b.ay);
+  let prev = minY - gap;
+  items.forEach((it) => {
+    let y = Math.max(minY, Math.min(maxY, it.ay));
+    if (y < prev + gap) y = prev + gap;
+    it.labelY = y;
+    prev = y;
+  });
+  for (let i = items.length - 2; i >= 0; i -= 1) {
+    if (items[i].labelY > items[i + 1].labelY - gap) {
+      items[i].labelY = Math.max(minY, items[i + 1].labelY - gap);
+    }
+  }
+}
+
+function placeOrganSideLabels(box, sideEntries) {
+  if (!sideEntries.length) return;
+  const left = [];
+  const right = [];
+  sideEntries.forEach((entry) => {
+    if (entry.ax < 50) {
+      entry.side = "left";
+      left.push(entry);
+    } else {
+      entry.side = "right";
+      right.push(entry);
+    }
+  });
+  const labelH = 3.8;
+  packSideLabelYs(left, labelH, 8, 92);
+  packSideLabelYs(right, labelH, 8, 92);
+
+  const svgNS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(svgNS, "svg");
+  svg.setAttribute("class", "organ-leader-svg");
+  svg.setAttribute("viewBox", "0 0 100 100");
+  svg.setAttribute("preserveAspectRatio", "none");
+  const defs = document.createElementNS(svgNS, "defs");
+  const marker = document.createElementNS(svgNS, "marker");
+  marker.setAttribute("id", "organ-arrow");
+  marker.setAttribute("viewBox", "0 0 10 10");
+  marker.setAttribute("refX", "9");
+  marker.setAttribute("refY", "5");
+  marker.setAttribute("markerWidth", "5");
+  marker.setAttribute("markerHeight", "5");
+  marker.setAttribute("orient", "auto-start-reverse");
+  const tip = document.createElementNS(svgNS, "path");
+  tip.setAttribute("d", "M 0 0 L 10 5 L 0 10 z");
+  tip.setAttribute("fill", "#546e7a");
+  marker.appendChild(tip);
+  defs.appendChild(marker);
+  svg.appendChild(defs);
+  box.appendChild(svg);
+
+  const placed = [...left, ...right].map((entry) => {
+    const label = document.createElement("div");
+    label.className = "sticker-label sticker-label-side side-" + entry.side;
+    label.textContent = entry.text;
+    label.style.top = entry.labelY + "%";
+    if (entry.side === "left") {
+      label.style.left = "1.5%";
+      label.style.right = "auto";
+    } else {
+      label.style.left = "auto";
+      label.style.right = "1.5%";
+    }
+    box.appendChild(label);
+    let target = entry.spots[0];
+    entry.spots.forEach((spot) => {
+      const better =
+        entry.side === "left" ? spot.x < target.x : spot.x > target.x;
+      if (better) target = spot;
+    });
+    return { entry, label, target };
+  });
+
+  const paintLines = () => {
+    const br = box.getBoundingClientRect();
+    if (br.width < 2 || br.height < 2) return;
+    while (svg.childNodes.length > 1) svg.removeChild(svg.lastChild);
+    placed.forEach(({ entry, label, target }) => {
+      const lr = label.getBoundingClientRect();
+      const x1 =
+        entry.side === "left"
+          ? ((lr.right - br.left) / br.width) * 100
+          : ((lr.left - br.left) / br.width) * 100;
+      const y1 = ((lr.top + lr.height / 2 - br.top) / br.height) * 100;
+      const line = document.createElementNS(svgNS, "line");
+      line.setAttribute("x1", String(x1));
+      line.setAttribute("y1", String(y1));
+      line.setAttribute("x2", String(target.x));
+      line.setAttribute("y2", String(target.y));
+      line.setAttribute("class", "organ-leader-line");
+      line.setAttribute("marker-end", "url(#organ-arrow)");
+      svg.appendChild(line);
+    });
+  };
+  if (typeof requestAnimationFrame === "function") {
+    requestAnimationFrame(paintLines);
+  } else {
+    paintLines();
+  }
+}
+
 function drawOrgans(result) {
   lastResult = result;
   const box = document.getElementById("organ-pins");
   box.innerHTML = "";
+  const labelEntries = [];
   visibleOrgans().forEach((org) => {
     const file = result.overlays ? result.overlays[org.key] : null;
     if (!file) return;
@@ -713,6 +842,7 @@ function drawOrgans(result) {
     const pattern = (result.patterns && result.patterns[org.pattern]) || "";
     const name = organDisplayName(org);
     const patternLoc = typeof localizeTcmText === "function" ? localizeTcmText(pattern) : pattern;
+    const text = patternLoc ? `${name} · ${patternLoc}` : name;
     org.spots.forEach((spot) => {
       const img = document.createElement("img");
       img.className = "sticker";
@@ -722,14 +852,45 @@ function drawOrgans(result) {
       img.style.top = spot.y + "%";
       img.style.opacity = String(opacity);
       box.appendChild(img);
-      const label = document.createElement("div");
-      label.className = "sticker-label";
-      label.style.left = spot.x + "%";
-      label.style.top = spot.y + "%";
-      label.textContent = patternLoc ? `${name} · ${patternLoc}` : name;
-      box.appendChild(label);
+    });
+    const ax = org.spots.reduce((s, p) => s + p.x, 0) / org.spots.length;
+    const ay = org.spots.reduce((s, p) => s + p.y, 0) / org.spots.length;
+    labelEntries.push({
+      key: org.key,
+      text,
+      spots: org.spots.slice(),
+      ax,
+      ay,
+      box: organLabelDefaultBox(ax, ay, text),
     });
   });
+
+  if (!labelEntries.length) return;
+
+  const collide = new Set();
+  for (let i = 0; i < labelEntries.length; i += 1) {
+    for (let j = i + 1; j < labelEntries.length; j += 1) {
+      if (organLabelBoxesOverlap(labelEntries[i].box, labelEntries[j].box)) {
+        collide.add(i);
+        collide.add(j);
+      }
+    }
+  }
+
+  const sideEntries = [];
+  labelEntries.forEach((entry, idx) => {
+    if (collide.has(idx)) {
+      sideEntries.push(entry);
+      return;
+    }
+    const label = document.createElement("div");
+    label.className = "sticker-label";
+    label.style.left = entry.ax + "%";
+    label.style.top = entry.ay + "%";
+    label.textContent = entry.text;
+    box.appendChild(label);
+  });
+  placeOrganSideLabels(box, sideEntries);
 }
 
 function frameBox(cell) {

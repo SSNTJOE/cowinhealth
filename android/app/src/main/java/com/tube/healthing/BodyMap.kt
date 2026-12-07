@@ -3,9 +3,14 @@ package com.tube.healthing
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PointF
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.GridLayout
@@ -132,6 +137,107 @@ fun decodeMediaBitmap(
     return null
 }
 
+/** Leader lines from side callouts to organ anchors. */
+private class OrganLeaderView(context: Context) : View(context) {
+    data class Segment(val from: PointF, val to: PointF)
+
+    var segments: List<Segment> = emptyList()
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#546E7A")
+        strokeWidth = TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP, 1.2f, resources.displayMetrics
+        )
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val arrowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#546E7A")
+        style = Paint.Style.FILL
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val arrowLen = TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP, 7f, resources.displayMetrics
+        )
+        segments.forEach { seg ->
+            canvas.drawLine(seg.from.x, seg.from.y, seg.to.x, seg.to.y, linePaint)
+            val dx = seg.to.x - seg.from.x
+            val dy = seg.to.y - seg.from.y
+            val len = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
+            if (len < 1f) return@forEach
+            val ux = dx / len
+            val uy = dy / len
+            val px = -uy
+            val py = ux
+            val path = Path()
+            path.moveTo(seg.to.x, seg.to.y)
+            path.lineTo(
+                seg.to.x - ux * arrowLen + px * arrowLen * 0.45f,
+                seg.to.y - uy * arrowLen + py * arrowLen * 0.45f
+            )
+            path.lineTo(
+                seg.to.x - ux * arrowLen - px * arrowLen * 0.45f,
+                seg.to.y - uy * arrowLen - py * arrowLen * 0.45f
+            )
+            path.close()
+            canvas.drawPath(path, arrowPaint)
+        }
+    }
+}
+
+private data class OrganLabelPlan(
+    val key: String,
+    val text: String,
+    val spots: List<OrganSpot>,
+    val ax: Float,
+    val ay: Float,
+)
+
+private data class LabelBox(val left: Float, val top: Float, val right: Float, val bottom: Float)
+
+private fun estimateOrganLabelBox(
+    ax: Float,
+    ay: Float,
+    text: String,
+    mapW: Float,
+    mapH: Float,
+    paint: Paint,
+): LabelBox {
+    val tw = paint.measureText(text).coerceAtLeast(24f)
+    val th = paint.textSize * 1.35f
+    // Default placement: centered under sticker (matches prior Android offset).
+    val cx = ax * mapW
+    val cy = ay * mapH + th * 0.85f
+    return LabelBox(cx - tw / 2f, cy - th / 2f, cx + tw / 2f, cy + th / 2f)
+}
+
+private fun labelBoxesOverlap(a: LabelBox, b: LabelBox, pad: Float): Boolean {
+    return !(a.right + pad < b.left || b.right + pad < a.left ||
+        a.bottom + pad < b.top || b.bottom + pad < a.top)
+}
+
+private fun packSideLabelYs(items: MutableList<Pair<OrganLabelPlan, Float>>, gap: Float, minY: Float, maxY: Float) {
+    if (items.isEmpty()) return
+    items.sortBy { it.first.ay }
+    var prev = minY - gap
+    for (i in items.indices) {
+        var y = (items[i].first.ay).coerceIn(minY, maxY)
+        if (y < prev + gap) y = prev + gap
+        items[i] = items[i].first to y
+        prev = y
+    }
+    for (i in items.lastIndex - 1 downTo 0) {
+        if (items[i].second > items[i + 1].second - gap) {
+            items[i] = items[i].first to (items[i + 1].second - gap).coerceAtLeast(minY)
+        }
+    }
+}
+
 fun applyBodyOverlays(
     container: FrameLayout,
     bodyView: ImageView,
@@ -142,7 +248,7 @@ fun applyBodyOverlays(
     client: OkHttpClient
 ) {
     fun clearPins() {
-        val toRemove = mutableListOf<android.view.View>()
+        val toRemove = mutableListOf<View>()
         for (i in 0 until container.childCount) {
             val child = container.getChildAt(i)
             if (child !== bodyView) toRemove.add(child)
@@ -156,7 +262,8 @@ fun applyBodyOverlays(
     }
 
     // Decode stickers off the UI thread, then place on UI thread (same overlay keys as web).
-    val decoded = mutableListOf<Triple<OrganSpot, Bitmap, Float>>()
+    data class DecodedSpot(val spot: OrganSpot, val bmp: Bitmap, val alpha: Float)
+    val decoded = mutableListOf<DecodedSpot>()
     ORGAN_SPOTS.forEach { spot ->
         if (spot.femaleOnly && !female) return@forEach
         val file = overlays.optString(spot.key, "")
@@ -164,7 +271,7 @@ fun applyBodyOverlays(
         val score = scores?.optInt(spot.key + "_score", -1) ?: -1
         val alpha = syndromeStickerAlpha(file, if (score < 0) null else score) ?: return@forEach
         val bmp = decodeMediaBitmap(container.context, file, mediaUrl, client) ?: return@forEach
-        decoded.add(Triple(spot, bmp, alpha))
+        decoded.add(DecodedSpot(spot, bmp, alpha))
     }
 
     fun place() {
@@ -176,22 +283,147 @@ fun applyBodyOverlays(
         }
         clearPins()
         val ctx = container.context
-        decoded.forEach { (spot, bmp, alpha) ->
-            val size = (w * 0.13f).toInt().coerceAtLeast(24)
+        val size = (w * 0.13f).toInt().coerceAtLeast(24)
+        decoded.forEach { item ->
             val img = ImageView(ctx)
-            img.setImageBitmap(bmp)
+            img.setImageBitmap(item.bmp)
             img.adjustViewBounds = true
-            img.alpha = alpha
+            img.alpha = item.alpha
             img.setBackgroundColor(Color.TRANSPARENT)
             val lp = FrameLayout.LayoutParams(size, size)
-            img.x = w * spot.x - size / 2f
-            img.y = h * spot.y - size / 2f
+            img.x = w * item.spot.x - size / 2f
+            img.y = h * item.spot.y - size / 2f
             container.addView(img, lp)
-            val label = TextView(ctx)
-            label.text = UiLang.organName(ctx, spot.key)
-            label.textSize = 10f
-            label.x = w * spot.x - 20
-            label.y = h * spot.y + size / 3f
+        }
+
+        // One label per organ key (not per bilateral sticker).
+        val byKey = linkedMapOf<String, MutableList<OrganSpot>>()
+        decoded.forEach { item ->
+            byKey.getOrPut(item.spot.key) { mutableListOf() }.add(item.spot)
+        }
+        val measurePaint = Paint().apply {
+            textSize = TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_SP, 10f, ctx.resources.displayMetrics
+            )
+            isFakeBoldText = true
+        }
+        val plans = byKey.map { (key, spots) ->
+            val ax = spots.map { it.x }.average().toFloat()
+            val ay = spots.map { it.y }.average().toFloat()
+            OrganLabelPlan(key, UiLang.organName(ctx, key), spots, ax, ay)
+        }
+        if (plans.isEmpty()) return
+
+        val boxes = plans.map {
+            estimateOrganLabelBox(it.ax, it.ay, it.text, w.toFloat(), h.toFloat(), measurePaint)
+        }
+        val collide = BooleanArray(plans.size)
+        val pad = TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP, 4f, ctx.resources.displayMetrics
+        )
+        for (i in plans.indices) {
+            for (j in i + 1 until plans.size) {
+                if (labelBoxesOverlap(boxes[i], boxes[j], pad)) {
+                    collide[i] = true
+                    collide[j] = true
+                }
+            }
+        }
+
+        val sidePlans = mutableListOf<OrganLabelPlan>()
+        plans.forEachIndexed { idx, plan ->
+            if (collide[idx]) {
+                sidePlans.add(plan)
+                return@forEachIndexed
+            }
+            val label = TextView(ctx).apply {
+                text = plan.text
+                textSize = 10f
+                setTextColor(Color.parseColor("#212121"))
+                setBackgroundColor(Color.parseColor("#D9FFFFFF"))
+                setPadding(8, 2, 8, 2)
+            }
+            label.measure(0, 0)
+            label.x = w * plan.ax - label.measuredWidth / 2f
+            label.y = h * plan.ay + size / 3f
+            container.addView(
+                label,
+                ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+            )
+        }
+
+        if (sidePlans.isEmpty()) return
+
+        val left = mutableListOf<Pair<OrganLabelPlan, Float>>()
+        val right = mutableListOf<Pair<OrganLabelPlan, Float>>()
+        sidePlans.forEach { plan ->
+            if (plan.ax < 0.5f) left.add(plan to plan.ay) else right.add(plan to plan.ay)
+        }
+        val gap = TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP, 22f, ctx.resources.displayMetrics
+        ) / h
+        packSideLabelYs(left, gap, 0.08f, 0.92f)
+        packSideLabelYs(right, gap, 0.08f, 0.92f)
+
+        val sidePad = TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP, 4f, ctx.resources.displayMetrics
+        )
+        val maxLabelW = (w * 0.28f).toInt().coerceAtLeast(48)
+        val segments = mutableListOf<OrganLeaderView.Segment>()
+        val pendingLabels = mutableListOf<TextView>()
+
+        fun prepareSide(list: List<Pair<OrganLabelPlan, Float>>, isLeft: Boolean) {
+            list.forEach { (plan, yFrac) ->
+                val label = TextView(ctx).apply {
+                    text = plan.text
+                    textSize = 10f
+                    setTextColor(Color.parseColor("#212121"))
+                    setBackgroundColor(Color.parseColor("#E6FFFFFF"))
+                    setPadding(10, 4, 10, 4)
+                    maxWidth = maxLabelW
+                    elevation = 2f
+                }
+                label.measure(
+                    View.MeasureSpec.makeMeasureSpec(maxLabelW, View.MeasureSpec.AT_MOST),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+                )
+                val lw = label.measuredWidth
+                val lh = label.measuredHeight
+                val ly = (h * yFrac - lh / 2f).coerceIn(0f, (h - lh).toFloat().coerceAtLeast(0f))
+                label.x = if (isLeft) sidePad else (w - lw - sidePad)
+                label.y = ly
+                pendingLabels.add(label)
+                val fromX = if (isLeft) sidePad + lw else (w - sidePad - lw)
+                val fromY = ly + lh / 2f
+                val target = if (isLeft) {
+                    plan.spots.minByOrNull { it.x } ?: plan.spots.first()
+                } else {
+                    plan.spots.maxByOrNull { it.x } ?: plan.spots.first()
+                }
+                segments.add(
+                    OrganLeaderView.Segment(
+                        PointF(fromX, fromY),
+                        PointF(w * target.x, h * target.y)
+                    )
+                )
+            }
+        }
+        prepareSide(left, true)
+        prepareSide(right, false)
+
+        val leaders = OrganLeaderView(ctx).apply {
+            this.segments = segments
+            x = bodyView.x
+            y = bodyView.y
+        }
+        container.addView(
+            leaders,
+            FrameLayout.LayoutParams(w, h)
+        )
+        pendingLabels.forEach { label ->
             container.addView(
                 label,
                 ViewGroup.LayoutParams(
