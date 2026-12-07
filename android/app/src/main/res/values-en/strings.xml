@@ -20,6 +20,15 @@
     <string name="cct6500">Cool 6500K</string>
     <string name="circle_analyzing_stool">Stool: analyzing…</string>
     <string name="circle_analyzing_urine">Urine: analyzing…</string>
+    <string name="align_hint_face">Align face: hairline to chin, within both ears</string>
+    <string name="align_hint_tongue">Align tongue: top edge with upper teeth; fill the yellow frame</string>
+    <string name="align_hint_stool">Align stool: keep inside the yellow circle; sheen/pale fat are teaching cues (not diagnosis)</string>
+    <string name="align_hint_urine">Align urine: keep inside the yellow circle (teaching demo, not diagnosis)</string>
+    <string name="align_ready_face">Face frame narrowed, preview 2× — align to the yellow lines, then press again</string>
+    <string name="align_ready_tongue">Tongue preview 2× — align to the yellow frame, then press again</string>
+    <string name="align_ready_stool">Switched to rear camera for stool — align, then press again</string>
+    <string name="align_ready_urine">Switched to rear camera for urine — align, then press again</string>
+    <string name="align_ready_generic">Camera switched — align, then press again</string>
     <string name="circle_note">Stool/urine: rear camera + yellow circle; text judgment only, no photo saved. Teaching demo.</string>
     <string name="conditions">Conditions (multi-select)</string>
     <string name="country_hint">Type a country prefix</string>
