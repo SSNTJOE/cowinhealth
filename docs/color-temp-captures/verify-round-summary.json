@@ -1,0 +1,381 @@
+{
+  "rounds": [
+    {
+      "batch": "verify-pc-6500-record409",
+      "camera": "pc",
+      "kelvin": 6500,
+      "labels": {
+        "face": "基本色",
+        "tongue": "虛寒／淡白晄白 → 陽虛血虛",
+        "coating": "苔色中性／未見黃／黑灰／少白苔"
+      },
+      "labs": {
+        "face": {
+          "L": 70.4,
+          "a_star": 8.8,
+          "b_star": -18.0,
+          "hex": "#afa7cb"
+        },
+        "tongue": {
+          "L": 77.0,
+          "a_star": 10.4,
+          "b_star": -19.3,
+          "hex": "#a8a5b5"
+        },
+        "coating": {
+          "L": 73.9,
+          "a_star": 6.1,
+          "b_star": -18.0,
+          "hex": "#bec3d6"
+        }
+      },
+      "vs_baseline_dE": {
+        "face": 8.87,
+        "tongue": 18.8,
+        "coating": 9.67
+      },
+      "vs_ref_adj_dE": {
+        "face": 8.87,
+        "tongue": 18.8,
+        "coating": 9.67
+      },
+      "vs_pc_verify_dE": {},
+      "vs_pc_verify": {},
+      "refit_hints": [
+        "face",
+        "tongue",
+        "coating"
+      ],
+      "confounded": []
+    },
+    {
+      "batch": "verify-phone-6500-record410",
+      "camera": "phone",
+      "kelvin": 6500,
+      "labels": {
+        "face": "基本色",
+        "tongue": "虛寒／淡白晄白 → 陽虛血虛",
+        "coating": "苔色中性／未見黃／黑灰／少白苔"
+      },
+      "labs": {
+        "face": {
+          "L": 74.2,
+          "a_star": 10.8,
+          "b_star": -12.0,
+          "hex": "#b9a2af"
+        },
+        "tongue": {
+          "L": 69.1,
+          "a_star": 14.0,
+          "b_star": -4.9,
+          "hex": "#875f67"
+        },
+        "coating": {
+          "L": 82.2,
+          "a_star": 7.6,
+          "b_star": -10.1,
+          "hex": "#c7b5c0"
+        }
+      },
+      "vs_baseline_dE": {
+        "face": 5.67,
+        "tongue": 25.98,
+        "coating": 9.14
+      },
+      "vs_ref_adj_dE": {
+        "face": 7.58,
+        "tongue": 24.96,
+        "coating": 15.61
+      },
+      "vs_pc_verify_dE": {
+        "face": 7.38,
+        "tongue": 16.81,
+        "coating": 11.56
+      },
+      "vs_pc_verify": {
+        "face": {
+          "dL": 3.8,
+          "da": 2.0,
+          "db": 6.0,
+          "dE": 7.38,
+          "pc_label": "基本色"
+        },
+        "tongue": {
+          "dL": -7.9,
+          "da": 3.6,
+          "db": 14.4,
+          "dE": 16.81,
+          "pc_label": "虛寒／淡白晄白 → 陽虛血虛"
+        },
+        "coating": {
+          "dL": 8.3,
+          "da": 1.5,
+          "db": 7.9,
+          "dE": 11.56,
+          "pc_label": "苔色中性／未見黃／黑灰／少白苔"
+        }
+      },
+      "refit_hints": [
+        "coating"
+      ],
+      "confounded": [
+        "tongue"
+      ]
+    },
+    {
+      "batch": "verify-pc-4200-record414",
+      "camera": "pc",
+      "kelvin": 4200,
+      "labels": {
+        "face": "基本色",
+        "tongue": "虛寒／舌質淡而偏亮",
+        "coating": "苔色中性／未見黃／黑灰／少白苔"
+      },
+      "labs": {
+        "face": {
+          "L": 74.3,
+          "a_star": 6.5,
+          "b_star": -15.9,
+          "hex": "#bdade1"
+        },
+        "tongue": {
+          "L": 58.9,
+          "a_star": 13.6,
+          "b_star": -15.9,
+          "hex": "#9e89ad"
+        },
+        "coating": {
+          "L": 78.2,
+          "a_star": 11.3,
+          "b_star": -19.1,
+          "hex": "#cabbe5"
+        }
+      },
+      "vs_baseline_dE": {
+        "face": 3.77,
+        "tongue": 11.33,
+        "coating": 4.34
+      },
+      "vs_ref_adj_dE": {
+        "face": 3.77,
+        "tongue": 11.33,
+        "coating": 4.34
+      },
+      "vs_pc_verify_dE": {},
+      "vs_pc_verify": {},
+      "refit_hints": [
+        "tongue"
+      ],
+      "confounded": []
+    },
+    {
+      "batch": "verify-phone-4200-record417",
+      "camera": "phone",
+      "kelvin": 4200,
+      "labels": {
+        "face": "基本色",
+        "tongue": "虛寒／淡白晄白 → 陽虛血虛",
+        "coating": "苔色中性／未見黃／黑灰／少白苔"
+      },
+      "labs": {
+        "face": {
+          "L": 72.8,
+          "a_star": 11.1,
+          "b_star": -10.7,
+          "hex": "#b79fab"
+        },
+        "tongue": {
+          "L": 73.2,
+          "a_star": 15.1,
+          "b_star": -7.0,
+          "hex": "#926874"
+        },
+        "coating": {
+          "L": 87.6,
+          "a_star": 7.2,
+          "b_star": -15.8,
+          "hex": "#d2c4da"
+        }
+      },
+      "vs_baseline_dE": {
+        "face": 7.97,
+        "tongue": 30.25,
+        "coating": 23.75
+      },
+      "vs_ref_adj_dE": {
+        "face": 7.66,
+        "tongue": 28.31,
+        "coating": 20.34
+      },
+      "vs_pc_verify_dE": {
+        "face": 7.1,
+        "tongue": 16.91,
+        "coating": 10.77
+      },
+      "vs_pc_verify": {
+        "face": {
+          "dL": -1.5,
+          "da": 4.6,
+          "db": 5.2,
+          "dE": 7.1,
+          "pc_label": "基本色"
+        },
+        "tongue": {
+          "dL": 14.3,
+          "da": 1.5,
+          "db": 8.9,
+          "dE": 16.91,
+          "pc_label": "虛寒／舌質淡而偏亮"
+        },
+        "coating": {
+          "dL": 9.4,
+          "da": -4.1,
+          "db": 3.3,
+          "dE": 10.77,
+          "pc_label": "苔色中性／未見黃／黑灰／少白苔"
+        }
+      },
+      "refit_hints": [
+        "tongue",
+        "coating"
+      ],
+      "confounded": []
+    },
+    {
+      "batch": "verify-pc-2700-record422",
+      "camera": "pc",
+      "kelvin": 2700,
+      "labels": {
+        "face": "基本色",
+        "tongue": "接近正常／近淡紅舌、薄白苔",
+        "coating": "苔色中性／未見黃／黑灰／少白苔"
+      },
+      "labs": {
+        "face": {
+          "L": 66.1,
+          "a_star": 15.4,
+          "b_star": 1.4,
+          "hex": "#c18fad"
+        },
+        "tongue": {
+          "L": 62.2,
+          "a_star": 21.1,
+          "b_star": -4.3,
+          "hex": "#b9929f"
+        },
+        "coating": {
+          "L": 72.4,
+          "a_star": 6.7,
+          "b_star": -7.8,
+          "hex": "#c7c1d5"
+        }
+      },
+      "vs_baseline_dE": {
+        "face": 20.81,
+        "tongue": 16.15,
+        "coating": 13.44
+      },
+      "vs_ref_adj_dE": {
+        "face": 20.81,
+        "tongue": 16.15,
+        "coating": 13.44
+      },
+      "vs_pc_verify_dE": {},
+      "vs_pc_verify": {},
+      "refit_hints": [
+        "face",
+        "tongue",
+        "coating"
+      ],
+      "confounded": []
+    },
+    {
+      "batch": "verify-phone-2700-record424",
+      "camera": "phone",
+      "kelvin": 2700,
+      "labels": {
+        "face": "基本色",
+        "tongue": "虛寒／淡白晄白 → 陽虛血虛",
+        "coating": "苔色中性／未見黃／黑灰／少白苔"
+      },
+      "labs": {
+        "face": {
+          "L": 73.7,
+          "a_star": 10.4,
+          "b_star": -5.6,
+          "hex": "#bca3a6"
+        },
+        "tongue": {
+          "L": 83.9,
+          "a_star": 8.2,
+          "b_star": -2.8,
+          "hex": "#a58887"
+        },
+        "coating": {
+          "L": 85.2,
+          "a_star": 6.2,
+          "b_star": -1.5,
+          "hex": "#d3bdb9"
+        }
+      },
+      "vs_baseline_dE": {
+        "face": 8.28,
+        "tongue": 41.65,
+        "coating": 16.95
+      },
+      "vs_ref_adj_dE": {
+        "face": 6.93,
+        "tongue": 41.92,
+        "coating": 24.64
+      },
+      "vs_pc_verify_dE": {
+        "face": 11.48,
+        "tongue": 25.29,
+        "coating": 14.28
+      },
+      "vs_pc_verify": {
+        "face": {
+          "dL": 7.6,
+          "da": -5.0,
+          "db": -7.0,
+          "dE": 11.48,
+          "pc_label": "基本色"
+        },
+        "tongue": {
+          "dL": 21.7,
+          "da": -12.9,
+          "db": 1.5,
+          "dE": 25.29,
+          "pc_label": "接近正常／近淡紅舌、薄白苔"
+        },
+        "coating": {
+          "dL": 12.8,
+          "da": -0.5,
+          "db": 6.3,
+          "dE": 14.28,
+          "pc_label": "苔色中性／未見黃／黑灰／少白苔"
+        }
+      },
+      "refit_hints": [
+        "tongue",
+        "coating"
+      ],
+      "confounded": []
+    }
+  ],
+  "decision": {
+    "update_micro_adjust": false,
+    "reasons": [
+      "face adj→PC4200 ΔE≥8.0 on 2/6 non-confounded rounds",
+      "coating adj→PC4200 ΔE≥8.0 on 5/6 rounds",
+      "tongue often high (5/5) but treat cautiously (stain/framing); alone not enough",
+      "DOWNGRADE: PC+phone face at 4200 within soft gate → keep current coeffs; 2700 divergences look session/lighting-specific"
+    ],
+    "hint_counts": {
+      "face": "2/6",
+      "coating": "5/6",
+      "tongue": "5/5"
+    },
+    "policy": "Update coeffs only when face/coating repeatedly fail adj→PC4200 across kelvins; do not rewrite from a single warm 2700 session or confounded tongue."
+  }
+}
