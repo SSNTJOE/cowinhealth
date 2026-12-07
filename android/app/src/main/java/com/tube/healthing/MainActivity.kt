@@ -1456,6 +1456,10 @@ class MainActivity : AppCompatActivity() {
                         female,
                         binding.trendEmpty,
                         t("trendEmpty"),
+                        context = this,
+                        chartTitle = t("trendChartTitle"),
+                        axisXTitle = t("trendAxisX"),
+                        axisYTitle = t("trendAxisY"),
                     )
                 }
             } catch (_: Exception) {
@@ -1466,6 +1470,10 @@ class MainActivity : AppCompatActivity() {
                         female,
                         binding.trendEmpty,
                         t("trendEmpty"),
+                        context = this,
+                        chartTitle = t("trendChartTitle"),
+                        axisXTitle = t("trendAxisX"),
+                        axisYTitle = t("trendAxisY"),
                     )
                 }
             }
@@ -1696,12 +1704,19 @@ class MainActivity : AppCompatActivity() {
             empty,
             t("mealIntakeSeries"),
             t("mealTargetSeries"),
+            context = this,
+            chartTitle = t("mealNutrientHeading"),
+            axisYTitle = "%",
         )
         MealNutrientCharts.bindSurplusTrend(
             binding.mealTrendChart,
             null,
             null,
             empty,
+            context = this,
+            chartTitle = t("mealTrendHeading"),
+            axisXTitle = t("mealNutrientTrendX"),
+            axisYTitle = t("mealNutrientTrendY"),
         )
     }
 
@@ -1712,12 +1727,19 @@ class MainActivity : AppCompatActivity() {
             emptyHint,
             t("mealIntakeSeries"),
             t("mealTargetSeries"),
+            context = this,
+            chartTitle = t("mealNutrientHeading"),
+            axisYTitle = "%",
         )
         MealNutrientCharts.bindSurplusTrend(
             binding.mealTrendChart,
             month,
             day,
             emptyHint,
+            context = this,
+            chartTitle = t("mealTrendHeading"),
+            axisXTitle = t("mealNutrientTrendX"),
+            axisYTitle = t("mealNutrientTrendY"),
         )
     }
 
@@ -2462,6 +2484,7 @@ class MainActivity : AppCompatActivity() {
                 if (mealMonthData != null) renderMealCalendarGrid()
                 if (mealDayData != null) renderMealDay()
                 else if (apiTokenMissing()) showMealIdleState()
+                refreshTrend()
             }
             override fun onNothingSelected(parent: AdapterView<*>?) {}
         }
@@ -2477,6 +2500,9 @@ class MainActivity : AppCompatActivity() {
                 val flags = flagsOrNull()
                 runOnUiThread { applyFlagOptions(flags) }
             }.start()
+            if (mealMonthData != null) renderMealCalendarGrid()
+            if (mealDayData != null) renderMealDay()
+            refreshTrend()
         }
         binding.localeSuggestKeep.setOnClickListener {
             acknowledgeLocaleSuggest(deviceUiLang())

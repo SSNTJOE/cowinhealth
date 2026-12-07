@@ -100,6 +100,25 @@ object UiLang {
             "trendHeading" to "臟腑分數趨勢",
             "trendNote" to "橫軸為檢測時間、縱軸為 1–10 分（近正常 10；8–10 健康）。每條線一種臟腑顏色，節點形狀也不同。與網站同一份 MySQL 紀錄。教學參考，非診斷。",
             "trendEmpty" to "尚無足夠紀錄可畫趨勢。",
+            "trendChartTitle" to "分數趨勢",
+            "trendAxisX" to "時間",
+            "trendAxisY" to "分數",
+            "mealNutrientTrendX" to "日期",
+            "mealNutrientTrendY" to "相對建議量（%，0＝達標）",
+            "nutrient_kcal" to "每日熱量",
+            "nutrient_fiber" to "膳食纖維",
+            "nutrient_calcium" to "鈣",
+            "nutrient_iron" to "鐵",
+            "nutrient_zinc" to "鋅",
+            "nutrient_iodine" to "碘",
+            "nutrient_selenium" to "硒",
+            "nutrient_vitamin_b" to "維生素B",
+            "nutrient_vitamin_c" to "維生素C",
+            "nutrient_vitamin_d" to "維生素D",
+            "nutrient_carb" to "碳水化合物",
+            "nutrient_protein" to "蛋白質",
+            "nutrient_fat" to "脂質",
+            "nutrient_water" to "水分",
             "recipeHeading" to "今日食譜（教學示範）",
             "recipeNote" to "國家只列出過濾後仍有食譜的國家。日／韓／英文介面建檔時搜尋以中文進行，並保留您輸入的原文名稱。沒選「依身體狀況建議」時只排除過敏原；有選才依今日檢測濾除禁忌。",
             "recipeBodyAdvice" to "依身體狀況建議",
@@ -268,6 +287,25 @@ object UiLang {
             "trendHeading" to "Organ score trend",
             "trendNote" to "X = reading time, Y = 1–10 (near baseline → 10; 8–10 healthy). One color/marker per organ. Same MySQL records as the website. Teaching reference, not diagnosis.",
             "trendEmpty" to "Not enough history to draw a trend yet.",
+            "trendChartTitle" to "Score trend",
+            "trendAxisX" to "Time",
+            "trendAxisY" to "Score",
+            "mealNutrientTrendX" to "Day",
+            "mealNutrientTrendY" to "% vs target (0 = on target)",
+            "nutrient_kcal" to "Calories",
+            "nutrient_fiber" to "Fiber",
+            "nutrient_calcium" to "Calcium",
+            "nutrient_iron" to "Iron",
+            "nutrient_zinc" to "Zinc",
+            "nutrient_iodine" to "Iodine",
+            "nutrient_selenium" to "Selenium",
+            "nutrient_vitamin_b" to "Vitamin B",
+            "nutrient_vitamin_c" to "Vitamin C",
+            "nutrient_vitamin_d" to "Vitamin D",
+            "nutrient_carb" to "Carbs",
+            "nutrient_protein" to "Protein",
+            "nutrient_fat" to "Fat",
+            "nutrient_water" to "Water",
             "recipeHeading" to "Today’s recipes (teaching demo)",
             "recipeNote" to "Countries listed still have a usable recipe. Research runs in Chinese for EN/JA/KO UI while your typed name is kept. With body advice off, only allergens are excluded; with it on, today’s reading also filters contraindications.",
             "recipeBodyAdvice" to "Suggest by body reading",
@@ -436,6 +474,25 @@ object UiLang {
             "trendHeading" to "臓腑スコア推移",
             "trendNote" to "横軸＝検出時刻、縦軸＝1–10（基準色に近いほど10；8–10 健康）。臓腑ごとに色と点形。サイトと同じ MySQL。教材参考であり診断ではありません。",
             "trendEmpty" to "推移を描く記録がまだありません。",
+            "trendChartTitle" to "スコア推移",
+            "trendAxisX" to "時刻",
+            "trendAxisY" to "スコア",
+            "mealNutrientTrendX" to "日",
+            "mealNutrientTrendY" to "目安比（%、0＝達成）",
+            "nutrient_kcal" to "カロリー",
+            "nutrient_fiber" to "食物繊維",
+            "nutrient_calcium" to "カルシウム",
+            "nutrient_iron" to "鉄",
+            "nutrient_zinc" to "亜鉛",
+            "nutrient_iodine" to "ヨウ素",
+            "nutrient_selenium" to "セレン",
+            "nutrient_vitamin_b" to "ビタミンB",
+            "nutrient_vitamin_c" to "ビタミンC",
+            "nutrient_vitamin_d" to "ビタミンD",
+            "nutrient_carb" to "炭水化物",
+            "nutrient_protein" to "たんぱく質",
+            "nutrient_fat" to "脂質",
+            "nutrient_water" to "水分",
             "recipeHeading" to "本日のレシピ（教材デモ）",
             "recipeNote" to "表示する国は絞り込み後にレシピが残る国だけ。日／英／韓国語UIでは検索は中国語で行い、入力した原名は保持します。「体調に合わせて提案」オフ時はアレルゲンのみ除外。",
             "recipeBodyAdvice" to "体調に合わせて提案",
@@ -604,6 +661,25 @@ object UiLang {
             "trendHeading" to "장부 점수 추세",
             "trendNote" to "가로=검사 시각, 세로=1–10(기본색에 가까울수록 10; 8–10 건강). 장부마다 색·점 모양. 웹과 같은 MySQL. 교육 참고이며 진단이 아닙니다.",
             "trendEmpty" to "추세를 그릴 기록이 아직 없습니다.",
+            "trendChartTitle" to "점수 추세",
+            "trendAxisX" to "시간",
+            "trendAxisY" to "점수",
+            "mealNutrientTrendX" to "일",
+            "mealNutrientTrendY" to "권장 대비 %(0=달성)",
+            "nutrient_kcal" to "열량",
+            "nutrient_fiber" to "식이섬유",
+            "nutrient_calcium" to "칼슘",
+            "nutrient_iron" to "철",
+            "nutrient_zinc" to "아연",
+            "nutrient_iodine" to "요오드",
+            "nutrient_selenium" to "셀레늄",
+            "nutrient_vitamin_b" to "비타민 B",
+            "nutrient_vitamin_c" to "비타민 C",
+            "nutrient_vitamin_d" to "비타민 D",
+            "nutrient_carb" to "탄수화물",
+            "nutrient_protein" to "단백질",
+            "nutrient_fat" to "지방",
+            "nutrient_water" to "수분",
             "recipeHeading" to "오늘의 레시피(교육 시연)",
             "recipeNote" to "나라는 걸러낸 뒤 레시피가 남은 곳만. 한/영/일 UI에서는 중국어로 검색하며 입력한 원문 이름은 유지합니다. 몸 상태 추천을 끄면 알레르기만 제외.",
             "recipeBodyAdvice" to "몸 상태에 맞춰 추천",
@@ -724,6 +800,70 @@ object UiLang {
         return if (hit == key) organKey else hit
     }
 
-    fun organName(context: Context, organKey: String): String =
-        organName(AppLocale.currentUiLang(context), organKey)
+    fun organName(context: Context, organKey: String): String {
+        val key = when (organKey) {
+            "mingmen", "kidney_mingmen" -> "organ_mingmen"
+            else -> "organ_$organKey"
+        }
+        val fromRes = t(context, key)
+        return if (fromRes == key || fromRes.isBlank()) organName(AppLocale.currentUiLang(context), organKey)
+        else fromRes
+    }
+
+    /** Map canonical Chinese nutrient key (full or short) → i18n key. */
+    private fun nutrientI18nKey(raw: String): String? {
+        val text = raw.trim()
+        val short = text.replace(Regex("[（(][^）)]*[）)]"), "").trim()
+        return when (text) {
+            "每日熱量(大卡)", "每日熱量" -> "nutrient_kcal"
+            "膳食纖維(克)", "膳食纖維" -> "nutrient_fiber"
+            "鈣(克)", "鈣" -> "nutrient_calcium"
+            "鐵(克)", "鐵" -> "nutrient_iron"
+            "鋅(克)", "鋅" -> "nutrient_zinc"
+            "碘(克)", "碘" -> "nutrient_iodine"
+            "硒(克)", "硒" -> "nutrient_selenium"
+            "維生素B(克)", "維生素B" -> "nutrient_vitamin_b"
+            "維生素C(克)", "維生素C" -> "nutrient_vitamin_c"
+            "維生素D(克)", "維生素D" -> "nutrient_vitamin_d"
+            "碳水化合物(克)", "碳水化合物" -> "nutrient_carb"
+            "蛋白質(克)", "蛋白質" -> "nutrient_protein"
+            "脂質(克)", "脂質" -> "nutrient_fat"
+            "水分(克)", "水分" -> "nutrient_water"
+            else -> when (short) {
+                "每日熱量" -> "nutrient_kcal"
+                "膳食纖維" -> "nutrient_fiber"
+                "鈣" -> "nutrient_calcium"
+                "鐵" -> "nutrient_iron"
+                "鋅" -> "nutrient_zinc"
+                "碘" -> "nutrient_iodine"
+                "硒" -> "nutrient_selenium"
+                "維生素B" -> "nutrient_vitamin_b"
+                "維生素C" -> "nutrient_vitamin_c"
+                "維生素D" -> "nutrient_vitamin_d"
+                "碳水化合物" -> "nutrient_carb"
+                "蛋白質" -> "nutrient_protein"
+                "脂質" -> "nutrient_fat"
+                "水分" -> "nutrient_water"
+                else -> null
+            }
+        }
+    }
+
+    fun nutrientLabel(lang: String, nutrientKey: String): String {
+        val i18nKey = nutrientI18nKey(nutrientKey) ?: return nutrientKey
+            .replace(Regex("[（(][^）)]*[）)]"), "").trim().ifBlank { nutrientKey }
+        val hit = t(lang, i18nKey)
+        return if (hit == i18nKey) {
+            nutrientKey.replace(Regex("[（(][^）)]*[）)]"), "").trim().ifBlank { nutrientKey }
+        } else hit
+    }
+
+    fun nutrientLabel(context: Context, nutrientKey: String): String {
+        val i18nKey = nutrientI18nKey(nutrientKey)
+            ?: return nutrientKey.replace(Regex("[（(][^）)]*[）)]"), "").trim().ifBlank { nutrientKey }
+        val fromRes = t(context, i18nKey)
+        return if (fromRes == i18nKey || fromRes.isBlank()) {
+            nutrientLabel(AppLocale.currentUiLang(context), nutrientKey)
+        } else fromRes
+    }
 }
