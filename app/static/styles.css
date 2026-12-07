@@ -684,6 +684,16 @@ a.affiliate-carousel-card:hover {
 }
 .meal-item-main {
   flex: 1 1 200px;
+  display: grid;
+  gap: 2px;
+}
+.meal-item-title {
+  line-height: 1.35;
+}
+.meal-item-method {
+  font-size: 0.9rem;
+  color: #1565c0;
+  text-decoration: underline;
 }
 .meal-steps-panel {
   margin: 4px 0 16px;
