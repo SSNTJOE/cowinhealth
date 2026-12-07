@@ -1,6 +1,7 @@
 package com.tube.healthing
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -46,6 +47,9 @@ import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
 import androidx.health.connect.client.PermissionController
 import androidx.lifecycle.Lifecycle
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
+import com.google.android.gms.tasks.CancellationTokenSource
 import com.tube.healthing.databinding.ActivityMainBinding
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
@@ -120,10 +124,30 @@ class MainActivity : AppCompatActivity() {
     private var mealMonthData: JSONObject? = null
     private var mealDayData: JSONObject? = null
     private var mealLoadToken = 0
+    private var mealNearbyLat: Double? = null
+    private var mealNearbyLng: Double? = null
+    private var mealLocationAsked = false
+    private val fusedLocationClient by lazy { LocationServices.getFusedLocationProviderClient(this) }
 
     private val permission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted -> if (granted) startCamera() }
+
+    private val locationPermission = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        val ok = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        if (ok) {
+            readDeviceLocation { coords ->
+                mealNearbyLat = coords?.first
+                mealNearbyLng = coords?.second
+                Thread { loadMealAffiliateCarousels(mealNearbyLat, mealNearbyLng) }.start()
+            }
+        } else {
+            Thread { loadMealAffiliateCarousels(null, null) }.start()
+        }
+    }
 
     private val activityRecognitionPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -1563,6 +1587,8 @@ class MainActivity : AppCompatActivity() {
         binding.trendEmpty.text = t("trendEmpty")
         binding.affiliateCarouselLabel.text = t("affiliateCarouselLabel")
         binding.fitnessAffiliateCarouselLabel.text = t("fitnessAffiliateCarouselLabel")
+        binding.mealNearbyAffiliateCarouselLabel.text = t("mealNearbyAffiliateLabel")
+        binding.mealRecipeDestAffiliateCarouselLabel.text = t("mealRecipeDestAffiliateLabel")
         refreshSyndromeLegend()
         binding.recipeHeading.text = t("recipeHeading")
         binding.recipeNote.text = ""
@@ -1655,6 +1681,7 @@ class MainActivity : AppCompatActivity() {
         binding.mealMonthLabel.text = "%04d-%02d".format(mealViewYear, mealViewMonth)
         binding.mealDayMeta.text = ""
         binding.mealList.removeAllViews()
+        clearMealAffiliateCarousels()
         binding.mealNutrientEmpty.text = t("mealIdle")
         binding.mealNutrientEmpty.visibility = View.VISIBLE
         clearMealCharts()
@@ -1850,6 +1877,7 @@ class MainActivity : AppCompatActivity() {
         binding.mealList.removeAllViews()
         if (day == null) {
             binding.mealDayMeta.text = ""
+            clearMealAffiliateCarousels()
             binding.mealNutrientEmpty.text = t("mealIdle")
             binding.mealNutrientEmpty.visibility = View.VISIBLE
             clearMealCharts()
@@ -1942,6 +1970,152 @@ class MainActivity : AppCompatActivity() {
         // Keep steps panel in sync when viewing today.
         if (day.optString("date") == todayIso()) {
             applyStepsDay(day, day.optString("steps_source", ""))
+        }
+        refreshMealAffiliateCarousels()
+    }
+
+    private fun clearMealAffiliateCarousels() {
+        renderAffiliateCarousel(
+            JSONArray(),
+            binding.mealNearbyAffiliateCarouselLabel,
+            binding.mealNearbyAffiliateCarouselScroll,
+            binding.mealNearbyAffiliateCarouselTrack,
+            t("mealNearbyAffiliateLabel"),
+            cardBg = "#FBF6F0",
+            titleColor = "#5C3B1D",
+            ctaColor = "#8A5A2A",
+        )
+        renderAffiliateCarousel(
+            JSONArray(),
+            binding.mealRecipeDestAffiliateCarouselLabel,
+            binding.mealRecipeDestAffiliateCarouselScroll,
+            binding.mealRecipeDestAffiliateCarouselTrack,
+            t("mealRecipeDestAffiliateLabel"),
+            cardBg = "#F5F7FA",
+            titleColor = "#243844",
+            ctaColor = "#3D5A6C",
+        )
+    }
+
+    private fun hasLocationPermission(): Boolean {
+        val fine = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
+        val coarse = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
+        return fine || coarse
+    }
+
+    /** Device/system location only via Fused Location Provider — no map picker UI. */
+    @SuppressLint("MissingPermission")
+    private fun readDeviceLocation(onResult: (Pair<Double, Double>?) -> Unit) {
+        if (!hasLocationPermission()) {
+            onResult(null)
+            return
+        }
+        fusedLocationClient.lastLocation
+            .addOnSuccessListener { last ->
+                if (last != null) {
+                    onResult(last.latitude to last.longitude)
+                    return@addOnSuccessListener
+                }
+                fusedLocationClient.getCurrentLocation(
+                    Priority.PRIORITY_BALANCED_POWER_ACCURACY,
+                    CancellationTokenSource().token,
+                ).addOnSuccessListener { current ->
+                    if (current != null) onResult(current.latitude to current.longitude)
+                    else onResult(null)
+                }.addOnFailureListener { onResult(null) }
+            }
+            .addOnFailureListener { onResult(null) }
+    }
+
+    private fun refreshMealAffiliateCarousels() {
+        if (hasLocationPermission()) {
+            readDeviceLocation { coords ->
+                mealNearbyLat = coords?.first
+                mealNearbyLng = coords?.second
+                Thread { loadMealAffiliateCarousels(mealNearbyLat, mealNearbyLng) }.start()
+            }
+            return
+        }
+        if (!mealLocationAsked) {
+            mealLocationAsked = true
+            locationPermission.launch(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION,
+                ),
+            )
+            // Related destinations can load while the runtime prompt is up.
+            Thread { loadMealAffiliateCarousels(null, null, nearbyOnly = false, relatedOnly = true) }.start()
+            return
+        }
+        Thread { loadMealAffiliateCarousels(null, null) }.start()
+    }
+
+    private fun loadMealAffiliateCarousels(
+        lat: Double?,
+        lng: Double?,
+        nearbyOnly: Boolean = false,
+        relatedOnly: Boolean = false,
+    ) {
+        try {
+            rememberServer()
+            val recipeIds = mutableListOf<Int>()
+            val meals = mealDayData?.optJSONArray("meals")
+            if (meals != null) {
+                for (i in 0 until meals.length()) {
+                    val meal = meals.optJSONObject(i) ?: continue
+                    val rid = meal.optInt("recipe_id", -1)
+                    if (rid > 0 && rid !in recipeIds) recipeIds.add(rid)
+                }
+            }
+            val nearby = if (relatedOnly) {
+                JSONArray()
+            } else {
+                try {
+                    api.nearbyAffiliates(lat, lng).optJSONArray("affiliates") ?: JSONArray()
+                } catch (_: Exception) {
+                    JSONArray()
+                }
+            }
+            val related = if (nearbyOnly) {
+                JSONArray()
+            } else {
+                try {
+                    api.mealRelatedAffiliates(recipeIds).optJSONArray("affiliates") ?: JSONArray()
+                } catch (_: Exception) {
+                    JSONArray()
+                }
+            }
+            runOnUiThread {
+                if (!relatedOnly) {
+                    renderAffiliateCarousel(
+                        nearby,
+                        binding.mealNearbyAffiliateCarouselLabel,
+                        binding.mealNearbyAffiliateCarouselScroll,
+                        binding.mealNearbyAffiliateCarouselTrack,
+                        t("mealNearbyAffiliateLabel"),
+                        cardBg = "#FBF6F0",
+                        titleColor = "#5C3B1D",
+                        ctaColor = "#8A5A2A",
+                    )
+                }
+                if (!nearbyOnly) {
+                    renderAffiliateCarousel(
+                        related,
+                        binding.mealRecipeDestAffiliateCarouselLabel,
+                        binding.mealRecipeDestAffiliateCarouselScroll,
+                        binding.mealRecipeDestAffiliateCarouselTrack,
+                        t("mealRecipeDestAffiliateLabel"),
+                        cardBg = "#F5F7FA",
+                        titleColor = "#243844",
+                        ctaColor = "#3D5A6C",
+                    )
+                }
+            }
+        } catch (_: Exception) {
+            runOnUiThread { clearMealAffiliateCarousels() }
         }
     }
 
