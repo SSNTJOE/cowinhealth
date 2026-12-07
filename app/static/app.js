@@ -26,11 +26,12 @@ const CIRCLE_SHOTS = new Set(["stool", "urine"]);
  */
 const FACE_SHIFT_UP_CELLS = 0.25;
 const FACE_SCALE = 0.9;
-const ALIGN_HINTS = {
-  face: "對準臉：髮際以下～下巴，兩耳以內",
-  tongue: "對準舌：上緣對齊上排牙齒，舌體填滿黃框",
-  stool: "對準大便：置於黃圓內；油光／淡脂為教學線索（非診斷）",
-  urine: "對準尿尿：置於黃圓內（教學示範，非診斷）",
+/** i18n keys for #align-hint (zh/en/ja/ko via UI_I18N / uiText). */
+const ALIGN_HINT_KEYS = {
+  face: "alignHintFace",
+  tongue: "alignHintTongue",
+  stool: "alignHintStool",
+  urine: "alignHintUrine",
 };
 let alignMode = "face";
 let lastFaceGrid = null;
@@ -382,7 +383,11 @@ function setAlignMode(mode) {
     dim.classList.toggle("is-tongue", alignMode === "tongue");
     dim.classList.toggle("is-circle", isCircle);
   }
-  if (hint) hint.textContent = ALIGN_HINTS[alignMode] || ALIGN_HINTS.face;
+  if (hint) {
+    const key = ALIGN_HINT_KEYS[alignMode] || ALIGN_HINT_KEYS.face;
+    hint.setAttribute("data-i18n", key);
+    hint.textContent = typeof uiText === "function" ? uiText(key) : hint.textContent;
+  }
   syncAlignMask();
   requestAnimationFrame(syncAlignMask);
 }
