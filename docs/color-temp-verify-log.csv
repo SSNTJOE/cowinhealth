@@ -1,1 +1,4 @@
 captured_at,batch_id,camera_kind,kelvin_announced,kelvin_label,modality,judgment_label,judgment_bias,judgment_meaning,L,a_star,b_star,rgb_hex,r,g,b,cct_estimated,cct_raw,brightness,brightness_raw,coating_ratio,delta_e,device_key,source_path,notes
+2026-12-07T18:25:30+08:00,verify-pc-6500-record409,pc,6500,冷白,face,基本色,實寒,全臉實寒,70.4,8.8,-18.0,#afa7cb,175,167,203,4151,4790.0,0.3722,,,38.04,chrome:windows,health_records:409,verify PC 6500K cold-white face+tongue+coating
+2026-12-07T18:25:30+08:00,verify-pc-6500-record409,pc,6500,冷白,tongue,虛寒／淡白晄白 → 陽虛血虛,偏青紫,血瘀傾向,77.0,10.4,-19.3,#a8a5b5,168,165,181,5465,6723.0,0.5693,,,,chrome:windows,health_records:409,verify PC 6500K cold-white face+tongue+coating
+2026-12-07T18:25:30+08:00,verify-pc-6500-record409,pc,6500,冷白,coating,苔色中性／未見黃／黑灰／少白苔,苔色中性,未見黃／黑灰／少白苔,73.9,6.1,-18.0,#bec3d6,190,195,214,5465,6723.0,0.5693,,,26.35,chrome:windows,health_records:409,verify PC 6500K cold-white face+tongue+coating
