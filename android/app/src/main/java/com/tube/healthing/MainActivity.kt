@@ -1,6 +1,7 @@
 package com.tube.healthing
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -9,6 +10,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -1873,10 +1875,40 @@ class MainActivity : AppCompatActivity() {
                 val nutrients = meal.optJSONObject("nutrients")
                 val kcal = nutrients?.optDouble("每日熱量(大卡)", Double.NaN)
                 val kcalText = if (kcal != null && !kcal.isNaN()) " · ${Math.round(kcal)} kcal" else ""
-                val main = TextView(this).apply {
+                val recipeName = meal.optString("recipe_name")
+                val methodUrl = meal.optString("method_url").trim()
+                val mainCol = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
                     layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                    text = "${meal.optString("meal_slot")} · ${meal.optString("recipe_name")} × ${meal.optDouble("servings", 1.0)}$kcalText"
+                }
+                val main = TextView(this).apply {
+                    text = "${meal.optString("meal_slot")} · $recipeName × ${meal.optDouble("servings", 1.0)}$kcalText"
                     textSize = 13f
+                }
+                mainCol.addView(main)
+                if (recipeName.isNotBlank() && methodUrl.isNotBlank()) {
+                    val methodLink = TextView(this).apply {
+                        text = t("mealMethodLink")
+                        textSize = 12f
+                        setTextColor(0xFF1565C0.toInt())
+                        paint.isUnderlineText = true
+                        setPadding(0, 2, 0, 0)
+                        // Open server-built URL as-is so disease/allergen −excludes stay intact
+                        // (SearchLinks.shortenQuery would drop hard-filter tokens).
+                        setOnClickListener {
+                            try {
+                                startActivity(
+                                    Intent(Intent.ACTION_VIEW, Uri.parse(methodUrl))
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                )
+                            } catch (_: ActivityNotFoundException) {
+                                Toast.makeText(this@MainActivity, t("mealMethodLinkFail"), Toast.LENGTH_SHORT).show()
+                            } catch (e: Exception) {
+                                Toast.makeText(this@MainActivity, t("mealMethodLinkFail"), Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
+                    mainCol.addView(methodLink)
                 }
                 val remove = Button(this).apply {
                     text = t("mealRemove")
@@ -1885,7 +1917,7 @@ class MainActivity : AppCompatActivity() {
                         if (mealId >= 0) Thread { deleteMealById(mealId) }.start()
                     }
                 }
-                row.addView(main)
+                row.addView(mainCol)
                 row.addView(remove)
                 binding.mealList.addView(row)
             }

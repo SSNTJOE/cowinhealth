@@ -2739,8 +2739,23 @@ function renderMealDay() {
       const main = document.createElement("div");
       main.className = "meal-item-main";
       const kcal = meal.nutrients && meal.nutrients["每日熱量(大卡)"];
-      main.textContent = `${meal.meal_slot} · ${meal.recipe_name || ""} × ${meal.servings}`
+      const title = document.createElement("div");
+      title.className = "meal-item-title";
+      title.textContent = `${meal.meal_slot} · ${meal.recipe_name || ""} × ${meal.servings}`
         + (kcal != null ? ` · ${Math.round(kcal)} kcal` : "");
+      main.appendChild(title);
+      const methodUrl = (meal.method_url || "").trim();
+      const methodQuery = (meal.method_query || "").trim();
+      if (methodUrl && (meal.recipe_name || "").trim()) {
+        const method = document.createElement("a");
+        method.className = "meal-item-method";
+        method.href = methodUrl;
+        method.target = "_blank";
+        method.rel = "noreferrer";
+        method.textContent = uiText("mealMethodLink");
+        if (methodQuery) method.title = methodQuery;
+        main.appendChild(method);
+      }
       row.appendChild(main);
       const remove = document.createElement("button");
       remove.type = "button";
