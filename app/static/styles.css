@@ -9,6 +9,31 @@
 }
 
 * { box-sizing: border-box; }
+
+/* Honeypot: invisible to humans, filled by many bots */
+.hp-field {
+  position: absolute !important;
+  left: -10000px !important;
+  top: auto !important;
+  width: 1px !important;
+  height: 1px !important;
+  overflow: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+.captcha-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0 4px;
+}
+.captcha-row img {
+  height: 56px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+}
 body {
   margin: 0;
   font-family: "Segoe UI", "Noto Sans TC", sans-serif;
@@ -18,6 +43,34 @@ body {
 .wrap { max-width: 920px; margin: 0 auto; padding: 24px 16px 64px; }
 h1 { margin: 0 0 8px; font-size: 28px; }
 .sub { color: var(--muted); margin-bottom: 20px; }
+.lang-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 8px; }
+.lang-row label { margin: 0; }
+.js-ui-lang, #ui-lang, #ui-lang-app {
+  max-width: 220px;
+  font-size: 16px;
+  font-weight: 600;
+}
+.locale-suggest {
+  margin: 8px 0 12px;
+  padding: 10px 12px;
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+  background: rgba(255, 248, 238, 0.9);
+}
+.locale-suggest-msg {
+  margin: 0 0 8px;
+  font-size: 14px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+.locale-suggest-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.locale-suggest-actions button {
+  margin: 0;
+}
 .card {
   background: var(--card);
   border: 1px solid var(--line);
@@ -27,6 +80,32 @@ h1 { margin: 0 0 8px; font-size: 28px; }
   box-shadow: 0 8px 24px rgba(80, 50, 20, 0.06);
 }
 label { display: block; font-size: 14px; margin: 10px 0 6px; }
+.check-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin: 4px 0 12px;
+}
+.check-grid label.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.check-grid input[type="checkbox"] {
+  width: auto;
+  padding: 0;
+}
+.check-grid.allergies {
+  max-height: 240px;
+  overflow: auto;
+  padding: 6px 4px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+}
 input, select, textarea, button { font: inherit; }
 input, select, textarea {
   width: 100%;
@@ -62,6 +141,182 @@ video, canvas, img.preview {
   border-radius: 12px;
   object-fit: cover;
 }
+.camera-stage {
+  --align-left: 27.5%;
+  --align-top: 10%;
+  --align-width: 45%;
+  --align-height: 80%;
+  --align-radius: 18px;
+  /* Face preview digital zoom. Tongue overrides this. Keep in sync with ALIGN_FRAMES.face.zoom. */
+  --align-zoom: 2;
+  position: relative;
+  isolation: isolate;
+  width: min(100%, 560px);
+  aspect-ratio: 4 / 3;
+  max-height: 420px;
+  background: #111;
+  border-radius: 12px;
+  overflow: hidden;
+  margin: 8px auto 4px;
+}
+.camera-stage.is-tongue {
+  /* Smaller U-shaped window; flat top aligns with upper teeth. */
+  --align-left: 36%;
+  --align-top: 22%;
+  --align-width: 28%;
+  --align-height: 52%;
+  --align-radius: 8px 8px 50% 50% / 8px 8px 40% 40%;
+  --align-zoom: 3.7;
+}
+.camera-stage.is-circle {
+  /* Yellow circle ROI for stool / urine; ~2× digital zoom. */
+  --align-left: 27%;
+  --align-top: 14%;
+  --align-width: 46%;
+  --align-height: 72%;
+  --align-radius: 50%;
+  --align-zoom: 2;
+}
+.camera-clip {
+  position: absolute;
+  left: var(--align-left);
+  top: var(--align-top);
+  width: var(--align-width);
+  height: var(--align-height);
+  overflow: hidden;
+  z-index: 0;
+  border-radius: var(--align-radius);
+  background: #111;
+}
+.camera-stage video {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  right: auto;
+  bottom: auto;
+  z-index: 0;
+  max-height: none;
+  object-fit: cover;
+  object-position: 50% 50%;
+  transform: scaleX(-1);
+  border-radius: 0;
+  display: block;
+  opacity: 1;
+  visibility: visible;
+  background: #111;
+}
+.camera-stage.is-face video {
+  /* 2× so the face fills the yellow frame without leaning into the lens. */
+  width: calc(100% * var(--align-zoom));
+  height: calc(100% * var(--align-zoom));
+  left: calc((100% - 100% * var(--align-zoom)) / 2);
+  top: calc((100% - 100% * var(--align-zoom)) / 2);
+}
+.camera-stage.is-tongue video {
+  /* Digital zoom so the tongue fills the smaller window without leaning in. */
+  width: calc(100% * var(--align-zoom));
+  height: calc(100% * var(--align-zoom));
+  left: calc((100% - 100% * var(--align-zoom)) / 2);
+  top: calc((100% - 100% * var(--align-zoom)) / 2 + 12%);
+  object-position: 50% 62%;
+}
+.camera-stage.is-circle video {
+  width: calc(100% * var(--align-zoom));
+  height: calc(100% * var(--align-zoom));
+  left: calc((100% - 100% * var(--align-zoom)) / 2);
+  top: calc((100% - 100% * var(--align-zoom)) / 2);
+  object-position: 50% 50%;
+}
+.align-dim {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: rgba(0, 0, 0, 0.42);
+  -webkit-mask-image: linear-gradient(#000 0 0), linear-gradient(#000 0 0);
+  -webkit-mask-repeat: no-repeat;
+  mask-image: linear-gradient(#000 0 0), linear-gradient(#000 0 0);
+  mask-repeat: no-repeat;
+  /* Percent mask-position is not the same as left/top; 50% 50% centers the hole
+     (both face and tongue frames are centered). JS also pins hole in px. */
+  -webkit-mask-size: 100% 100%, var(--align-width) var(--align-height);
+  -webkit-mask-position: 0 0, 50% 50%;
+  -webkit-mask-composite: xor;
+  mask-size: 100% 100%, var(--align-width) var(--align-height);
+  mask-position: 0 0, 50% 50%;
+  mask-composite: exclude;
+}
+.align-frame {
+  position: absolute;
+  left: var(--align-left);
+  top: var(--align-top);
+  width: var(--align-width);
+  height: var(--align-height);
+  box-sizing: border-box;
+  border: 3px solid #ffcc00;
+  background: transparent;
+  pointer-events: none;
+  z-index: 2;
+  border-radius: var(--align-radius);
+}
+/* Face positioning marks. viewBox 300×400 is 3 columns × 4 rows (cell = 100×100).
+   Ids match analysis: row-major, bottom row 10 | 12 | 11.
+   Pupils at cell 4 (50,150) and cell 6 (250,150). Nose centered on cell 8 midline (150,250).
+   Lips centered on cell 12 (150,350). Hidden unless .is-face. */
+.face-guides {
+  display: none;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.align-frame.is-face .face-guides {
+  display: block;
+  filter: drop-shadow(0 0 0.6px rgba(0, 0, 0, 0.7));
+}
+.tongue-guides {
+  display: none;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.align-frame.is-tongue .tongue-guides {
+  display: block;
+  filter: drop-shadow(0 0 0.6px rgba(0, 0, 0, 0.7));
+}
+.align-frame.is-circle {
+  border-radius: 50%;
+}
+.circle-result {
+  margin: 8px 0 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: linear-gradient(165deg, #f7fbf8 0%, #eef4f8 100%);
+  white-space: pre-wrap;
+  font-size: 0.95rem;
+  line-height: 1.45;
+  color: #1a2a24;
+}
+.align-hint {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 8px;
+  margin: 0;
+  z-index: 3;
+  text-align: center;
+  color: #ffcc00;
+  font-size: 13px;
+  font-weight: 700;
+  text-shadow: 0 1px 3px #000;
+  pointer-events: none;
+}
 .status { min-height: 1.4em; color: var(--muted); font-size: 14px; }
 .ok { color: var(--ok); }
 .err { color: #a12626; }
@@ -74,6 +329,19 @@ video, canvas, img.preview {
   text-align: center;
 }
 .score b { display: block; font-size: 22px; }
+.score.score-missing b.shoot-prompt,
+.score b.shoot-prompt {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--muted, #666);
+}
+td.score-missing {
+  white-space: normal;
+  font-size: 11px;
+  color: var(--muted, #666);
+  max-width: 7.5em;
+}
 .color-chip {
   width: 28px; height: 28px; border-radius: 50%;
   border: 1px solid #ccc; display: inline-block; vertical-align: middle;
@@ -82,10 +350,538 @@ video, canvas, img.preview {
 table { width: 100%; border-collapse: collapse; font-size: 12px; overflow-x: auto; display: block; }
 th, td { border-bottom: 1px solid var(--line); padding: 6px; text-align: center; white-space: nowrap; }
 .note { font-size: 13px; color: var(--muted); }
+.combo { position: relative; }
+.combo-list {
+  position: absolute;
+  z-index: 30;
+  left: 0;
+  right: 0;
+  max-height: 240px;
+  overflow: auto;
+  margin: 4px 0 0;
+  padding: 4px 0;
+  list-style: none;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(80, 50, 20, 0.12);
+}
+.combo-list[hidden] { display: none; }
+.combo-list button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  padding: 8px 12px;
+  cursor: pointer;
+}
+.combo-list button:hover,
+.combo-list button[aria-selected="true"] {
+  background: #fff4e5;
+}
+.combo-empty {
+  margin: 0;
+  padding: 8px 12px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.combo-create {
+  margin: 0;
+  padding: 4px 8px 8px;
+  border-top: 1px solid var(--line);
+}
+.combo-create-btn {
+  width: 100%;
+  text-align: left;
+  border: 1px dashed var(--accent);
+  border-radius: 8px;
+  background: #fffaf3;
+  color: var(--accent);
+  font-weight: 700;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+.combo-create-btn:hover {
+  background: #fff4e5;
+}
+button.recipe-body-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 4px;
+  background: transparent;
+  color: var(--accent);
+  border: 1px dashed var(--accent);
+  font-weight: 700;
+}
+button.recipe-body-toggle::before {
+  content: "";
+  width: 0.9em;
+  height: 0.9em;
+  border: 2px solid currentColor;
+  border-radius: 4px;
+  box-sizing: border-box;
+  background: transparent;
+}
+button.recipe-body-toggle[aria-pressed="true"] {
+  background: var(--accent);
+  color: #fff;
+  border-style: solid;
+}
+button.recipe-body-toggle[aria-pressed="true"]::before {
+  background: #fff;
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.recipe-detail {
+  white-space: pre-wrap;
+  margin-top: 12px;
+  line-height: 1.55;
+}
+.recipe-affiliate {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fffaf3;
+}
+.recipe-affiliate h4 {
+  margin: 0 0 8px;
+  font-size: 15px;
+}
+.recipe-affiliate a {
+  display: block;
+  color: var(--ok);
+  text-decoration: none;
+  margin: 6px 0;
+  line-height: 1.45;
+}
+.recipe-affiliate a:hover { text-decoration: underline; }
+.food-affiliate {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.food-affiliate-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.food-affiliate-meta {
+  color: var(--muted);
+  font-size: 13px;
+}
+a.food-affiliate-cta,
+button.food-affiliate-cta {
+  display: inline-block;
+  background: var(--ok);
+  color: #fff;
+  border: none;
+  border-radius: 10px;
+  padding: 10px 14px;
+  text-decoration: none;
+  cursor: pointer;
+  font-weight: 600;
+}
+a.food-affiliate-cta:hover { filter: brightness(1.05); }
+.affiliate-carousel {
+  margin: 10px 0 14px;
+  padding: 10px 0 4px;
+}
+.affiliate-carousel-label {
+  font-size: 13px;
+  color: var(--ok);
+  font-weight: 600;
+  margin: 0 0 8px;
+  letter-spacing: 0.02em;
+}
+.affiliate-carousel-track {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 10px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  scroll-snap-type: x mandatory;
+  padding: 2px 2px 10px;
+  scrollbar-width: thin;
+}
+.affiliate-carousel-track::-webkit-scrollbar {
+  height: 6px;
+}
+.affiliate-carousel-track::-webkit-scrollbar-thumb {
+  background: #c5d8cc;
+  border-radius: 999px;
+}
+a.affiliate-carousel-card {
+  flex: 0 0 auto;
+  scroll-snap-align: start;
+  min-width: 168px;
+  max-width: 220px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid #cfe0d4;
+  background: linear-gradient(160deg, #f4faf6 0%, #fffaf3 100%);
+  color: #244834;
+  text-decoration: none;
+  box-shadow: 0 1px 0 rgba(47, 111, 78, 0.08);
+}
+a.affiliate-carousel-card:hover {
+  border-color: var(--ok);
+  filter: brightness(1.02);
+}
+.affiliate-carousel-title {
+  display: block;
+  font-weight: 700;
+  font-size: 14px;
+  line-height: 1.35;
+  margin-bottom: 4px;
+}
+.affiliate-carousel-platform {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+.affiliate-carousel-cta {
+  display: inline-block;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ok);
+}
+.affiliate-carousel-fitness {
+  margin-top: 14px;
+  padding-top: 8px;
+  border-top: 1px dashed #d5e0ea;
+}
+.affiliate-carousel-fitness .affiliate-carousel-label {
+  color: #2a6a8a;
+}
+.affiliate-carousel-fitness a.affiliate-carousel-card {
+  border-color: #c9dce8;
+  background: linear-gradient(160deg, #f3f8fb 0%, #fffaf3 100%);
+  color: #1f3f52;
+  box-shadow: 0 1px 0 rgba(42, 106, 138, 0.08);
+}
+.affiliate-carousel-fitness a.affiliate-carousel-card:hover {
+  border-color: #2a6a8a;
+}
+.affiliate-carousel-fitness .affiliate-carousel-cta {
+  color: #2a6a8a;
+}
+.affiliate-carousel-fitness .affiliate-carousel-track::-webkit-scrollbar-thumb {
+  background: #c5d3dd;
+}
+.bmi-live {
+  margin: 8px 0 0;
+  min-height: 1.4em;
+  line-height: 1.5;
+}
 .advice {
   background: #fff4e5;
   border-radius: 12px;
   padding: 10px 12px;
+}
+.trend-wrap {
+  position: relative;
+  height: 360px;
+  margin: 8px 0 16px;
+  background: #ffffff;
+  color: #000000;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 8px 6px 4px;
+}
+.trend-wrap canvas {
+  background: #ffffff;
+}
+.meal-add-row {
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.meal-add-row select,
+.meal-add-row input[type="number"] {
+  width: auto;
+  min-width: 4.5rem;
+}
+.meal-cal-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 12px;
+}
+.meal-calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.meal-cal-dow {
+  text-align: center;
+  font-size: 12px;
+  color: #666;
+  padding: 2px 0;
+}
+.meal-cal-cell {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  min-height: 54px;
+  padding: 4px 6px;
+  background: #fff;
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+}
+.meal-cal-cell:hover {
+  border-color: #888;
+}
+.meal-cal-cell.is-selected {
+  outline: 2px solid #2a6f97;
+  outline-offset: 1px;
+}
+.meal-cal-cell.is-today {
+  background: #f3f8fc;
+}
+.meal-cal-cell.has-meals {
+  background: #eef8f0;
+}
+.meal-cal-daynum {
+  display: block;
+  font-weight: 700;
+  font-size: 13px;
+}
+.meal-cal-meta {
+  display: block;
+  font-size: 11px;
+  color: #555;
+  margin-top: 2px;
+}
+.meal-cal-pad {
+  min-height: 54px;
+}
+.meal-list {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0 16px;
+}
+.meal-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 8px 10px;
+  background: #fff;
+}
+.meal-item-main {
+  flex: 1 1 200px;
+}
+.meal-steps-panel {
+  margin: 4px 0 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: linear-gradient(165deg, #f7fbf8 0%, #eef6f1 55%, #f5f7f4 100%);
+}
+.meal-steps-panel h4 {
+  margin: 0 0 6px;
+  font-size: 1.05rem;
+}
+.meal-steps-summary {
+  margin: 6px 0;
+  font-size: 1.05rem;
+}
+.diet-safe-recipes {
+  margin: 6px 0 10px;
+}
+.diet-safe-recipes-label {
+  margin-bottom: 4px;
+  font-size: 0.92rem;
+}
+.diet-safe-recipes-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.diet-safe-recipe-btn {
+  margin: 0;
+  padding: 4px 10px;
+  font-size: 0.9rem;
+}
+.meal-kcal-ruler {
+  margin: 8px 0 6px;
+  max-width: 100%;
+  width: 100%;
+  overflow: hidden;
+}
+.meal-kcal-burn-above-wrap {
+  position: relative;
+  height: 1.15rem;
+  margin-bottom: 2px;
+}
+.meal-kcal-burn-label-above {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform: translateX(-50%);
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.1;
+  color: #1f6b3f;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 4;
+}
+.meal-kcal-burn-label-above[hidden] {
+  display: none !important;
+}
+.meal-kcal-ruler-scale {
+  position: relative;
+  height: 26px;
+  width: 100%;
+  max-width: 100%;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.07);
+  /* Daily need = ~half width; overflow room is the other half — never spill. */
+  overflow: hidden;
+}
+.meal-kcal-intake-bar {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  max-width: 100%;
+  border-radius: 8px 0 0 8px;
+  background: rgba(240, 192, 32, 0.6);
+  transition: width 0.35s ease;
+  z-index: 1;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 0 6px;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+.meal-kcal-burn-bar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  border-radius: 0;
+  background: rgba(46, 160, 90, 0.6);
+  transition: left 0.35s ease, width 0.35s ease;
+  z-index: 2;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 4px;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+.meal-kcal-bar-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.1;
+  color: rgba(20, 30, 20, 0.92);
+  white-space: nowrap;
+  text-shadow: 0 0 3px rgba(255, 255, 255, 0.55);
+}
+.meal-kcal-burn-bar .meal-kcal-bar-label {
+  color: rgba(255, 255, 255, 0.95);
+  text-shadow: 0 0 3px rgba(0, 40, 20, 0.45);
+}
+.meal-kcal-need-mark {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  left: 50%;
+  width: 2px;
+  margin-left: -1px;
+  background: rgba(40, 40, 40, 0.75);
+  z-index: 3;
+  pointer-events: none;
+}
+.meal-kcal-ruler-labels {
+  position: relative;
+  height: 1.2rem;
+  margin-top: 4px;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.meal-kcal-ruler-labels > span:first-child {
+  position: absolute;
+  left: 0;
+}
+.meal-kcal-ruler-need {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  max-width: 90%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.meal-kcal-net {
+  margin: 4px 0 8px;
+  font-size: 0.95rem;
+}
+.meal-kcal-net.is-over {
+  color: #a33b2a;
+}
+.meal-kcal-net.is-under,
+.meal-kcal-net.is-equal {
+  color: #2f6f4e;
+}
+.meal-steps-remaining {
+  margin: 4px 0 8px;
+  font-size: 0.95rem;
+}
+.meal-steps-formula {
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+.meal-steps-manual {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 8px;
+}
+.meal-steps-manual input {
+  width: 120px;
+  max-width: 40vw;
+}
+.meal-charts {
+  display: grid;
+  gap: 8px;
+}
+.meal-chart-wrap {
+  height: 280px;
+  background: #ffffff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 8px 6px 4px;
+  color: #000000;
+}
+.meal-chart-wrap canvas {
+  background: #ffffff;
+}
+@media (min-width: 900px) {
+  .meal-charts {
+    grid-template-columns: 1fr 1fr;
+  }
 }
 dialog {
   border: 1px solid var(--line);
@@ -103,13 +899,14 @@ dialog {
   height: auto;
   display: block;
   border-radius: 16px;
+  opacity: 0.48;
 }
 .sticker {
   position: absolute;
   width: 13%;
   transform: translate(-50%, -50%);
   pointer-events: none;
-  mix-blend-mode: screen;
+  opacity: 1;
 }
 .sticker-label {
   position: absolute;
@@ -132,11 +929,135 @@ dialog {
   width: 36px;
   height: 36px;
   object-fit: contain;
-  mix-blend-mode: screen;
-  background: #1a1a1a;
   border-radius: 8px;
 }
 .legend { display: flex; gap: 8px; flex-wrap: wrap; }
+.face-grid-stage {
+  position: relative;
+  width: 100%;
+  max-width: 520px;
+  aspect-ratio: 3 / 4;
+  margin: 8px auto 12px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #111;
+}
+.face-grid-stage img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: fill;
+}
+.face-grid-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.face-cell {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  color: #fff;
+  text-shadow: 0 1px 2px #000;
+  padding: 4px 5px;
+  font-size: 11px;
+  line-height: 1.25;
+  background: rgba(20, 12, 8, 0.18);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  overflow: hidden;
+}
+.face-cell.strip {
+  font-size: 10px;
+  padding: 2px 3px;
+}
+.face-cell strong { font-size: 13px; }
+.face-cell.split { padding: 0; }
+.face-cell .half {
+  flex: 1;
+  padding: 3px 5px;
+  border-bottom: 1px dashed rgba(255, 255, 255, 0.55);
+}
+.face-cell .half:last-child { border-bottom: 0; }
+.detail-fold {
+  margin: 12px 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 0 12px 4px;
+  background: rgba(255, 253, 248, 0.7);
+}
+.detail-fold > summary {
+  cursor: pointer;
+  list-style: none;
+  padding: 10px 2px;
+  font-weight: 600;
+  color: var(--ink);
+  user-select: none;
+}
+.detail-fold > summary::-webkit-details-marker { display: none; }
+.detail-fold > summary::before {
+  content: "▸ ";
+  color: var(--accent);
+}
+.detail-fold[open] > summary::before { content: "▾ "; }
+.detail-fold > summary + * { margin-top: 4px; }
+.face-cells-list {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin: 10px 0 16px;
+}
+@media (max-width: 700px) { .face-cells-list { grid-template-columns: 1fr; } }
+.face-cell-card {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-size: 13px;
+}
+.tongue-grid-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+/* Analysis box wraps the yellow-frame photo (teeth line → bottom arc) with no side gaps. */
+#tongue-grid-stage {
+  aspect-ratio: auto;
+  height: auto;
+  border-radius: 0;
+}
+#tongue-grid-stage img {
+  position: relative;
+  inset: auto;
+  width: 100%;
+  height: auto;
+  max-height: none;
+  object-fit: fill;
+}
+.tongue-zone {
+  position: absolute;
+  border: 1px solid rgba(255, 255, 255, 0.78);
+  color: #fff;
+  text-shadow: 0 1px 2px #000;
+  padding: 4px 5px;
+  font-size: 11px;
+  line-height: 1.25;
+  background: rgba(20, 12, 8, 0.22);
+  box-sizing: border-box;
+}
+.tongue-zone strong { font-size: 13px; }
+.tongue-flag { color: #b42318; font-weight: 700; }
+.face-cell-card .swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1px solid #ccc;
+  display: inline-block;
+  vertical-align: middle;
+  margin-right: 6px;
+}
 .tag { border-radius: 999px; padding: 4px 10px; font-size: 13px; color: #fff; }
 .tag.xu { background: #8aa4c8; }
 .tag.shi { background: #8b3a3a; }
