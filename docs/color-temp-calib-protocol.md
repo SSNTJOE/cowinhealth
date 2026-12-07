@@ -42,6 +42,20 @@ python scripts/color_temp_capture_log.py from-db --camera pc --kelvin 2700
 
 係數擬合：`fit_micro_adjustments` 在三檔同相機齊之前 **固定回傳等待**，不會發明係數。
 
+## 驗證輪（verify round）
+
+微調係數已擬合後，可再對 **PC／手機 × 6500／4200／2700** 各拍一輪覆核：
+
+1. 拍前宣布：`PC 6500`（或 `手機 4200` 等）→ 臉＋舌拍完說 **拍攝完畢**。
+2. 我們寫入 `docs/color-temp-verify-log.csv`（不污染校正基線表）。
+3. 對照：同一相機同 Kelvin 的基線 Lab、套用 micro-adjust 後相對 **PC 4200** 的 ΔL/Δa\*/Δb\*／ΔE。
+4. **預設不改係數**；僅當非干擾模態的調整後 ΔE 明顯偏大才提示考慮重擬合。巧克力等食物染色舌會標 confounder，比對優先臉／苔。
+
+```powershell
+python tools/_verify_color_temp_round.py --camera pc --kelvin 6500
+python tools/_verify_color_temp_round.py --camera phone --kelvin 4200 --polls 24
+```
+
 ## 現有程式路徑（只讀對照）
 
 - 判斷：`app/analysis.py`（`inspect_image` / face·tongue Lab、coating）

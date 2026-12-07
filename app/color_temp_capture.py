@@ -626,3 +626,178 @@ def apply_lab_offset_to_stats(
         "b_star": float(offset.get("b_star") or 0.0),
     }
     return out
+
+
+DEFAULT_VERIFY_CSV = Path("docs") / "color-temp-verify-log.csv"
+DEFAULT_VERIFY_JSONL = Path("docs") / "color-temp-verify-log.jsonl"
+# Soft gate only — report "consider refit" above this; never auto-write coeffs.
+VERIFY_REFIT_HINT_DE = 8.0
+
+
+def _delta_lab(
+    measured: tuple[float, float, float],
+    reference: tuple[float, float, float],
+) -> dict[str, float]:
+    dL = measured[0] - reference[0]
+    da = measured[1] - reference[1]
+    db = measured[2] - reference[2]
+    return {
+        "dL": round(dL, 2),
+        "da_star": round(da, 2),
+        "db_star": round(db, 2),
+        "delta_e": round((dL * dL + da * da + db * db) ** 0.5, 2),
+    }
+
+
+def baseline_lab_for(
+    camera_kind: str,
+    kelvin: int,
+    modality: str,
+    *,
+    csv_path: Path | None = None,
+) -> dict[str, Any] | None:
+    """First non-verify calib row for camera+kelvin+modality (fit baseline)."""
+    for row in read_log_rows(csv_path):
+        batch = str(row.get("batch_id") or "")
+        if batch.startswith("verify-"):
+            continue
+        if row.get("camera_kind") != camera_kind:
+            continue
+        if str(row.get("kelvin_announced")) != str(kelvin):
+            continue
+        if row.get("modality") != modality:
+            continue
+        lab = _lab_tuple(row)
+        if lab is None:
+            continue
+        return {
+            "row": row,
+            "lab": {"L": lab[0], "a_star": lab[1], "b_star": lab[2]},
+            "batch_id": batch,
+            "judgment_label": row.get("judgment_label"),
+            "rgb_hex": row.get("rgb_hex"),
+            "notes": row.get("notes"),
+        }
+    return None
+
+
+def reference_lab_for_modality(
+    modality: str,
+    *,
+    csv_path: Path | None = None,
+) -> tuple[float, float, float] | None:
+    """PC 4200K baseline Lab for a modality (micro-adjust target)."""
+    base = baseline_lab_for("pc", 4200, modality, csv_path=csv_path)
+    if not base:
+        return None
+    lab = base["lab"]
+    return float(lab["L"]), float(lab["a_star"]), float(lab["b_star"])
+
+
+def compare_verify_rows(
+    rows: list[dict[str, Any]],
+    *,
+    camera_kind: str,
+    kelvin: int,
+    device_key: str | None = None,
+    coeff_path: Path | None = None,
+    calib_csv: Path | None = None,
+    refit_hint_de: float = VERIFY_REFIT_HINT_DE,
+) -> dict[str, Any]:
+    """Compare a verify round to baseline + micro-adjust expectations.
+
+    Does not write new coefficients. Sets `refit_suggested` when adjusted ΔE vs
+    PC-4200 reference exceeds `refit_hint_de` on non-confounded modalities.
+    """
+    comparisons: list[dict[str, Any]] = []
+    hint_mods: list[str] = []
+    for row in rows:
+        mod = str(row.get("modality") or "")
+        if mod not in MODALITIES:
+            continue
+        lab = _lab_tuple(row)
+        if lab is None:
+            comparisons.append({"modality": mod, "status": "missing_lab"})
+            continue
+        notes_l = f"{row.get('notes') or ''} {row.get('judgment_bias') or ''}".lower()
+        confounded = mod == "tongue" and (
+            "food-stained" in notes_l or "chocolate" in notes_l or "food_stain" in notes_l
+        )
+        # Carry forward known phone-6500 chocolate flag from baseline if verify notes empty.
+        baseline = baseline_lab_for(camera_kind, kelvin, mod, csv_path=calib_csv)
+        if not confounded and baseline and mod == "tongue":
+            bnotes = f"{baseline.get('notes') or ''}".lower()
+            if "chocolate" in bnotes or "food-stained" in bnotes:
+                confounded = True
+
+        offset = resolve_lab_offset(
+            device_key=device_key or str(row.get("device_key") or "") or None,
+            camera_kind=camera_kind,
+            modality=mod,
+            cct_k=kelvin,
+            coeff_path=coeff_path,
+        )
+        adjusted = (
+            lab[0] + float(offset.get("L") or 0.0),
+            lab[1] + float(offset.get("a_star") or 0.0),
+            lab[2] + float(offset.get("b_star") or 0.0),
+        )
+        ref = reference_lab_for_modality(mod, csv_path=calib_csv)
+        vs_baseline = None
+        if baseline and baseline.get("lab"):
+            b = baseline["lab"]
+            vs_baseline = _delta_lab(lab, (b["L"], b["a_star"], b["b_star"]))
+        vs_ref_raw = _delta_lab(lab, ref) if ref else None
+        vs_ref_adj = _delta_lab(adjusted, ref) if ref else None
+        suggest = bool(
+            vs_ref_adj
+            and not confounded
+            and float(vs_ref_adj["delta_e"]) >= float(refit_hint_de)
+        )
+        if suggest:
+            hint_mods.append(mod)
+        comparisons.append(
+            {
+                "modality": mod,
+                "judgment_label": row.get("judgment_label"),
+                "rgb_hex": row.get("rgb_hex"),
+                "raw_lab": {"L": lab[0], "a_star": lab[1], "b_star": lab[2]},
+                "offset_applied": offset,
+                "adjusted_lab": {
+                    "L": round(adjusted[0], 2),
+                    "a_star": round(adjusted[1], 2),
+                    "b_star": round(adjusted[2], 2),
+                },
+                "baseline": {
+                    "batch_id": (baseline or {}).get("batch_id"),
+                    "judgment_label": (baseline or {}).get("judgment_label"),
+                    "lab": (baseline or {}).get("lab"),
+                },
+                "reference_pc_4200": (
+                    {"L": ref[0], "a_star": ref[1], "b_star": ref[2]} if ref else None
+                ),
+                "vs_baseline_raw": vs_baseline,
+                "vs_reference_raw": vs_ref_raw,
+                "vs_reference_adjusted": vs_ref_adj,
+                "confounded": confounded,
+                "refit_hint": suggest,
+            }
+        )
+
+    return {
+        "camera_kind": camera_kind,
+        "kelvin": kelvin,
+        "device_key": device_key,
+        "comparisons": comparisons,
+        "refit_suggested": bool(hint_mods),
+        "refit_hint_modalities": hint_mods,
+        "refit_hint_delta_e": refit_hint_de,
+        "note": (
+            "No new coefficients written. "
+            + (
+                f"Adjusted ΔE≥{refit_hint_de} on {', '.join(hint_mods)} — consider refit only if repeated."
+                if hint_mods
+                else "Within soft gate vs PC-4200 after micro-adjust (or confounded tongue skipped)."
+            )
+        ),
+    }
