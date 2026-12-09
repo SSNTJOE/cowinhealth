@@ -106,13 +106,29 @@ def sanitize_user_prose_tree(obj: Any) -> Any:
 COLOR_DELTA_TINY = 1.0
 DELTA_E_REF = 20.0
 TONGUE_COAT_DELTA_E_REF = 24.0
-# Inside this ΔE of the teaching normal: scores 8–10. Beyond: 4–7, or 1–3 if severe_gate.
-NORMAL_DELTA_E = 3.0
-# Cut between the 4–7 band and the gated 1–3 band (~0.65·ΔE_ref).
+# Face Lab health bands (camera-gamut normal, 2026-12-09 lock):
+# ΔE ≤ 6.5 → 8–10 healthy; 6.5–12 → 5–7 待觀察; >12 → 1–4 syndrome stickers.
+NORMAL_DELTA_E = 6.5
+TENDENCY_DELTA_E = 12.0
+# Legacy severe cut (~0.65·ΔE_ref) kept for tongue / older callers.
 SEVERE_DELTA_E_FRAC = 0.65
 # Quiet cohort (no special disease / severe wording): never show 1–3.
 QUIET_HEALTH_FLOOR = 4
 HEALTHY_SCORE_MIN = 8
+# Cold/heat stickers only when health ≤ this (scores 5–7 stay 待觀察).
+PATTERN_SCORE_MAX = 4
+# Whole-face YCrCb 實寒 (tightened vs older Cb≥126/Cr≤158 which hit ~75% cold).
+YCRCB_SHI_HAN_CB_MIN = 138.0
+YCRCB_SHI_HAN_CR_MAX = 148.0
+# Intra-face Base_Lab mix (Phase 2): forehead + zygoma; uneven → forehead-only.
+BASE_LAB_FOREHEAD_WEIGHT = 0.70
+BASE_LAB_ZYGOMA_WEIGHT = 0.15
+BASE_LAB_UNEVEN_DL = 8.0
+SHADOW_CELL_IDS = (1, 3, 10, 11)
+SHADOW_DL_MAX = -6.0
+SHADOW_DA_ABS = 3.0
+SHADOW_DB_ABS = 4.0
+SCLERA_BRIGHT_L_MIN = 55.0
 # Score 1 needs face+tongue+stool+urine all ≤ this (severe band).
 SCORE_ONE_AGREE_MAX = 3
 # Opens the 1–3 band when ΔE is extreme (checked conditions or severe symptom wording).
@@ -314,12 +330,15 @@ def delta_e_ref_health_score(
     ref: float = DELTA_E_REF,
     spec: float = NORMAL_DELTA_E,
     severe_gate: bool = False,
+    tendency: float = TENDENCY_DELTA_E,
 ) -> int:
-    """Three bands from ΔE vs teaching normal.
+    """Three bands from ΔE vs camera-gamut / tissue normal.
 
-    8–10: ΔE ≤ spec (0→10, spec→8).
-    4–7: past spec until ~0.65·ref (just past→7, cut→4); without severe_gate floor is 4.
-    1–3: only if severe_gate and ΔE ≥ ~0.65·ref (cut→3, ΔE≥ref→1).
+    Face default: 8–10 when ΔE ≤ 6.5; 5–7 when 6.5 < ΔE ≤ 12; 1–4 when ΔE > 12.
+    Without severe_gate the 1–3 band floors at QUIET_HEALTH_FLOOR (4) so stickers
+    can still apply on extreme ΔE while gated 1–3 needs disease/wording.
+    Tongue callers may still pass older ref/spec; tendency cut then falls back to
+    ~0.65·ref when tendency ≤ spec.
     """
     delta = max(0.0, float(delta_e))
     ref_v = max(float(ref), 1e-6)
@@ -327,16 +346,20 @@ def delta_e_ref_health_score(
         return 10
     if delta <= spec:
         return clamp(10 - 2 * delta / spec)
-    cut = SEVERE_DELTA_E_FRAC * ref_v
-    if delta < cut:
+    cut = float(tendency) if float(tendency) > float(spec) else SEVERE_DELTA_E_FRAC * ref_v
+    if delta <= cut:
         span = max(cut - spec, 1e-6)
+        # Face mid band maps to 7→5; legacy tongue mid maps 7→4 via wider span.
+        mid_floor = 5.0 if float(tendency) > float(spec) else 4.0
         outside = min(1.0, (delta - spec) / span)
-        return clamp(7 - 3 * outside)
+        return clamp(7 - (7 - mid_floor) * outside)
+    # Extreme band: 4 at cut → 1 at cut+10 (or ref).
+    extreme_span = max(10.0, ref_v - cut)
+    outside = min(1.0, (delta - cut) / extreme_span)
+    score = clamp(4 - 3 * outside)
     if not severe_gate:
-        return QUIET_HEALTH_FLOOR
-    span = max(ref_v - cut, 1e-6)
-    outside = min(1.0, (delta - cut) / span)
-    return clamp(3 - 2 * outside)
+        return max(score, QUIET_HEALTH_FLOOR)
+    return score
 
 
 def apply_relative_color_scores(
@@ -360,9 +383,8 @@ def apply_relative_color_scores(
             )
     return {
         "formula": (
-            "規格內（ΔE≤3）10→8；超出規格 7→4；嚴重門開啟且 ΔE≳0.65·ref 才 3→1；"
-            "特殊疾病僅對應臟腑可留在 1–3，其餘地板 4；1 分須四模態同意。"
-            "8–10 健康。"
+            "規格內（ΔE≤6.5）10→8；傾向帶（≤12）7→5 待觀察無寒熱貼圖；"
+            "ΔE>12 → 4→1 才掛證型；嚴重門關閉時地板 4；1 分須四模態同意。"
             if mode != "minmax"
             else "score=round(10-9*(ΔE-d_min)/(d_max-d_min)) clamp 1–10；近基準→10，最大ΔE→1。"
         ),
@@ -389,10 +411,14 @@ def apply_relative_color_scores(
     }
 
 
-def nearest_face_class(stats: dict[str, float]) -> dict[str, Any]:
-    best = FACE_COLOR_CLASSES[0]
+def nearest_color_class(
+    stats: dict[str, float],
+    classes: tuple[dict[str, Any], ...] | None = None,
+) -> dict[str, Any]:
+    catalog = classes or FACE_COLOR_CLASSES
+    best = catalog[0]
     best_d = lab_cie76(stats, best["centroid"])
-    for spec in FACE_COLOR_CLASSES[1:]:
+    for spec in catalog[1:]:
         dist = lab_cie76(stats, spec["centroid"])
         if dist < best_d:
             best = spec
@@ -400,30 +426,88 @@ def nearest_face_class(stats: dict[str, float]) -> dict[str, Any]:
     return {**best, "centroid_delta_e": round(best_d, 2)}
 
 
+def nearest_face_class(stats: dict[str, float]) -> dict[str, Any]:
+    return nearest_color_class(stats, FACE_COLOR_CLASSES)
+
+
+def _tissue_catalog(tissue: str) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Return (normal_lab, class_tuple) for face / lip / sclera gamuts."""
+    kind = (tissue or "face").lower()
+    if kind == "lip":
+        return LIP_NORMAL_LAB, LIP_COLOR_CLASSES
+    if kind == "sclera":
+        return SCLERA_NORMAL_LAB, SCLERA_COLOR_CLASSES
+    return FACE_NORMAL_LAB, FACE_COLOR_CLASSES
+
+
 def make_face_block(
     label: str,
     stats: dict[str, float],
     organs: list[str] | tuple[str, ...],
     severe_gate: bool = False,
+    tissue: str = "face",
+    ref_lab: dict[str, Any] | None = None,
+    base_lab: dict[str, float] | None = None,
+    cell_id: int | None = None,
+    thresholds: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    delta = round(lab_cie76(stats, FACE_NORMAL_LAB), 2)
-    hit = nearest_face_class(stats)
+    normal, classes = _tissue_catalog(tissue)
+    # Health ΔE stays vs tissue/camera normal (global gamut). Class may use Base_Lab.
+    gamut_ref = ref_lab or normal
+    delta = round(lab_cie76(stats, gamut_ref), 2)
     health = delta_e_ref_health_score(delta, DELTA_E_REF, severe_gate=severe_gate)
-    overlay = hit["overlay"] if health < HEALTHY_SCORE_MIN and hit["id"] != "normal" else None
+    normal_ids = {"normal", "lip_normal", "sclera_normal"}
+    signed = None
+    if tissue == "face" and base_lab is not None:
+        signed = classify_signed_face_lab(
+            stats,
+            base_lab,
+            cell_id=cell_id,
+            kind="face",
+            thresholds=thresholds,
+        )
+        class_id = str(signed.get("class_id") or "normal")
+        bias = str(signed.get("bias") or "接近基本色")
+        look = str(signed.get("meaning") or bias)
+        api_from_signed = str(signed.get("api_pattern") or "健康")
+        overlay_from_signed = signed.get("overlay")
+        patterns_from_signed = signed.get("patterns") or ()
+        centroid_de = round(lab_cie76(stats, base_lab), 2)
+        class_label = bias
+    else:
+        hit = nearest_color_class(stats, classes)
+        class_id = hit["id"]
+        bias = hit["bias"]
+        look = hit["look"]
+        api_from_signed = hit["api_pattern"]
+        overlay_from_signed = hit["overlay"]
+        patterns_from_signed = hit["patterns"]
+        centroid_de = hit["centroid_delta_e"]
+        class_label = hit["label"]
+    is_normal = class_id in normal_ids or bias in ("接近基本色", "正常")
+    apply_pattern = health <= PATTERN_SCORE_MAX and not is_normal
+    if is_normal or health >= HEALTHY_SCORE_MIN:
+        api_pattern = "健康"
+    elif health > PATTERN_SCORE_MAX:
+        api_pattern = "待觀察"
+    else:
+        api_pattern = api_from_signed
+    overlay = overlay_from_signed if apply_pattern else None
     return {
         "label": label,
         "organs": list(organs or []),
         "delta_e": delta,
-        "class_id": hit["id"],
-        "class_label": hit["label"],
-        "bias": hit["bias"],
-        "api_pattern": (
-            "健康" if hit["id"] == "normal" or health >= HEALTHY_SCORE_MIN else hit["api_pattern"]
-        ),
+        "class_id": class_id,
+        "class_label": class_label,
+        "bias": bias,
+        "api_pattern": api_pattern,
         "overlay": overlay,
-        "patterns": hit["patterns"] if overlay else (),
-        "look": hit["look"],
-        "centroid_delta_e": hit["centroid_delta_e"],
+        "patterns": patterns_from_signed if overlay else (),
+        "look": look,
+        "centroid_delta_e": centroid_de,
+        "tissue": tissue,
+        "health_score": health,
+        "physical_shadow": bool((signed or {}).get("physical_shadow")),
     }
 
 
@@ -973,20 +1057,24 @@ EYE_SUBREGION_MAP = {
     "lower_lid": {"name": "下瞼／眶緣", "organs": "脾胃", "box": {"left": 0.0, "top": 0.74, "right": 1.0, "bottom": 1.0}},
     "inner_lid_proxy": {"name": "瞼內（下瞼內1/3代理）", "organs": "脾", "left_eye_box": {"left": 0.62, "top": 0.74, "right": 1.0, "bottom": 1.0}, "right_eye_box": {"left": 0.0, "top": 0.74, "right": 0.38, "bottom": 1.0}},
 }
+# Signed Δ vs Base_Lab / tissue normal (wired into classify_face_lab live path).
 FACE_LAB_THRESHOLDS = {
-    "shi_re_dL": -1.5,
+    "shi_re_dL": -8.0,
     "shi_re_da": 6.0,
     "xu_re_dL_min": -1.0,
-    "xu_re_da_min": 3.5,
-    "xu_re_da_max": 6.0,
-    "shi_han_dL": -5.0,
-    "shi_han_db": -4.0,
-    "shi_han_da": -3.0,
-    "xu_han_dL": 6.0,
-    "xu_han_da": -3.0,
-    "xu_han_db": -2.0,
+    "xu_re_da_min": 4.5,
+    "xu_re_da_max": 9.0,
+    "shi_han_dL": -10.0,
+    "shi_han_db": -6.0,
+    "shi_han_da": -4.5,
+    "xu_han_dL": 5.0,
+    "xu_han_da": -4.0,
+    "xu_han_db": -3.0,
+    "path_db": -6.0,
+    "path_L_max": 62.0,
+    "thresh_a_heat_adj": 0.0,
     "damp_dL": -2.5,
-    "damp_db": 5.0,
+    "damp_db": 8.0,
     "damp_dS": -0.04,
     "damp_uneven": 6.0,
     "sclera_heat_da": 6.0,
@@ -1012,17 +1100,24 @@ FACE_LAB_THRESHOLDS = {
 }
 TEACHING_NOTE = "教學示範，非中醫診斷"
 DAMP_OVERLAY = "mositure.png"
-FACE_NORMAL_LAB = {"L": 65.0, "a_star": 12.0, "b_star": 20.0, "hex": "#E2AC8A", "look": "紅黃隱隱，明潤含蓄"}
+# Camera-gamut face normal (locked 2026-12-09). Offline ~80 faces: cold≈17% heat≈15%.
+FACE_NORMAL_LAB = {
+    "L": 70.0,
+    "a_star": 7.5,
+    "b_star": -8.0,
+    "hex": "#C4A8B0",
+    "look": "相機色域中性膚色（經驗中心）",
+}
 FACE_COLOR_CLASSES = (
     {
         "id": "normal",
         "label": "正常",
         "bias": "接近基本色",
         "api_pattern": "健康",
-        "look": "紅黃隱隱，明潤含蓄",
-        "hex": "#E2AC8A",
-        "centroid": {"L": 65.0, "a_star": 12.0, "b_star": 20.0},
-        "delta_e_typical": (0.0, 3.0),
+        "look": "相機色域中性膚色",
+        "hex": "#C4A8B0",
+        "centroid": {"L": 70.0, "a_star": 7.5, "b_star": -8.0},
+        "delta_e_typical": (0.0, 6.5),
         "overlay": None,
         "patterns": (),
         "damp_family": None,
@@ -1033,8 +1128,8 @@ FACE_COLOR_CLASSES = (
         "bias": "濕熱",
         "api_pattern": "濕熱證",
         "look": "黃而鮮明如橘，油垢毛孔粗",
-        "hex": "#CFA060",
-        "centroid": {"L": 58.5, "a_star": 16.0, "b_star": 29.0},
+        "hex": "#C9A878",
+        "centroid": {"L": 63.0, "a_star": 13.0, "b_star": 2.0},
         "delta_e_typical": (8.0, 14.0),
         "overlay": DAMP_OVERLAY,
         "patterns": (("實證", 1.5), ("熱證", 1.2)),
@@ -1046,8 +1141,8 @@ FACE_COLOR_CLASSES = (
         "bias": "寒濕",
         "api_pattern": "寒濕證",
         "look": "黃而晦暗或晄白虛浮",
-        "hex": "#A8906F",
-        "centroid": {"L": 54.0, "a_star": 8.0, "b_star": 24.0},
+        "hex": "#B0A090",
+        "centroid": {"L": 64.0, "a_star": 6.0, "b_star": 1.0},
         "delta_e_typical": (9.0, 15.0),
         "overlay": DAMP_OVERLAY,
         "patterns": (("實證", 1.4), ("寒證", 1.2)),
@@ -1059,8 +1154,8 @@ FACE_COLOR_CLASSES = (
         "bias": "實熱",
         "api_pattern": "實證熱證",
         "look": "全臉充血純紅熱",
-        "hex": "#C87058",
-        "centroid": {"L": 57.5, "a_star": 21.5, "b_star": 20.0},
+        "hex": "#C87870",
+        "centroid": {"L": 62.0, "a_star": 16.5, "b_star": -5.0},
         "delta_e_typical": (8.0, 15.0),
         "overlay": "strong-hot.png",
         "patterns": (("實證", 1.6), ("熱證", 1.8)),
@@ -1072,8 +1167,8 @@ FACE_COLOR_CLASSES = (
         "bias": "虛熱",
         "api_pattern": "虛證熱證",
         "look": "底色白兩顴潮紅",
-        "hex": "#EAB09E",
-        "centroid": {"L": 65.5, "a_star": 18.0, "b_star": 16.5},
+        "hex": "#D0A8B0",
+        "centroid": {"L": 71.0, "a_star": 13.5, "b_star": -9.0},
         "delta_e_typical": (4.0, 8.0),
         "overlay": "weak-hot.png",
         "patterns": (("虛證", 1.6), ("熱證", 1.8)),
@@ -1085,8 +1180,8 @@ FACE_COLOR_CLASSES = (
         "bias": "實寒",
         "api_pattern": "實證寒證",
         "look": "青紫缺氧",
-        "hex": "#A2938A",
-        "centroid": {"L": 50.0, "a_star": 5.0, "b_star": 10.0},
+        "hex": "#8E8898",
+        "centroid": {"L": 56.0, "a_star": 2.0, "b_star": -15.0},
         "delta_e_typical": (12.0, 20.0),
         "overlay": "strong-cold.png",
         "patterns": (("實證", 1.6), ("寒證", 1.8)),
@@ -1098,11 +1193,148 @@ FACE_COLOR_CLASSES = (
         "bias": "虛寒",
         "api_pattern": "虛證寒證",
         "look": "死白無華",
-        "hex": "#F2D1BD",
-        "centroid": {"L": 76.0, "a_star": 6.0, "b_star": 14.0},
+        "hex": "#D8C8D0",
+        "centroid": {"L": 78.0, "a_star": 2.5, "b_star": -11.0},
         "delta_e_typical": (10.0, 16.0),
         "overlay": "weak-cold.png",
         "patterns": (("虛證", 1.6), ("寒證", 1.8)),
+        "damp_family": None,
+    },
+)
+# Cell 12 lips — independent gamut (do not use FACE_NORMAL_LAB).
+LIP_NORMAL_LAB = {
+    "L": 55.0,
+    "a_star": 18.0,
+    "b_star": -3.0,
+    "hex": "#B06878",
+    "look": "唇部中性紅潤",
+}
+LIP_COLOR_CLASSES = (
+    {
+        "id": "lip_normal",
+        "label": "唇正常",
+        "bias": "接近基本色",
+        "api_pattern": "健康",
+        "look": "唇部中性紅潤",
+        "hex": "#B06878",
+        "centroid": {"L": 55.0, "a_star": 18.0, "b_star": -3.0},
+        "delta_e_typical": (0.0, 6.5),
+        "overlay": None,
+        "patterns": (),
+        "damp_family": None,
+    },
+    {
+        "id": "lip_excess_heat",
+        "label": "唇實熱",
+        "bias": "實熱",
+        "api_pattern": "實證熱證",
+        "look": "唇紅絳",
+        "hex": "#A04858",
+        "centroid": {"L": 46.0, "a_star": 26.5, "b_star": -1.0},
+        "delta_e_typical": (8.0, 15.0),
+        "overlay": "strong-hot.png",
+        "patterns": (("實證", 1.6), ("熱證", 1.8)),
+        "damp_family": None,
+    },
+    {
+        "id": "lip_vacuity_heat",
+        "label": "唇虛熱",
+        "bias": "虛熱",
+        "api_pattern": "虛證熱證",
+        "look": "唇偏紅而干",
+        "hex": "#C07080",
+        "centroid": {"L": 56.0, "a_star": 24.5, "b_star": -4.0},
+        "delta_e_typical": (4.0, 8.0),
+        "overlay": "weak-hot.png",
+        "patterns": (("虛證", 1.6), ("熱證", 1.8)),
+        "damp_family": None,
+    },
+    {
+        "id": "lip_vacuity_cold",
+        "label": "唇虛寒",
+        "bias": "虛寒",
+        "api_pattern": "虛證寒證",
+        "look": "唇淡白",
+        "hex": "#C898A0",
+        "centroid": {"L": 63.0, "a_star": 10.5, "b_star": -5.0},
+        "delta_e_typical": (10.0, 16.0),
+        "overlay": "weak-cold.png",
+        "patterns": (("虛證", 1.6), ("寒證", 1.8)),
+        "damp_family": None,
+    },
+    {
+        "id": "lip_excess_cold",
+        "label": "唇實寒",
+        "bias": "實寒",
+        "api_pattern": "實證寒證",
+        "look": "唇青紫",
+        "hex": "#886878",
+        "centroid": {"L": 45.0, "a_star": 11.0, "b_star": -10.0},
+        "delta_e_typical": (12.0, 20.0),
+        "overlay": "strong-cold.png",
+        "patterns": (("實證", 1.6), ("寒證", 1.8)),
+        "damp_family": None,
+    },
+)
+# Cells 4/6 sclera — bright pixels L*≥55 only.
+SCLERA_NORMAL_LAB = {
+    "L": 82.0,
+    "a_star": 1.5,
+    "b_star": -4.0,
+    "hex": "#E8E4E8",
+    "look": "白睛中性",
+}
+SCLERA_COLOR_CLASSES = (
+    {
+        "id": "sclera_normal",
+        "label": "白睛正常",
+        "bias": "接近基本色",
+        "api_pattern": "健康",
+        "look": "白睛中性",
+        "hex": "#E8E4E8",
+        "centroid": {"L": 82.0, "a_star": 1.5, "b_star": -4.0},
+        "delta_e_typical": (0.0, 6.5),
+        "overlay": None,
+        "patterns": (),
+        "damp_family": None,
+    },
+    {
+        "id": "sclera_heat",
+        "label": "白睛實熱",
+        "bias": "實熱",
+        "api_pattern": "實證熱證",
+        "look": "白睛血絲偏紅",
+        "hex": "#E0C8C8",
+        "centroid": {"L": 76.0, "a_star": 9.5, "b_star": -2.0},
+        "delta_e_typical": (8.0, 15.0),
+        "overlay": "strong-hot.png",
+        "patterns": (("實證", 1.6), ("熱證", 1.8)),
+        "damp_family": None,
+    },
+    {
+        "id": "sclera_damp_heat",
+        "label": "白睛濕熱",
+        "bias": "濕熱",
+        "api_pattern": "濕熱證",
+        "look": "白睛晦黃",
+        "hex": "#E0D8B8",
+        "centroid": {"L": 78.0, "a_star": 3.0, "b_star": 8.0},
+        "delta_e_typical": (8.0, 14.0),
+        "overlay": DAMP_OVERLAY,
+        "patterns": (("實證", 1.5), ("熱證", 1.2)),
+        "damp_family": "濕熱",
+    },
+    {
+        "id": "sclera_vacuity_cold",
+        "label": "白睛虛寒",
+        "bias": "虛寒",
+        "api_pattern": "虛證寒證",
+        "look": "白睛淡青白",
+        "hex": "#F0ECF0",
+        "centroid": {"L": 85.0, "a_star": -0.5, "b_star": -6.0},
+        "delta_e_typical": (10.0, 16.0),
+        "overlay": "weak-cold.png",
+        "patterns": (("虛證", 1.6), ("寒證", 1.6)),
         "damp_family": None,
     },
 )
@@ -1556,10 +1788,10 @@ def baseline_ycrcb_pattern(base: dict[str, float]) -> dict[str, Any] | None:
             0.0,
             ["large_intestine", "spleen"],
         )
-    if cb >= 126 and cr <= 158:
+    if cb >= YCRCB_SHI_HAN_CB_MIN and cr <= YCRCB_SHI_HAN_CR_MAX:
         return _ycrcb_reading(
             "實寒",
-            "全臉實寒（Cb 上升、Cr 被抑制，面色青紫或暗沉）",
+            "全臉實寒（Cb 明顯上升且 Cr 被抑制，面色青紫或暗沉）",
             "strong-cold.png",
             (("實證", 1.8), ("寒證", 2.0)),
             cb - cr,
@@ -1635,33 +1867,116 @@ def _lab_delta(cell: dict[str, float], base: dict[str, float]) -> dict[str, floa
     }
 
 
-def classify_face_lab(
+def compute_intra_base_lab(stats_by_id: dict[int, dict[str, float]]) -> tuple[dict[str, float], str]:
+    """Phase-2 Base_Lab: 0.70 forehead (cell 2) + 0.15 each zygoma (7/9).
+
+    If |ΔL*| forehead vs zygoma median > BASE_LAB_UNEVEN_DL → forehead-only.
+    High-a* zygoma spikes are dropped before mixing so 陰虛潮紅 does not pull Base hot.
+    """
+    forehead = stats_by_id.get(2)
+    zygomas = [stats_by_id[i] for i in (7, 9) if i in stats_by_id]
+    if forehead is None and not zygomas:
+        fallback = average_stats([stats_by_id[i] for i in FACE_LAB_BASELINE_IDS if i in stats_by_id])
+        return fallback, "intra_face_mean_fallback"
+    if forehead is None:
+        return average_stats(zygomas), "zygoma_only"
+    if not zygomas:
+        return dict(forehead), "forehead_only"
+
+    def _drop_flush(items: list[dict[str, float]]) -> list[dict[str, float]]:
+        if len(items) < 2:
+            return items
+        a_vals = sorted(float(s.get("a_star") or 0) for s in items)
+        med = a_vals[len(a_vals) // 2]
+        kept = [s for s in items if float(s.get("a_star") or 0) <= med + 4.0]
+        return kept or items
+
+    zygomas = _drop_flush(zygomas)
+    zygoma_mean = average_stats(zygomas)
+    f_l = float(forehead.get("L") or 0)
+    z_l = float(zygoma_mean.get("L") or 0)
+    if abs(f_l - z_l) > BASE_LAB_UNEVEN_DL:
+        return dict(forehead), "forehead_only_fallback"
+
+    keys = set(forehead) | set(zygoma_mean)
+    mixed: dict[str, float] = {}
+    w_f = BASE_LAB_FOREHEAD_WEIGHT
+    w_z = BASE_LAB_ZYGOMA_WEIGHT * 2.0  # two cheeks already averaged
+    w_sum = w_f + w_z
+    for key in keys:
+        try:
+            fv = float(forehead.get(key) or 0)
+            zv = float(zygoma_mean.get(key) or 0)
+        except (TypeError, ValueError):
+            continue
+        mixed[key] = (w_f * fv + w_z * zv) / w_sum
+    return mixed, "forehead_0.7_zygoma_0.15x2"
+
+
+def is_physical_shadow(
     stats: dict[str, float],
     base: dict[str, float],
-    kind: str,
+    cell_id: int | None = None,
+) -> bool:
+    """Side/chin cells with low L* but flat chroma → lighting, not 寒熱."""
+    if cell_id is not None and cell_id not in SHADOW_CELL_IDS:
+        return False
+    d = _lab_delta(stats, base)
+    return (
+        d["dL"] <= SHADOW_DL_MAX
+        and abs(d["da"]) < SHADOW_DA_ABS
+        and abs(d["db"]) < SHADOW_DB_ABS
+    )
+
+
+def classify_signed_face_lab(
+    stats: dict[str, float],
+    base: dict[str, float],
+    *,
+    cell_id: int | None = None,
+    kind: str = "face",
     uneven: float = 0.0,
     thresholds: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """CIELAB vs teaching normal L*65 a*12 b*20; eyes still vs personal/intra baseline."""
+    """Primary cold/heat via signed ΔL*/Δa*/Δb* vs Base_Lab (not undirected ΔE)."""
     t = thresholds or FACE_LAB_THRESHOLDS
-    ref = FACE_NORMAL_LAB if kind != "eye" else base
-    d = _lab_delta(stats, ref)
+    # Online heat adj lands on shi_re_da / xu_re_da_min via apply_threshold_adjustments.
+    heat_da = float(t["shi_re_da"]) + float(t.get("thresh_a_heat_adj") or 0.0)
+    d = _lab_delta(stats, base)
     dL, da, db, dS = d["dL"], d["da"], d["db"], d["dS"]
-    damp = dL <= t["damp_dL"] and db >= t["damp_db"] and (dS <= t["damp_dS"] or uneven >= t["damp_uneven"])
-    shi_re = dL <= t["shi_re_dL"] and da >= t["shi_re_da"]
-    xu_re = t["xu_re_dL_min"] <= dL and t["xu_re_da_min"] <= da < t["xu_re_da_max"]
-    shi_han = dL <= t["shi_han_dL"] and (db <= t["shi_han_db"] or da <= t["shi_han_da"])
-    xu_han = dL >= t["xu_han_dL"] and da <= t["xu_han_da"] and db <= t["xu_han_db"]
+    shadow = is_physical_shadow(stats, base, cell_id)
+    L_abs = float(stats.get("L") or 0)
 
-    def pack(bias: str, meaning: str, overlay: str | None, patterns: tuple[tuple[str, float], ...], score: float, targets: list[str] | None = None) -> dict[str, Any]:
+    damp = dL <= t["damp_dL"] and db >= t["damp_db"] and (dS <= t["damp_dS"] or uneven >= t["damp_uneven"])
+    # Δb* pathology only when below personal base AND absolute L* low (晦暗); whole-face
+    # cool b* alone is treated as illuminant shift, not cold disease.
+    path_blue = db <= float(t.get("path_db", -6.0)) and L_abs <= float(t.get("path_L_max", 62.0))
+    shi_re = da >= heat_da and dL <= t["shi_re_dL"] + 4.0
+    xu_re = float(t["xu_re_da_min"]) <= da < float(t.get("xu_re_da_max", 99)) and dL >= t["xu_re_dL_min"]
+    shi_han = (not shadow) and da <= t["shi_han_da"] and (dL <= t["shi_han_dL"] or path_blue)
+    xu_han = (not shadow) and da <= t["xu_han_da"] and dL >= t["xu_han_dL"]
+
+    def pack(
+        bias: str,
+        meaning: str,
+        overlay: str | None,
+        patterns: tuple[tuple[str, float], ...],
+        score: float,
+        class_id: str,
+        api_pattern: str,
+        targets: list[str] | None = None,
+    ) -> dict[str, Any]:
         reading = {
             "bias": bias,
             "meaning": meaning,
             "overlay": overlay,
             "patterns": patterns,
             "score": score,
-            "reference": None,
-            "source": "CIELAB",
+            "reference": "base_lab",
+            "source": "CIELAB_signed",
+            "class_id": class_id,
+            "api_pattern": api_pattern,
+            "physical_shadow": shadow,
             "dL": round(dL, 1),
             "da": round(da, 1),
             "db": round(db, 1),
@@ -1672,20 +1987,123 @@ def classify_face_lab(
             reading["targets"] = targets
         return reading
 
-    if kind == "eye":
-        if shi_re or da >= t["shi_re_da"]:
-            return pack("實熱", "肝實熱", "strong-hot.png", (("實證", 1.6), ("熱證", 1.8)), da)
-        if damp:
-            return pack("濕氣", "濕氣較重", DAMP_OVERLAY, (("實證", 1.4),), db)
-        return pack("白／黑", "眼色以白與黑為主", None, (), 0.0)
-
+    if shadow and abs(da) < SHADOW_DA_ABS:
+        return pack("接近基本色", "物理陰影（不判寒熱）", None, (), 0.0, "normal", "健康")
+    if kind == "lip":
+        # Lips use independent gamut; signed rules only as secondary hint.
+        hit = nearest_color_class(stats, LIP_COLOR_CLASSES)
+        delta = lab_cie76(stats, LIP_NORMAL_LAB)
+        health = delta_e_ref_health_score(delta, DELTA_E_REF)
+        apply = health <= PATTERN_SCORE_MAX and hit["id"] != "lip_normal"
+        return pack(
+            hit["bias"],
+            str(hit.get("look") or hit["bias"]),
+            hit["overlay"] if apply else None,
+            hit["patterns"] if apply else (),
+            delta,
+            hit["id"],
+            "健康" if hit["id"] == "lip_normal" or health >= HEALTHY_SCORE_MIN else (
+                "待觀察" if health > PATTERN_SCORE_MAX else hit["api_pattern"]
+            ),
+        )
+    if damp:
+        return pack("濕熱" if da >= 3 else "寒濕", "濕氣較重", DAMP_OVERLAY, (("實證", 1.4),), abs(db), "damp_heat" if da >= 3 else "phlegm_damp", "濕熱證" if da >= 3 else "寒濕證")
+    if shi_re:
+        return pack("實熱", "相對基線偏紅偏熱", "strong-hot.png", (("實證", 1.6), ("熱證", 1.8)), da, "excess_heat", "實證熱證")
+    if xu_re:
+        return pack("虛熱", "相對基線潮紅", "weak-hot.png", (("虛證", 1.6), ("熱證", 1.8)), da, "vacuity_heat", "虛證熱證")
+    if shi_han:
+        return pack("實寒", "相對基線青暗", "strong-cold.png", (("實證", 1.6), ("寒證", 1.8)), abs(da) + abs(min(db, 0)), "excess_cold", "實證寒證")
+    if xu_han:
+        return pack("虛寒", "相對基線淡白", "weak-cold.png", (("虛證", 1.6), ("寒證", 1.8)), abs(da) + max(dL, 0), "vacuity_cold", "虛證寒證")
+    # Fallback: nearest camera-gamut class vs FACE_NORMAL, but mid scores → 待觀察.
     hit = nearest_face_class(stats)
     delta = lab_cie76(stats, FACE_NORMAL_LAB)
     health = delta_e_ref_health_score(delta, DELTA_E_REF)
-    overlay = hit["overlay"] if health < HEALTHY_SCORE_MIN and hit["id"] != "normal" else None
-    # User-facing: clinical look only — no #hex / ΔE* / L*a*b* teaching numbers.
-    meaning = str(hit.get("look") or hit.get("bias") or "").strip()
-    return pack(hit["bias"], meaning, overlay, hit["patterns"] if overlay else (), delta)
+    apply = health <= PATTERN_SCORE_MAX and hit["id"] != "normal"
+    api = (
+        "健康" if hit["id"] == "normal" or health >= HEALTHY_SCORE_MIN
+        else "待觀察" if health > PATTERN_SCORE_MAX
+        else hit["api_pattern"]
+    )
+    return pack(
+        hit["bias"] if apply or hit["id"] == "normal" else "接近基本色",
+        str(hit.get("look") or hit["bias"]),
+        hit["overlay"] if apply else None,
+        hit["patterns"] if apply else (),
+        delta,
+        hit["id"],
+        api,
+    )
+
+
+def classify_face_lab(
+    stats: dict[str, float],
+    base: dict[str, float],
+    kind: str,
+    uneven: float = 0.0,
+    thresholds: dict[str, Any] | None = None,
+    cell_id: int | None = None,
+) -> dict[str, Any]:
+    """CIELAB classify: signed Δ vs Base_Lab on skin; eyes keep dedicated path."""
+    t = thresholds or FACE_LAB_THRESHOLDS
+    if kind == "eye":
+        d = _lab_delta(stats, base)
+        dL, da, db, dS = d["dL"], d["da"], d["db"], d["dS"]
+        heat_da = float(t["shi_re_da"]) + float(t.get("thresh_a_heat_adj") or 0.0)
+        damp = dL <= t["damp_dL"] and db >= t["damp_db"]
+        if da >= heat_da:
+            return {
+                "bias": "實熱",
+                "meaning": "肝實熱",
+                "overlay": "strong-hot.png",
+                "patterns": (("實證", 1.6), ("熱證", 1.8)),
+                "score": da,
+                "reference": "base_lab",
+                "source": "CIELAB_signed",
+                "dL": round(dL, 1),
+                "da": round(da, 1),
+                "db": round(db, 1),
+                "dS": round(dS, 3),
+                "uneven": round(uneven, 1),
+            }
+        if damp:
+            return {
+                "bias": "濕氣",
+                "meaning": "濕氣較重",
+                "overlay": DAMP_OVERLAY,
+                "patterns": (("實證", 1.4),),
+                "score": db,
+                "reference": "base_lab",
+                "source": "CIELAB_signed",
+                "dL": round(dL, 1),
+                "da": round(da, 1),
+                "db": round(db, 1),
+                "dS": round(dS, 3),
+                "uneven": round(uneven, 1),
+            }
+        return {
+            "bias": "白／黑",
+            "meaning": "眼色以白與黑為主",
+            "overlay": None,
+            "patterns": (),
+            "score": 0.0,
+            "reference": "base_lab",
+            "source": "CIELAB_signed",
+            "dL": round(dL, 1),
+            "da": round(da, 1),
+            "db": round(db, 1),
+            "dS": round(dS, 3),
+            "uneven": round(uneven, 1),
+        }
+    return classify_signed_face_lab(
+        stats,
+        base,
+        cell_id=cell_id,
+        kind=kind,
+        uneven=uneven,
+        thresholds=thresholds,
+    )
 
 
 def _eye_box(spec: dict[str, Any], side: str) -> dict[str, float]:
@@ -1696,6 +2114,7 @@ def _eye_box(spec: dict[str, Any], side: str) -> dict[str, float]:
 
 
 def _sclera_filtered_stats(image: Image.Image) -> tuple[dict[str, float], list[float], float, float]:
+    """Average only bright sclera pixels (L* ≥ SCLERA_BRIGHT_L_MIN); drop pupil/iris/lash."""
     work = _thumbnail_rgb(image, 100)
     rgb = list(work.getdata())
     lab = rgb_to_lab_pixels(work, max_side=max(work.size) or 1)
@@ -1705,7 +2124,7 @@ def _sclera_filtered_stats(image: Image.Image) -> tuple[dict[str, float], list[f
     for pix, lab_px in zip(rgb, lab):
         light, a_star, _b_star = lab_px
         _h, sat, val = rgb_to_hsv_pixel(*pix)
-        if light >= 48 and val >= 0.32:
+        if light >= SCLERA_BRIGHT_L_MIN and val >= 0.32:
             picked_rgb.append(pix)
             picked_lab.append(lab_px)
             hue, sat, _v = rgb_to_hsv_pixel(*pix)
@@ -1818,10 +2237,14 @@ def analyze_eye_subregions(
     sclera_box = _eye_box(sclera_spec, side)
     sclera_crop = crop_box(crop, sclera_box["left"], sclera_box["top"], sclera_box["right"], sclera_box["bottom"])
     sclera_stats, _a_vals, bloodshot, red_s = _sclera_filtered_stats(sclera_crop)
-    d = _lab_delta(sclera_stats, base)
+    d = _lab_delta(sclera_stats, SCLERA_NORMAL_LAB)
     linear = t["bloodshot_min"] <= bloodshot <= t["bloodshot_max"]
     red_hsv = red_s >= t["sclera_red_s"]
-    if (d["da"] >= t["sclera_heat_da"] or red_hsv) and linear:
+    sclera_hit = nearest_color_class(sclera_stats, SCLERA_COLOR_CLASSES)
+    sclera_de = lab_cie76(sclera_stats, SCLERA_NORMAL_LAB)
+    sclera_health = delta_e_ref_health_score(sclera_de, DELTA_E_REF)
+    # Independent sclera gamut first; bloodshot ratio can still force heat.
+    if ((sclera_hit["id"] == "sclera_heat") or ((d["da"] >= t["sclera_heat_da"] or red_hsv) and linear)) and sclera_health <= PATTERN_SCORE_MAX:
         sclera_read = delta_reading(
             sclera_stats,
             "實熱",
@@ -1831,32 +2254,31 @@ def analyze_eye_subregions(
             d["da"] + bloodshot * 10,
             ["lung"],
         )
-    elif d["db"] >= t["sclera_damp_db"] and d["dL"] <= t["sclera_damp_dL"]:
+    elif sclera_hit["id"] == "sclera_damp_heat" and sclera_health <= PATTERN_SCORE_MAX:
         sclera_read = delta_reading(
             sclera_stats,
             "濕氣",
             "白睛晦黃 → 肝膽脾胃濕",
             DAMP_OVERLAY,
             (("實證", 1.5),),
-            d["db"] - d["dL"],
+            max(abs(d["db"]), sclera_de),
             ["liver", "gallbladder", "spleen"],
         )
-    elif (
-        d["dL"] >= t["sclera_vacuity_dL"]
-        and abs(sclera_stats.get("a_star", 0)) <= t["sclera_a_abs"]
-        and (abs(sclera_stats.get("b_star", 0)) <= t["sclera_b_abs"] or sclera_stats.get("b_star", 0) <= 0)
-    ):
+    elif sclera_hit["id"] == "sclera_vacuity_cold" and sclera_health <= PATTERN_SCORE_MAX:
         sclera_read = delta_reading(
             sclera_stats,
             "虛寒",
             "白睛淡青白 → 肺虛寒",
             "weak-cold.png",
             (("虛證", 1.6), ("寒證", 1.6)),
-            d["dL"],
+            sclera_de,
             ["lung"],
         )
     else:
         sclera_read = delta_reading(sclera_stats, "白／黑", "白睛未見明顯紅黃偏色", None, (), 0.0, [])
+    sclera_read["class_id"] = sclera_hit["id"]
+    sclera_read["delta_e"] = round(sclera_de, 2)
+    sclera_read["health_score"] = sclera_health
     subregions.append(
         _subregion_pack(
             "sclera",
@@ -1864,7 +2286,13 @@ def analyze_eye_subregions(
             sclera_stats,
             sclera_read,
             sclera_box,
-            {"bloodshot_ratio": round(bloodshot, 3), "red_S": round(red_s, 3), "linear_red": linear},
+            {
+                "bloodshot_ratio": round(bloodshot, 3),
+                "red_S": round(red_s, 3),
+                "linear_red": linear,
+                "sclera_class": sclera_hit["id"],
+                "bright_L_min": SCLERA_BRIGHT_L_MIN,
+            },
         )
     )
     consider(sclera_read)
@@ -2144,12 +2572,13 @@ def analyze_face_grid(
     cheek_base = average_stats(
         [stats_by_id[i] for i in COMPLEXION_CELL_IDS if i not in (7, 9) and i in stats_by_id]
     )
+    weighted_base, weighted_source = compute_intra_base_lab(stats_by_id)
     if personal_lab and personal_lab.get("L") is not None:
         lab_base = stats_from_personal_lab(personal_lab)
         base_source = "personal_stored"
     else:
-        lab_base = intra_stats
-        base_source = "intra_face_mean_1_2_3_5_7_8_9_10_12"
+        lab_base = weighted_base or intra_stats
+        base_source = weighted_source
     base_hex = hex_from_stats(complexion_stats)
     # Internal measurement blob kept off user-facing interpretation (swatch hex may still exist in payload).
     c_text = f"臉色基準（{TEACHING_NOTE}）"
@@ -2166,18 +2595,41 @@ def analyze_face_grid(
             if previous is None or reading["score"] > previous[0]:
                 best_overlay[organ] = (reading["score"], overlay, reading["patterns"])
 
-    def read_cell(stats: dict[str, float], base: dict[str, float], kind: str, crop: Image.Image) -> dict[str, Any]:
+    def read_cell(
+        stats: dict[str, float],
+        base: dict[str, float],
+        kind: str,
+        crop: Image.Image,
+        cell_id: int | None = None,
+    ) -> dict[str, Any]:
         ycrcb_kind = "face" if kind == "nose" else kind
         ycrcb_base = cheek_base if ycrcb_kind == "cheek" else complexion_stats
         reading = classify_face_color(stats, ycrcb_base, ycrcb_kind)
         lab = classify_face_lab(
-            stats, base, kind, lab_uneven_score(crop), thresholds=face_thresh
+            stats,
+            base,
+            kind,
+            lab_uneven_score(crop),
+            thresholds=face_thresh,
+            cell_id=cell_id,
         )
+        # Prefer signed Lab bias when it carries an overlay / clear class; keep YCrCb otherwise.
+        if lab.get("overlay") or lab.get("class_id") not in (None, "normal", "lip_normal"):
+            for key in ("bias", "meaning", "overlay", "patterns", "score", "targets", "api_pattern", "class_id"):
+                if key in lab and lab.get(key) is not None:
+                    reading[key] = lab[key]
+            reading["source"] = lab.get("source") or reading.get("source")
         reading["dL"] = lab.get("dL")
         reading["da"] = lab.get("da")
         reading["db"] = lab.get("db")
         reading["dS"] = lab.get("dS")
         reading["uneven"] = lab.get("uneven")
+        reading["physical_shadow"] = lab.get("physical_shadow")
+        if reading.get("physical_shadow"):
+            reading["overlay"] = None
+            reading["patterns"] = ()
+            reading["bias"] = "接近基本色"
+            reading["meaning"] = "物理陰影（不判寒熱）"
         return reading
 
     lip_color = None
@@ -2190,7 +2642,7 @@ def analyze_face_grid(
         if kind == "lip":
             _rgb, stats = reddish_lip_rgb(crops[cell_id])
             stats_by_id[cell_id] = stats
-            reading = read_cell(stats, lab_base, "lip", crops[cell_id])
+            reading = read_cell(stats, lab_base, "lip", crops[cell_id], cell_id=cell_id)
             if reading["bias"] == "實熱":
                 reading["meaning"] = "腸胃實熱"
                 reading["targets"] = ["large_intestine", "stomach"]
@@ -2208,7 +2660,15 @@ def analyze_face_grid(
                 drop = "spleen" if reading.get("bias") == "實熱" else "stomach"
                 lip_organs = [organ for organ in lip_organs if organ != drop]
             face_blocks.append(
-                make_face_block(f"face-{cell_id}", stats, lip_organs, severe_gate=severe_gate)
+                make_face_block(
+                    f"face-{cell_id}",
+                    stats,
+                    lip_organs,
+                    severe_gate=severe_gate,
+                    tissue="lip",
+                    cell_id=cell_id,
+                    thresholds=face_thresh,
+                )
             )
         elif kind == "nose":
             # 人中 for the existing uterus rule stays on the original cell-8 lower half.
@@ -2230,7 +2690,7 @@ def analyze_face_grid(
                 zbox = zone["box"]
                 zcrop = crop_box(image, zbox["left"], zbox["top"], zbox["right"], zbox["bottom"])
                 zstats = region_stats(zcrop)
-                zread = read_cell(zstats, lab_base, "face", zcrop)
+                zread = read_cell(zstats, lab_base, "face", zcrop, cell_id=cell_id)
                 zone_targets = list(zone["targets"])
                 if zone_targets == ["stomach"] and zread["bias"] == "實熱":
                     zread["meaning"] = "第8格下半左右實熱 → 胃"
@@ -2244,7 +2704,15 @@ def analyze_face_grid(
                 remember(zone_targets, zread)
                 block_label = f"face-{cell_id}-{zone['id']}"
                 face_blocks.append(
-                    make_face_block(block_label, zstats, zone_targets, severe_gate=severe_gate)
+                    make_face_block(
+                        block_label,
+                        zstats,
+                        zone_targets,
+                        severe_gate=severe_gate,
+                        base_lab=lab_base,
+                        cell_id=cell_id,
+                        thresholds=face_thresh,
+                    )
                 )
                 split.append(
                     {
@@ -2299,7 +2767,27 @@ def analyze_face_grid(
                     fake["overlay"] = DAMP_OVERLAY
                     fake["patterns"] = (("實證", 1.5),)
                 remember(organs, fake)
-                if not part.get("uncertain"):
+                if not part.get("uncertain") and part.get("id") == "sclera":
+                    sclera_lab = part.get("lab") or {}
+                    # Normalize compact lab {L,a,b} into a_star/b_star for classifiers.
+                    sclera_stats = {
+                        "L": float(sclera_lab.get("L") or 0),
+                        "a_star": float(sclera_lab.get("a") if sclera_lab.get("a") is not None else sclera_lab.get("a_star") or 0),
+                        "b_star": float(sclera_lab.get("b") if sclera_lab.get("b") is not None else sclera_lab.get("b_star") or 0),
+                        "s": float((part.get("hsv") or {}).get("saturation") or 0),
+                    }
+                    face_blocks.append(
+                        make_face_block(
+                            f"face-{cell_id}-{part.get('id')}",
+                            sclera_stats,
+                            organs,
+                            severe_gate=severe_gate,
+                            tissue="sclera",
+                            cell_id=cell_id,
+                            thresholds=face_thresh,
+                        )
+                    )
+                elif not part.get("uncertain"):
                     face_blocks.append(
                         {
                             "label": f"face-{cell_id}-{part.get('id')}",
@@ -2312,10 +2800,16 @@ def analyze_face_grid(
         else:
             stats = stats_by_id[cell_id]
             base = cheek_base if kind == "cheek" else lab_base
-            reading = read_cell(stats, base, kind, crops[cell_id])
+            reading = read_cell(stats, base, kind, crops[cell_id], cell_id=cell_id)
             face_blocks.append(
                 make_face_block(
-                    f"face-{cell_id}", stats, spec["targets"] or [], severe_gate=severe_gate
+                    f"face-{cell_id}",
+                    stats,
+                    spec["targets"] or [],
+                    severe_gate=severe_gate,
+                    base_lab=lab_base,
+                    cell_id=cell_id,
+                    thresholds=face_thresh,
                 )
             )
             if cell_id == 2 and reading["bias"] == "實熱":
@@ -2357,6 +2851,7 @@ def analyze_face_grid(
                 "da": reading.get("da"),
                 "db": reading.get("db"),
                 "dS": reading.get("dS"),
+                "physical_shadow": bool(reading.get("physical_shadow")),
                 "box": face_cell_box(spec),
                 "split": split,
                 "subregions": subregions if kind == "eye" and spec.get("side") else None,
@@ -2481,7 +2976,39 @@ def analyze_face_grid(
         flags.append({"id": "inner_lid_spleen_vacuity", "cells": [4, 6], "subregion": "inner_lid_proxy", "pattern": "虛寒", "text": "瞼內淡白 → 脾虛寒"})
 
     overall = baseline_ycrcb_pattern(complexion_stats)
-    if overall:
+    # Limit whole-face cold → all organs: require local contrast vs face baseline,
+    # or tongue/symptom consensus is handled later in analyze_session.
+    if overall and overall.get("bias") in ("實寒", "虛寒"):
+        local_cold = [
+            cell
+            for cell in cells
+            if cell.get("bias") in ("實寒", "虛寒") and not cell.get("physical_shadow")
+        ]
+        contrasted = []
+        for cell in local_cold:
+            try:
+                da = abs(float(cell.get("da") or 0))
+                db = abs(float(cell.get("db") or 0))
+            except (TypeError, ValueError):
+                da = db = 0.0
+            if da >= 3.0 or db >= 4.0:
+                contrasted.append(cell)
+        if len(contrasted) < 2:
+            findings.append(
+                "全臉偏寒訊號弱／缺局部對比，不擴散至各臟（" + TEACHING_NOTE + "）"
+            )
+            overall = {
+                "bias": "基本色",
+                "overlay": None,
+                "meaning": "全臉寒象未達局部對比門檻",
+                "suppressed": True,
+                "raw_bias": overall.get("bias"),
+            }
+        else:
+            findings.append(overall["meaning"] + f"（{TEACHING_NOTE}）")
+            # Local contrast present: keep baseline targets only (no all-organ spray).
+            remember(list(overall.get("targets") or []), overall)
+    elif overall:
         findings.append(overall["meaning"] + f"（{TEACHING_NOTE}）")
         remember(overall.get("targets") or [], overall)
     else:
