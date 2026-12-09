@@ -12,6 +12,8 @@
     <string name="body_alt_girl">여성 오장육부도</string>
     <string name="body_heading">장부도(증형이 있을 때만 스티커)</string>
     <string name="body_note">성별에 따른 체형도. 증형이 있는 장부만 스티커. 교육 시연이며 진단이 아닙니다.</string>
+    <string name="organ_map_weight">체중</string>
+    <string name="organ_map_target_weight">목표 체중</string>
     <string name="captcha">왼쪽 그림 글자 입력(이메일이 아님)</string>
     <string name="captcha_note">그림 인증입니다(이메일 발송 아님). 왼쪽 글자를 입력하세요. 「그림 바꾸기」는 이미지만 갱신합니다. 로그인/등록 모두 필요합니다.</string>
     <string name="captcha_refresh">그림 바꾸기</string>

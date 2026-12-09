@@ -214,6 +214,9 @@ function fillProfile(user) {
   fillHealthFlags(document, user);
   applyUserBodyImage(user);
   if (typeof updateHomeBmi === "function") updateHomeBmi();
+  if (typeof refreshOrganMapWeightOverlay === "function") {
+    refreshOrganMapWeightOverlay(user.height, user.weight);
+  }
 }
 
 async function loadMe() {
@@ -3896,6 +3899,18 @@ const updateHomeBmi = bindBmiInputs(
   document.getElementById("bmi-live"),
 );
 
+function refreshOrganMapWeightFromInputs() {
+  const heightEl = document.getElementById("height");
+  const weightEl = document.getElementById("weight");
+  if (!heightEl || !weightEl || typeof refreshOrganMapWeightOverlay !== "function") return;
+  refreshOrganMapWeightOverlay(heightEl.value, weightEl.value);
+}
+["height", "weight"].forEach((id) => {
+  const el = document.getElementById(id);
+  if (el) el.addEventListener("input", refreshOrganMapWeightFromInputs);
+});
+refreshOrganMapWeightFromInputs();
+
 function refreshLangSensitiveUi() {
   if (!(appCard && !appCard.classList.contains("hidden"))) {
     if (lastResult) {
@@ -3921,6 +3936,7 @@ function refreshLangSensitiveUi() {
     renderResult(lastResult);
     renderCircleResultPanel();
   }
+  refreshOrganMapWeightFromInputs();
   const mealMsg = document.getElementById("meal-msg");
   if (mealMsg && mealMsg.classList.contains("ok")) {
     const text = String(mealMsg.textContent || "").trim();

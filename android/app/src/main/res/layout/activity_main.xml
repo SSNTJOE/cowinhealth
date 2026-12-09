@@ -329,6 +329,23 @@
                 android:adjustViewBounds="true"
                 android:scaleType="fitCenter"
                 android:contentDescription="五臟六腑圖"/>
+            <TextView
+                android:id="@+id/bodyWeightOverlay"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="top|start"
+                android:layout_margin="8dp"
+                android:paddingLeft="8dp"
+                android:paddingRight="8dp"
+                android:paddingTop="4dp"
+                android:paddingBottom="4dp"
+                android:background="#F0FDF8"
+                android:elevation="2dp"
+                android:textColor="#1A2A24"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:lineSpacingExtra="2dp"
+                android:text="體重 —\n目標體重 —"/>
         </FrameLayout>
         <TextView
             android:id="@+id/organScoresHeading"

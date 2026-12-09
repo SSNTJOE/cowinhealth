@@ -753,10 +753,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun refreshBmi() {
-        binding.bmiLive.text = Bmi.formatDisplay(
-            binding.height.text.toString(),
-            binding.weight.text.toString(),
-            currentLang(),
+        val height = binding.height.text.toString()
+        val weight = binding.weight.text.toString()
+        val lang = currentLang()
+        binding.bmiLive.text = Bmi.formatDisplay(height, weight, lang)
+        binding.bodyWeightOverlay.text = Bmi.formatOrganMapOverlay(
+            height,
+            weight,
+            t("organMapWeight"),
+            t("organMapTargetWeight"),
         )
     }
 

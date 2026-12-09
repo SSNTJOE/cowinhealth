@@ -683,6 +683,35 @@ function formatBmiDisplay(heightCm, weightKg, lang) {
   return ref ? line + "　" + ref : line;
 }
 
+/** Top-left organ-map lines: current weight + healthy-range target weight. */
+function formatOrganMapWeightOverlay(heightCm, weightKg, lang) {
+  const code =
+    typeof normalizeUiLang === "function"
+      ? normalizeUiLang(lang || (typeof getUiLang === "function" ? getUiLang() : "zh"))
+      : String(lang || "zh");
+  const weightLabel =
+    typeof uiTextForLang === "function"
+      ? uiTextForLang(code, "organMapWeight")
+      : "體重";
+  const targetLabel =
+    typeof uiTextForLang === "function"
+      ? uiTextForLang(code, "organMapTargetWeight")
+      : "目標體重";
+  const weight = parsePositiveNumber(weightKg);
+  const weightText = weight != null ? weight.toFixed(1) + " kg" : "—";
+  const range = healthyWeightRangeKg(heightCm);
+  const targetText = range
+    ? range.min.toFixed(1) + "–" + range.max.toFixed(1) + " kg"
+    : "—";
+  return weightLabel + " " + weightText + "\n" + targetLabel + " " + targetText;
+}
+
+function refreshOrganMapWeightOverlay(heightCm, weightKg, lang) {
+  const el = document.getElementById("body-weight-overlay");
+  if (!el) return;
+  el.textContent = formatOrganMapWeightOverlay(heightCm, weightKg, lang);
+}
+
 function bodyKindFromGender(gender) {
   const value = String(gender || "").trim().toLowerCase();
   if (
@@ -1171,6 +1200,8 @@ const UI_I18N_EXTRA = {
     "tongueDetailSummary": "細部說明",
     "organMapHeading": "臟腑圖（虛／實／熱／寒）",
     "organMapNote": "依基本資料的性別顯示男生或女生身體圖。只有判定出證型的臟腑才會放上貼圖；沒有症狀則不擺。",
+    "organMapWeight": "體重",
+    "organMapTargetWeight": "目標體重",
     "legendStrongHot": "實證熱證",
     "legendStrongCold": "實證寒證",
     "legendWeakHot": "虛證熱證",
@@ -1290,6 +1321,8 @@ const UI_I18N_EXTRA = {
     "tongueDetailSummary": "Detailed notes",
     "organMapHeading": "Organ map (xu/shi/heat/cold)",
     "organMapNote": "Body map follows profile gender. Stickers only for organs with a pattern.",
+    "organMapWeight": "Weight",
+    "organMapTargetWeight": "Target weight",
     "legendStrongHot": "Excess heat",
     "legendStrongCold": "Excess cold",
     "legendWeakHot": "Deficiency heat",
@@ -1410,6 +1443,8 @@ const UI_I18N_EXTRA = {
     "tongueDetailSummary": "詳細説明",
     "organMapHeading": "臓腑図（虚／実／熱／寒）",
     "organMapNote": "基本情報の性別で男女の体図を表示。証型がある臓腑だけステッカーを置きます。",
+    "organMapWeight": "体重",
+    "organMapTargetWeight": "目標体重",
     "legendStrongHot": "実証熱証",
     "legendStrongCold": "実証寒証",
     "legendWeakHot": "虚証熱証",
@@ -1530,6 +1565,8 @@ const UI_I18N_EXTRA = {
     "tongueDetailSummary": "세부 설명",
     "organMapHeading": "장부도(허/실/열/한)",
     "organMapNote": "기본 정보의 성별에 따라 남/여 체형도. 증형이 있는 장부만 스티커를 둡니다.",
+    "organMapWeight": "체중",
+    "organMapTargetWeight": "목표 체중",
     "legendStrongHot": "실증 열증",
     "legendStrongCold": "실증 한증",
     "legendWeakHot": "허증 열증",
@@ -2009,6 +2046,9 @@ function applyUiLangChrome() {
   const weightEl = document.getElementById("weight");
   if (bmiLive && heightEl && weightEl) {
     bmiLive.textContent = formatBmiDisplay(heightEl.value, weightEl.value, lang);
+  }
+  if (heightEl && weightEl && typeof refreshOrganMapWeightOverlay === "function") {
+    refreshOrganMapWeightOverlay(heightEl.value, weightEl.value, lang);
   }
   // Let pages refresh dynamic blocks (score cards, charts) after lang chrome.
   if (typeof window !== "undefined" && typeof window.__onUiLangChrome === "function") {

@@ -12,6 +12,8 @@
     <string name="body_alt_girl">女性の五臓六腑図</string>
     <string name="body_heading">臓腑図（証型があるときだけステッカー）</string>
     <string name="body_note">性別に応じた体図。証型がある臓腑だけステッカー。教材デモであり診断ではありません。</string>
+    <string name="organ_map_weight">体重</string>
+    <string name="organ_map_target_weight">目標体重</string>
     <string name="captcha">左の画像の文字を入力（メールではありません）</string>
     <string name="captcha_note">画像認証です（メール送信ではありません）。左の文字を入力。「画像を更新」は画像の切替のみ。ログイン／登録とも必要です。</string>
     <string name="captcha_refresh">画像を更新</string>

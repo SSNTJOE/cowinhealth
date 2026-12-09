@@ -139,6 +139,24 @@ object Bmi {
         return if (ref.isNotEmpty()) line + "　" + ref else line
     }
 
+    /** Top-left organ-map overlay: current weight + healthy-range target weight. */
+    fun formatOrganMapOverlay(
+        heightCm: String?,
+        weightKg: String?,
+        weightLabel: String,
+        targetLabel: String,
+    ): String {
+        val weight = parsePositiveNumber(weightKg)
+        val weightText = if (weight != null) "${oneDecimal(weight)} kg" else "—"
+        val range = healthyWeightRangeKg(heightCm)
+        val targetText = if (range != null) {
+            "${oneDecimal(range.first)}–${oneDecimal(range.second)} kg"
+        } else {
+            "—"
+        }
+        return "$weightLabel $weightText\n$targetLabel $targetText"
+    }
+
     /** Match JavaScript Math.round for positive values (half toward +Infinity). */
     private fun jsRound(value: Double): Double = floor(value + 0.5)
 

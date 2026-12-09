@@ -12,6 +12,8 @@
     <string name="body_alt_girl">女生五臟六腑圖</string>
     <string name="body_heading">臟腑圖（有證型才放貼圖）</string>
     <string name="body_note">依性別顯示身體圖；有證型的臟腑才放貼圖。教學示範，非診斷。</string>
+    <string name="organ_map_weight">體重</string>
+    <string name="organ_map_target_weight">目標體重</string>
     <string name="captcha">請輸入左圖字元（非郵件）</string>
     <string name="captcha_note">圖片驗證碼（不是寄到信箱）。請看左圖字元輸入；「換一張圖」只換圖片。已註冊帳號登入也要填。</string>
     <string name="captcha_refresh">換一張圖</string>
