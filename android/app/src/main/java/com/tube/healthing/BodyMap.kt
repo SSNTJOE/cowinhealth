@@ -198,43 +198,47 @@ private data class OrganLabelPlan(
     val ay: Float,
 )
 
-private data class LabelBox(val left: Float, val top: Float, val right: Float, val bottom: Float)
+private data class SideLabelSlot(
+    val plan: OrganLabelPlan,
+    val heightPx: Float,
+    var yPx: Float,
+)
 
-private fun estimateOrganLabelBox(
-    ax: Float,
-    ay: Float,
-    text: String,
-    mapW: Float,
+private fun packSideLabelYsPx(
+    items: MutableList<SideLabelSlot>,
     mapH: Float,
-    paint: Paint,
-): LabelBox {
-    val tw = paint.measureText(text).coerceAtLeast(24f)
-    val th = paint.textSize * 1.35f
-    // Default placement: centered under sticker (matches prior Android offset).
-    val cx = ax * mapW
-    val cy = ay * mapH + th * 0.85f
-    return LabelBox(cx - tw / 2f, cy - th / 2f, cx + tw / 2f, cy + th / 2f)
-}
-
-private fun labelBoxesOverlap(a: LabelBox, b: LabelBox, pad: Float): Boolean {
-    return !(a.right + pad < b.left || b.right + pad < a.left ||
-        a.bottom + pad < b.top || b.bottom + pad < a.top)
-}
-
-private fun packSideLabelYs(items: MutableList<Pair<OrganLabelPlan, Float>>, gap: Float, minY: Float, maxY: Float) {
-    if (items.isEmpty()) return
-    items.sortBy { it.first.ay }
-    var prev = minY - gap
+    gapPx: Float,
+) {
+    if (items.isEmpty() || mapH <= 1f) return
+    items.sortBy { it.plan.ay }
+    val minY = 8f
+    val maxY = mapH - 8f
+    var prevBottom = -Float.MAX_VALUE
     for (i in items.indices) {
-        var y = (items[i].first.ay).coerceIn(minY, maxY)
-        if (y < prev + gap) y = prev + gap
-        items[i] = items[i].first to y
-        prev = y
-    }
-    for (i in items.lastIndex - 1 downTo 0) {
-        if (items[i].second > items[i + 1].second - gap) {
-            items[i] = items[i].first to (items[i + 1].second - gap).coerceAtLeast(minY)
+        val h = items[i].heightPx.coerceAtLeast(16f)
+        var y = (items[i].plan.ay * mapH).coerceIn(minY + h / 2f, maxY - h / 2f)
+        if (y - h / 2f < prevBottom + gapPx) {
+            y = prevBottom + gapPx + h / 2f
         }
+        items[i].yPx = y
+        prevBottom = y + h / 2f
+    }
+    var overflow = prevBottom + 4f - mapH
+    if (overflow > 0f) {
+        for (i in items.lastIndex downTo 0) {
+            if (overflow <= 0f) break
+            val h = items[i].heightPx.coerceAtLeast(16f)
+            val minCenter = minY + h / 2f
+            val shift = minOf(overflow, maxOf(0f, items[i].yPx - minCenter))
+            items[i].yPx -= shift
+            overflow -= shift
+        }
+    }
+    for (i in 1 until items.size) {
+        val prev = items[i - 1]
+        val cur = items[i]
+        val need = prev.yPx + prev.heightPx / 2f + gapPx + cur.heightPx / 2f
+        if (cur.yPx < need) cur.yPx = need
     }
 }
 
@@ -275,14 +279,17 @@ fun applyBodyOverlays(
     }
 
     fun place() {
+        val cw = container.width
         val w = bodyView.width
         val h = bodyView.height
-        if (w == 0 || h == 0) {
+        if (cw == 0 || w == 0 || h == 0) {
             bodyView.post { place() }
             return
         }
         clearPins()
         val ctx = container.context
+        val ox = bodyView.x
+        val oy = bodyView.y
         val size = (w * 0.13f).toInt().coerceAtLeast(24)
         decoded.forEach { item ->
             val img = ImageView(ctx)
@@ -291,21 +298,15 @@ fun applyBodyOverlays(
             img.alpha = item.alpha
             img.setBackgroundColor(Color.TRANSPARENT)
             val lp = FrameLayout.LayoutParams(size, size)
-            img.x = w * item.spot.x - size / 2f
-            img.y = h * item.spot.y - size / 2f
+            img.x = ox + w * item.spot.x - size / 2f
+            img.y = oy + h * item.spot.y - size / 2f
             container.addView(img, lp)
         }
 
-        // One label per organ key (not per bilateral sticker).
+        // One label per organ key; always side gutters (zh/en/ja/ko).
         val byKey = linkedMapOf<String, MutableList<OrganSpot>>()
         decoded.forEach { item ->
             byKey.getOrPut(item.spot.key) { mutableListOf() }.add(item.spot)
-        }
-        val measurePaint = Paint().apply {
-            textSize = TypedValue.applyDimension(
-                TypedValue.COMPLEX_UNIT_SP, 10f, ctx.resources.displayMetrics
-            )
-            isFakeBoldText = true
         }
         val plans = byKey.map { (key, spots) ->
             val ax = spots.map { it.x }.average().toFloat()
@@ -314,69 +315,51 @@ fun applyBodyOverlays(
         }
         if (plans.isEmpty()) return
 
-        val boxes = plans.map {
-            estimateOrganLabelBox(it.ax, it.ay, it.text, w.toFloat(), h.toFloat(), measurePaint)
-        }
-        val collide = BooleanArray(plans.size)
-        val pad = TypedValue.applyDimension(
-            TypedValue.COMPLEX_UNIT_DIP, 4f, ctx.resources.displayMetrics
-        )
-        for (i in plans.indices) {
-            for (j in i + 1 until plans.size) {
-                if (labelBoxesOverlap(boxes[i], boxes[j], pad)) {
-                    collide[i] = true
-                    collide[j] = true
-                }
-            }
-        }
-
-        val sidePlans = mutableListOf<OrganLabelPlan>()
-        plans.forEachIndexed { idx, plan ->
-            if (collide[idx]) {
-                sidePlans.add(plan)
-                return@forEachIndexed
-            }
-            val label = TextView(ctx).apply {
-                text = plan.text
-                textSize = 10f
-                setTextColor(Color.parseColor("#212121"))
-                setBackgroundColor(Color.parseColor("#D9FFFFFF"))
-                setPadding(8, 2, 8, 2)
-            }
-            label.measure(0, 0)
-            label.x = w * plan.ax - label.measuredWidth / 2f
-            label.y = h * plan.ay + size / 3f
-            container.addView(
-                label,
-                ViewGroup.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                )
-            )
-        }
-
-        if (sidePlans.isEmpty()) return
-
-        val left = mutableListOf<Pair<OrganLabelPlan, Float>>()
-        val right = mutableListOf<Pair<OrganLabelPlan, Float>>()
-        sidePlans.forEach { plan ->
-            if (plan.ax < 0.5f) left.add(plan to plan.ay) else right.add(plan to plan.ay)
-        }
-        val gap = TypedValue.applyDimension(
-            TypedValue.COMPLEX_UNIT_DIP, 22f, ctx.resources.displayMetrics
-        ) / h
-        packSideLabelYs(left, gap, 0.08f, 0.92f)
-        packSideLabelYs(right, gap, 0.08f, 0.92f)
-
         val sidePad = TypedValue.applyDimension(
             TypedValue.COMPLEX_UNIT_DIP, 4f, ctx.resources.displayMetrics
         )
-        val maxLabelW = (w * 0.28f).toInt().coerceAtLeast(48)
+        val gutter = (ox - sidePad).coerceAtLeast(
+            TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_DIP, 72f, ctx.resources.displayMetrics
+            )
+        )
+        val maxLabelW = (gutter - sidePad).toInt()
+            .coerceAtLeast(56)
+            .coerceAtMost((cw * 0.28f).toInt())
+        val gapPx = TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP, 6f, ctx.resources.displayMetrics
+        )
+        val mapH = h.toFloat().coerceAtLeast(1f)
+
+        val left = mutableListOf<SideLabelSlot>()
+        val right = mutableListOf<SideLabelSlot>()
+        plans.forEach { plan ->
+            val probe = TextView(ctx).apply {
+                text = plan.text
+                textSize = 10f
+                setPadding(10, 4, 10, 4)
+                maxWidth = maxLabelW
+            }
+            probe.measure(
+                View.MeasureSpec.makeMeasureSpec(maxLabelW, View.MeasureSpec.AT_MOST),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            )
+            val slot = SideLabelSlot(
+                plan,
+                probe.measuredHeight.toFloat().coerceAtLeast(16f),
+                0f
+            )
+            if (plan.ax < 0.5f) left.add(slot) else right.add(slot)
+        }
+        packSideLabelYsPx(left, mapH, gapPx)
+        packSideLabelYsPx(right, mapH, gapPx)
+
         val segments = mutableListOf<OrganLeaderView.Segment>()
         val pendingLabels = mutableListOf<TextView>()
 
-        fun prepareSide(list: List<Pair<OrganLabelPlan, Float>>, isLeft: Boolean) {
-            list.forEach { (plan, yFrac) ->
+        fun prepareSide(list: List<SideLabelSlot>, isLeft: Boolean) {
+            list.forEach { slot ->
+                val plan = slot.plan
                 val label = TextView(ctx).apply {
                     text = plan.text
                     textSize = 10f
@@ -392,11 +375,14 @@ fun applyBodyOverlays(
                 )
                 val lw = label.measuredWidth
                 val lh = label.measuredHeight
-                val ly = (h * yFrac - lh / 2f).coerceIn(0f, (h - lh).toFloat().coerceAtLeast(0f))
-                label.x = if (isLeft) sidePad else (w - lw - sidePad)
+                val ly = (oy + slot.yPx - lh / 2f).coerceIn(
+                    oy,
+                    (oy + h - lh).coerceAtLeast(oy)
+                )
+                label.x = if (isLeft) sidePad else (cw - lw - sidePad)
                 label.y = ly
                 pendingLabels.add(label)
-                val fromX = if (isLeft) sidePad + lw else (w - sidePad - lw)
+                val fromX = if (isLeft) sidePad + lw else (cw - sidePad - lw)
                 val fromY = ly + lh / 2f
                 val target = if (isLeft) {
                     plan.spots.minByOrNull { it.x } ?: plan.spots.first()
@@ -406,7 +392,7 @@ fun applyBodyOverlays(
                 segments.add(
                     OrganLeaderView.Segment(
                         PointF(fromX, fromY),
-                        PointF(w * target.x, h * target.y)
+                        PointF(ox + w * target.x, oy + h * target.y)
                     )
                 )
             }
@@ -414,14 +400,13 @@ fun applyBodyOverlays(
         prepareSide(left, true)
         prepareSide(right, false)
 
-        val leaders = OrganLeaderView(ctx).apply {
-            this.segments = segments
-            x = bodyView.x
-            y = bodyView.y
-        }
+        val leaders = OrganLeaderView(ctx).apply { this.segments = segments }
         container.addView(
             leaders,
-            FrameLayout.LayoutParams(w, h)
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
         )
         pendingLabels.forEach { label ->
             container.addView(

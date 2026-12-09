@@ -957,8 +957,16 @@ dialog {
 }
 .body-map {
   position: relative;
-  max-width: 420px;
+  max-width: min(720px, 100%);
   margin: 12px auto;
+  /* Side gutters hold callouts so labels never sit on organs. */
+  padding: 0 clamp(100px, 23vw, 168px);
+  box-sizing: border-box;
+}
+.body-figure {
+  position: relative;
+  max-width: 420px;
+  margin: 0 auto;
 }
 .body-map img#body-img {
   width: 100%;
@@ -972,6 +980,12 @@ dialog {
   inset: 0;
   pointer-events: none;
 }
+.organ-side-labels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+}
 .sticker {
   position: absolute;
   width: 13%;
@@ -981,32 +995,33 @@ dialog {
 }
 .sticker-label {
   position: absolute;
-  transform: translate(-50%, 70%);
   font-size: 11px;
   font-weight: 700;
-  background: rgba(255, 255, 255, 0.85);
-  border-radius: 999px;
-  padding: 1px 6px;
+  background: rgba(255, 255, 255, 0.92);
+  border-radius: 8px;
+  padding: 2px 6px;
   pointer-events: none;
-  white-space: nowrap;
   z-index: 2;
-  max-width: 42%;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.25;
+  box-shadow: 0 0 0 1px rgba(84, 110, 122, 0.18);
 }
 .sticker-label.sticker-label-side {
   transform: translateY(-50%);
-  max-width: 28%;
+  /* Stay inside the padded gutter; never spill onto the torso. */
+  width: max-content;
+  max-width: calc(clamp(100px, 23vw, 168px) - 10px);
   white-space: normal;
-  line-height: 1.2;
-  border-radius: 8px;
-  padding: 2px 6px;
-  box-shadow: 0 0 0 1px rgba(84, 110, 122, 0.18);
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 .sticker-label.sticker-label-side.side-left {
+  left: 4px;
+  right: auto;
   text-align: left;
 }
 .sticker-label.sticker-label-side.side-right {
+  right: 4px;
+  left: auto;
   text-align: right;
 }
 .organ-leader-svg {
@@ -1020,10 +1035,11 @@ dialog {
 }
 .organ-leader-line {
   stroke: #546e7a;
-  stroke-width: 0.45;
+  stroke-width: 1.25;
   stroke-linecap: round;
   fill: none;
   opacity: 0.85;
+  vector-effect: non-scaling-stroke;
 }
 .legend-item {
   display: inline-flex;

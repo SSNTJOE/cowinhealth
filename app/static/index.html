@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Health-ing</title>
-  <link rel="stylesheet" href="/static/styles.css?v=organ-label-sides1" />
+  <link rel="stylesheet" href="/static/styles.css?v=organ-label-sides2" />
 </head>
 <body>
   <div class="wrap">
@@ -323,8 +323,12 @@
         <span class="legend-item"><img src="/media/mositure.png" alt="" /><span data-i18n="legendMoisture">濕氣較重</span></span>
       </div>
       <div class="body-map" id="body-map">
-        <img id="body-img" alt="五臟六腑圖" src="/media/boy-body.png" />
-        <div id="organ-pins"></div>
+        <div class="body-figure" id="body-figure">
+          <img id="body-img" alt="五臟六腑圖" src="/media/boy-body.png" />
+          <div id="organ-pins"></div>
+        </div>
+        <svg class="organ-leader-svg" id="organ-leaders" aria-hidden="true"></svg>
+        <div id="organ-side-labels" class="organ-side-labels"></div>
       </div>
       <div id="scores" class="scores"></div>
       <details class="detail-fold" id="organ-score-detail-fold">
@@ -378,6 +382,6 @@
 
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
   <script src="/static/common.js?v=bmi-line-i18n1"></script>
-  <script src="/static/app.js?v=organ-label-sides1"></script>
+  <script src="/static/app.js?v=organ-label-sides2"></script>
 </body>
 </html>

@@ -316,7 +316,9 @@
             android:id="@+id/bodyMap"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:minHeight="280dp">
+            android:minHeight="280dp"
+            android:paddingStart="76dp"
+            android:paddingEnd="76dp">
             <ImageView
                 android:id="@+id/bodyImage"
                 android:layout_width="match_parent"
