@@ -38,11 +38,30 @@ def main() -> None:
         "union organs",
     )
     expect(disease_affected_organs(["服用抗凝血劑"]) == frozenset(), "anticoagulant no organs")
+    expect(
+        disease_affected_organs(["心臟病"]) == frozenset({"heart", "lung"}),
+        "heart disease organs",
+    )
+    expect(
+        disease_affected_organs(["肺病"]) == frozenset({"lung", "spleen"}),
+        "lung disease organs",
+    )
+    expect(
+        disease_affected_organs(["胃病"]) == frozenset({"stomach", "spleen"}),
+        "stomach disease organs",
+    )
+    expect(canonicalize_condition_label("heart disease") == "心臟病", "alias heart disease")
+    expect(canonicalize_condition_label("lung disease") == "肺病", "alias lung disease")
+    expect(canonicalize_condition_label("gastritis") == "胃病", "alias gastritis")
 
     expect(organ_allows_severe("spleen", ["糖尿病"]), "diabetes opens spleen")
     expect(not organ_allows_severe("heart", ["糖尿病"]), "diabetes does not open heart")
     expect(organ_allows_severe("heart", ["中風"]), "stroke opens heart")
     expect(not organ_allows_severe("lung", ["高血壓"]), "HTN does not open lung")
+    expect(organ_allows_severe("heart", ["心臟病"]), "heart disease opens heart")
+    expect(organ_allows_severe("lung", ["肺病"]), "lung disease opens lung")
+    expect(organ_allows_severe("stomach", ["胃病"]), "stomach disease opens stomach")
+    expect(not organ_allows_severe("liver", ["胃病"]), "stomach disease does not open liver")
     expect(
         organ_allows_severe("bladder", [], symptoms="很痛"),
         "severe wording opens any organ",

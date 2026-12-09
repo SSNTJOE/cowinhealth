@@ -206,6 +206,7 @@ class MainActivity : AppCompatActivity() {
         HealthFlags.inflateOptions(
             binding.conditionsGroup,
             HealthFlags.localizedConditionOptions(bootLang),
+            columns = 2,
         )
         HealthFlags.inflateOptions(
             binding.allergiesGroup,
@@ -704,7 +705,7 @@ class MainActivity : AppCompatActivity() {
         } else {
             HealthFlags.localizedConditionOptions(lang)
         }
-        HealthFlags.inflateOptions(binding.conditionsGroup, conditionLocalized)
+        HealthFlags.inflateOptions(binding.conditionsGroup, conditionLocalized, columns = 2)
         HealthFlags.apply(binding.conditionsGroup, keptConditions)
         val allergyRaw = flags?.optJSONArray("allergy_options")
             ?: flags?.optJSONArray("allergies")
