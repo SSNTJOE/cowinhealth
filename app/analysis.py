@@ -16,6 +16,7 @@ from .health_flags import (
 from .syndrome import (
     ORGAN_LABEL,
     ORGAN_META,
+    SYMPTOM_RULES,
     add,
     apply_color_findings,
     apply_pulse,
@@ -274,6 +275,618 @@ def face_user_interpretation(
     if (overall or {}).get("suppressed"):
         return "未見明顯偏色"
     return "未見明顯偏色" if not raw or raw in _FACE_EMPTY_MEANINGS or _is_face_gate_jargon(raw) else raw
+
+
+# --- Multi-source organ summary consensus (face × tongue body × coating + disease/symptoms) ---
+
+_HEALTHY_PATTERN_LABELS = frozenset(
+    {"健康", "待觀察", "未定", "正常", "接近正常", "接近基本色", "基本色", "", None}
+)
+_PATTERN_FAMILY_HEAT = "heat"
+_PATTERN_FAMILY_COLD = "cold"
+_PATTERN_FAMILY_DAMP_HEAT = "damp_heat"
+_PATTERN_FAMILY_COLD_DAMP = "cold_damp"
+_PATTERN_FAMILY_DAMP = "damp"
+_PATTERN_FAMILY_NONE = "none"
+
+_API_TO_SHORT_BIAS = {
+    "實證熱證": "實熱",
+    "虛證熱證": "虛熱",
+    "實證寒證": "實寒",
+    "虛證寒證": "虛寒",
+    "濕熱證": "濕熱",
+    "寒濕證": "寒濕",
+    "濕氣較重": "濕氣",
+    "實熱": "實熱",
+    "虛熱": "虛熱",
+    "實寒": "實寒",
+    "虛寒": "虛寒",
+    "濕熱": "濕熱",
+    "寒濕": "寒濕",
+    "濕氣": "濕氣",
+}
+
+
+def pattern_short_bias(label: str | None) -> str:
+    """Map stored api_pattern / bias to a short user-facing cold/heat token."""
+    raw = str(label or "").strip()
+    if not raw or raw in _HEALTHY_PATTERN_LABELS:
+        return ""
+    if raw in _API_TO_SHORT_BIAS:
+        return _API_TO_SHORT_BIAS[raw]
+    for token in ("濕熱", "寒濕", "實熱", "虛熱", "實寒", "虛寒", "濕氣"):
+        if token in raw:
+            return token
+    if "熱" in raw:
+        return "虛熱" if "虛" in raw else "實熱"
+    if "寒" in raw or "冷" in raw:
+        return "虛寒" if "虛" in raw else "實寒"
+    if "濕" in raw:
+        return "濕氣"
+    return ""
+
+
+def pattern_cold_heat_family(label: str | None) -> str:
+    """Coarse family for agreement checks (heat vs cold vs damp variants)."""
+    bias = pattern_short_bias(label)
+    if not bias:
+        return _PATTERN_FAMILY_NONE
+    if bias == "濕熱":
+        return _PATTERN_FAMILY_DAMP_HEAT
+    if bias == "寒濕":
+        return _PATTERN_FAMILY_COLD_DAMP
+    if bias == "濕氣":
+        return _PATTERN_FAMILY_DAMP
+    if bias in ("實熱", "虛熱") or "熱" in bias:
+        return _PATTERN_FAMILY_HEAT
+    if bias in ("實寒", "虛寒") or "寒" in bias:
+        return _PATTERN_FAMILY_COLD
+    return _PATTERN_FAMILY_NONE
+
+
+def _families_conflict(a: str, b: str) -> bool:
+    if a in (_PATTERN_FAMILY_NONE, "") or b in (_PATTERN_FAMILY_NONE, ""):
+        return False
+    heatish = {_PATTERN_FAMILY_HEAT, _PATTERN_FAMILY_DAMP_HEAT}
+    coldish = {_PATTERN_FAMILY_COLD, _PATTERN_FAMILY_COLD_DAMP}
+    if a in heatish and b in coldish:
+        return True
+    if a in coldish and b in heatish:
+        return True
+    return False
+
+
+def _prefer_api_label(*labels: str | None) -> str:
+    """Prefer the most specific non-healthy api_pattern among candidates."""
+    rank = {
+        "實證熱證": 6,
+        "虛證熱證": 5,
+        "實證寒證": 6,
+        "虛證寒證": 5,
+        "濕熱證": 4,
+        "寒濕證": 4,
+        "濕氣較重": 3,
+        "實熱": 6,
+        "虛熱": 5,
+        "實寒": 6,
+        "虛寒": 5,
+        "濕熱": 4,
+        "寒濕": 4,
+        "濕氣": 3,
+    }
+    best = ""
+    best_score = -1
+    for raw in labels:
+        label = str(raw or "").strip()
+        if not label or label in _HEALTHY_PATTERN_LABELS:
+            continue
+        score = rank.get(label, 1)
+        if score > best_score:
+            best = label
+            best_score = score
+    if best in ("實熱", "虛熱", "實寒", "虛寒", "濕熱", "寒濕", "濕氣"):
+        return {
+            "實熱": "實證熱證",
+            "虛熱": "虛證熱證",
+            "實寒": "實證寒證",
+            "虛寒": "虛證寒證",
+            "濕熱": "濕熱證",
+            "寒濕": "寒濕證",
+            "濕氣": "濕氣較重",
+        }.get(best, best)
+    return best
+
+
+def _bias_from_text_blob(text: str) -> str:
+    """Infer a coarse cold/heat lean from 今日感覺／不舒服 wording."""
+    blob = text or ""
+    heat_hits = sum(
+        1
+        for w in (
+            "口苦",
+            "口乾",
+            "口渴",
+            "發燒",
+            "黃痰",
+            "咽痛",
+            "長痘",
+            "發炎",
+            "心煩",
+            "易怒",
+            "灼熱",
+            "小便黃",
+            "便秘",
+            "口氣",
+        )
+        if w in blob
+    )
+    cold_hits = sum(
+        1
+        for w in (
+            "怕冷",
+            "畏寒",
+            "手腳冰",
+            "腰酸",
+            "夜尿",
+            "耳鳴",
+            "腹瀉",
+            "腸鳴",
+            "小便清長",
+            "沒力",
+            "疲倦",
+            "氣短",
+        )
+        if w in blob
+    )
+    if heat_hits > cold_hits and heat_hits > 0:
+        return _PATTERN_FAMILY_HEAT
+    if cold_hits > heat_hits and cold_hits > 0:
+        return _PATTERN_FAMILY_COLD
+    return _PATTERN_FAMILY_NONE
+
+
+def symptom_organ_leans(
+    symptoms: str = "",
+    discomfort: str = "",
+) -> dict[str, str]:
+    """Per-organ cold/heat lean from 今日感覺／不舒服 (SYMPTOM_RULES)."""
+    blob = f"{symptoms or ''} {discomfort or ''}"
+    scores: dict[str, dict[str, float]] = {}
+    for keywords, organ, pattern, weight in SYMPTOM_RULES:
+        if not any(word in blob for word in keywords):
+            continue
+        bucket = scores.setdefault(organ, {"heat": 0.0, "cold": 0.0, "vacuity": 0.0, "excess": 0.0})
+        if pattern == "熱證":
+            bucket["heat"] += float(weight)
+        elif pattern == "寒證":
+            bucket["cold"] += float(weight)
+        elif pattern == "虛證":
+            bucket["vacuity"] += float(weight)
+        elif pattern == "實證":
+            bucket["excess"] += float(weight)
+    out: dict[str, str] = {}
+    for organ, bucket in scores.items():
+        if bucket["heat"] > bucket["cold"] and bucket["heat"] > 0:
+            out[organ] = (
+                "虛證熱證" if bucket["vacuity"] >= bucket["excess"] else "實證熱證"
+            )
+        elif bucket["cold"] > bucket["heat"] and bucket["cold"] > 0:
+            out[organ] = (
+                "虛證寒證" if bucket["vacuity"] >= bucket["excess"] else "實證寒證"
+            )
+    return out
+
+
+def _label_from_modality_blob(text: str | None) -> str:
+    """Pull a usable pattern/bias token from tongue color strings like '偏紅／胃腸實熱'."""
+    s = strip_color_measurement_prose(str(text or "")).strip()
+    if not s:
+        return ""
+    s = s.replace("→", "／")
+    for part in re.split(r"[／/;；、]", s):
+        part = part.strip()
+        if not part:
+            continue
+        bias = pattern_short_bias(part)
+        if bias:
+            return _prefer_api_label(part, bias)
+        hit = _short_organ_hit(part)
+        if hit:
+            for token in ("實熱", "虛熱", "實寒", "虛寒", "寒濕", "濕熱", "濕氣"):
+                if hit.endswith(token):
+                    return _prefer_api_label(token)
+    # Whole-string bias words without organ prefix.
+    for token in ("偏紅", "鮮紅", "深紅"):
+        if token in s:
+            return "實證熱證"
+    for token in ("偏青紫", "青紫", "偏白", "淡白", "晄白"):
+        if token in s:
+            return "虛證寒證" if ("淡" in s or "白" in s) else "實證寒證"
+    for token in ("黃苔", "焦黃"):
+        if token in s:
+            return "濕熱證"
+    for token in ("白厚苔", "白苔"):
+        if token in s:
+            return "寒濕證"
+    return ""
+
+
+def reconcile_organ_pattern_sources(
+    *,
+    face_label: str | None,
+    body_label: str | None,
+    coat_label: str | None,
+    organ_key: str,
+    conditions: list[str] | tuple[str, ...] | None = None,
+    symptom_lean: str | None = None,
+    global_symptom_family: str = _PATTERN_FAMILY_NONE,
+) -> dict[str, Any]:
+    """Reconcile face / tongue-body / coating for one organ.
+
+    Agree → keep strongest label (status=agree).
+    Heat↔cold conflict → prefer symptom/disease lean, else 待觀察 (status=conflict).
+    Single source → keep, boosted if disease-affected (status=single).
+    """
+    sources = {
+        "face": str(face_label or "").strip(),
+        "tongue_body": str(body_label or "").strip(),
+        "tongue_coat": str(coat_label or "").strip(),
+    }
+    active = {
+        key: label
+        for key, label in sources.items()
+        if label and label not in _HEALTHY_PATTERN_LABELS
+    }
+    disease_hit = organ_key in disease_affected_organs(conditions)
+    lean_label = str(symptom_lean or "").strip()
+    # Organ-specific 今日感覺 first; global today-feel only tips disease-affected organs.
+    lean_family = pattern_cold_heat_family(lean_label) if lean_label else _PATTERN_FAMILY_NONE
+    if lean_family == _PATTERN_FAMILY_NONE and disease_hit:
+        lean_family = global_symptom_family
+
+    if not active and not lean_label:
+        return {
+            "label": "待觀察",
+            "status": "empty",
+            "note": "",
+            "short": "",
+            "disease": disease_hit,
+        }
+
+    families = {key: pattern_cold_heat_family(label) for key, label in active.items()}
+    family_votes = [fam for fam in families.values() if fam != _PATTERN_FAMILY_NONE]
+
+    # Detect pairwise conflicts among color sources.
+    conflict = False
+    keys = list(families.keys())
+    for i, ka in enumerate(keys):
+        for kb in keys[i + 1 :]:
+            if _families_conflict(families[ka], families[kb]):
+                conflict = True
+                break
+        if conflict:
+            break
+
+    def pack(label: str, status: str, note: str) -> dict[str, Any]:
+        short = pattern_short_bias(label)
+        return {
+            "label": label if label else "待觀察",
+            "status": status,
+            "note": note,
+            "short": short,
+            "disease": disease_hit,
+        }
+
+    if conflict:
+        # Prefer explicit symptom lean for this organ; else global today-feeling;
+        # disease alone does not pick a side (avoids inventing cold/heat).
+        preferred_family = lean_family
+        if preferred_family != _PATTERN_FAMILY_NONE:
+            matching = [
+                sources[k]
+                for k, fam in families.items()
+                if fam == preferred_family
+                or (
+                    preferred_family == _PATTERN_FAMILY_HEAT
+                    and fam == _PATTERN_FAMILY_DAMP_HEAT
+                )
+                or (
+                    preferred_family == _PATTERN_FAMILY_COLD
+                    and fam == _PATTERN_FAMILY_COLD_DAMP
+                )
+            ]
+            if lean_label:
+                matching.append(lean_label)
+            chosen = _prefer_api_label(*matching) or lean_label or "待觀察"
+            zh = ORGAN_LABEL.get(organ_key) or ""
+            short = pattern_short_bias(chosen) or "傾向"
+            if disease_hit:
+                note = f"{zh}面舌不一致，參考特殊疾病與今日感覺暫從{short}"
+            else:
+                note = f"{zh}面舌不一致，依今日感覺暫從{short}"
+            return pack(chosen if chosen else "待觀察", "conflict_resolved", note)
+        zh = ORGAN_LABEL.get(organ_key) or ""
+        return pack("待觀察", "conflict", f"{zh}臉色與舌象不一致，暫待觀察")
+
+    if active:
+        chosen = _prefer_api_label(*active.values())
+        agree = len(active) >= 2
+        zh = ORGAN_LABEL.get(organ_key) or ""
+        short = pattern_short_bias(chosen)
+        if agree:
+            note = f"{zh}{short}（面舌相符）" if zh and short else "面舌相符"
+            if disease_hit or lean_family == pattern_cold_heat_family(chosen):
+                if disease_hit and lean_family == pattern_cold_heat_family(chosen):
+                    note = f"{zh}{short}（面舌與特殊疾病／今日感覺相符）"
+                elif lean_family == pattern_cold_heat_family(chosen):
+                    note = f"{zh}{short}（面舌與今日感覺相符）"
+                elif disease_hit:
+                    note = f"{zh}{short}（面舌相符，並參考特殊疾病）"
+            return pack(chosen, "agree", note)
+        # Single color source.
+        if lean_family != _PATTERN_FAMILY_NONE and _families_conflict(
+            pattern_cold_heat_family(chosen), lean_family
+        ):
+            # Symptom contradicts the only color source → soften.
+            return pack(
+                "待觀察",
+                "softened",
+                f"{zh}色象與今日感覺不一致，暫待觀察",
+            )
+        if disease_hit or lean_family == pattern_cold_heat_family(chosen):
+            tag = "特殊疾病" if disease_hit else "今日感覺"
+            return pack(chosen, "single_supported", f"{zh}{short}（與{tag}相符）")
+        return pack(chosen, "single", f"{zh}{short}" if zh and short else short)
+
+    # Symptoms / disease only — do not invent stickers without color; leave watch.
+    if lean_label and disease_hit:
+        zh = ORGAN_LABEL.get(organ_key) or ""
+        short = pattern_short_bias(lean_label)
+        return pack(
+            "待觀察",
+            "symptom_only",
+            f"{zh}今日感覺偏{short or '異常'}，尚待面舌互參",
+        )
+    return pack("待觀察", "empty", "")
+
+
+def apply_multi_source_organ_consensus(
+    patterns: dict[str, str],
+    overlays: dict[str, str | None],
+    *,
+    face_patterns: dict[str, str] | None,
+    body_patterns: dict[str, str] | None,
+    coat_patterns: dict[str, str] | None,
+    conditions: list[str] | tuple[str, ...] | None = None,
+    symptoms: str = "",
+    discomfort: str = "",
+    female: bool = False,
+    scores: dict[str, int] | None = None,
+) -> dict[str, Any]:
+    """Rewrite organ patterns/overlays using face×tongue×coat (+ disease/symptoms) consensus."""
+    leans = symptom_organ_leans(symptoms, discomfort)
+    global_family = _bias_from_text_blob(f"{symptoms or ''} {discomfort or ''}")
+    face_patterns = face_patterns or {}
+    body_patterns = body_patterns or {}
+    coat_patterns = coat_patterns or {}
+    per_organ: dict[str, Any] = {}
+    notes: list[str] = []
+
+    for key, _name, score_key, pattern_key in ORGAN_META:
+        if not female and key == "uterus":
+            continue
+        if scores is not None and score_key not in (scores or {}):
+            # No real score this session — leave pattern alone (UI shows shoot prompt).
+            continue
+        score = int((scores or {}).get(score_key) or 0) if scores is not None else 0
+        if scores is not None and score >= HEALTHY_SCORE_MIN:
+            patterns[pattern_key] = "健康"
+            overlays[key] = None
+            per_organ[key] = {"label": "健康", "status": "healthy", "note": "", "short": ""}
+            continue
+
+        prior_label = str(patterns.get(pattern_key) or "").strip()
+        result = reconcile_organ_pattern_sources(
+            face_label=face_patterns.get(key),
+            body_label=body_patterns.get(key),
+            coat_label=coat_patterns.get(key),
+            organ_key=key,
+            conditions=conditions,
+            symptom_lean=leans.get(key),
+            global_symptom_family=global_family,
+        )
+        status = str(result.get("status") or "")
+        # No color sources: keep evidence/finalize pattern; only attach a soft note.
+        if status in ("empty", "symptom_only"):
+            result = dict(result)
+            if prior_label and prior_label not in _HEALTHY_PATTERN_LABELS:
+                result["label"] = prior_label
+                result["short"] = pattern_short_bias(prior_label)
+            else:
+                result["label"] = prior_label or "待觀察"
+            per_organ[key] = result
+            note = str(result.get("note") or "").strip()
+            if note and status == "symptom_only":
+                notes.append(note)
+            continue
+
+        per_organ[key] = result
+        label = result.get("label") or "待觀察"
+        patterns[pattern_key] = label
+        if label in _HEALTHY_PATTERN_LABELS or label == "待觀察":
+            overlays[key] = None
+        else:
+            overlay = overlay_from_pattern_label(label)
+            if overlay:
+                overlays[key] = overlay
+        note = str(result.get("note") or "").strip()
+        if note and status in (
+            "agree",
+            "conflict",
+            "conflict_resolved",
+            "softened",
+            "single_supported",
+        ):
+            notes.append(note)
+
+    # Dedupe notes, keep a few for findings.
+    seen: set[str] = set()
+    compact_notes: list[str] = []
+    for note in notes:
+        if note in seen:
+            continue
+        seen.add(note)
+        compact_notes.append(note)
+        if len(compact_notes) >= 6:
+            break
+
+    return {
+        "organs": per_organ,
+        "notes": compact_notes,
+        "symptom_leans": leans,
+        "global_symptom_family": global_family,
+    }
+
+
+def _overall_modality_family(
+    patterns: dict[str, str] | None,
+    fallback_text: str | None = None,
+) -> str:
+    votes: Counter[str] = Counter()
+    for label in (patterns or {}).values():
+        fam = pattern_cold_heat_family(label)
+        if fam != _PATTERN_FAMILY_NONE:
+            votes[fam] += 1
+    if votes:
+        return votes.most_common(1)[0][0]
+    return pattern_cold_heat_family(_label_from_modality_blob(fallback_text))
+
+
+def build_cross_checked_face_summary(
+    base_summary: str,
+    *,
+    face_patterns: dict[str, str] | None,
+    body_patterns: dict[str, str] | None,
+    coat_patterns: dict[str, str] | None,
+    consensus: dict[str, Any] | None,
+    region_colors: dict[str, str | None] | None = None,
+) -> str:
+    """Face line that reflects agreement / conflict with tongue body & coating."""
+    base = str(base_summary or "").strip()
+    if base.startswith("臉：") or base.startswith("臉色："):
+        base = re.sub(r"^臉(?:色)?[：:]\s*", "", base).strip()
+    face_fam = _overall_modality_family(
+        face_patterns, (region_colors or {}).get("face_color") if region_colors else None
+    )
+    body_fam = _overall_modality_family(
+        body_patterns,
+        (region_colors or {}).get("tongue_body_color") if region_colors else None,
+    )
+    coat_fam = _overall_modality_family(
+        coat_patterns,
+        (region_colors or {}).get("tongue_coat_color") if region_colors else None,
+    )
+    tongue_fams = [f for f in (body_fam, coat_fam) if f != _PATTERN_FAMILY_NONE]
+    has_tongue = bool(tongue_fams)
+    has_face = face_fam != _PATTERN_FAMILY_NONE or (
+        base and base not in _FACE_EMPTY_MEANINGS and base != "未見明顯偏色"
+    )
+
+    # Prefer consensus organ hits when available.
+    organ_bits: list[str] = []
+    for key, info in ((consensus or {}).get("organs") or {}).items():
+        if not isinstance(info, dict):
+            continue
+        if info.get("status") not in ("agree", "single_supported", "conflict_resolved", "single"):
+            continue
+        short = str(info.get("short") or "").strip()
+        zh = ORGAN_LABEL.get(key) or ""
+        if zh and short:
+            organ_bits.append(f"{zh}{short}")
+        if len(organ_bits) >= 5:
+            break
+
+    core = "、".join(organ_bits) if organ_bits else base
+    if not core or core in _FACE_EMPTY_MEANINGS:
+        core = "未見明顯偏色"
+
+    if not has_tongue:
+        return core
+    if not has_face and core == "未見明顯偏色":
+        return core
+
+    tongue_conflict = any(_families_conflict(face_fam, tf) for tf in tongue_fams)
+    tongue_agree = (
+        face_fam != _PATTERN_FAMILY_NONE
+        and any(tf == face_fam or (
+            face_fam == _PATTERN_FAMILY_HEAT and tf == _PATTERN_FAMILY_DAMP_HEAT
+        ) or (
+            face_fam == _PATTERN_FAMILY_COLD and tf == _PATTERN_FAMILY_COLD_DAMP
+        ) for tf in tongue_fams)
+    )
+
+    if tongue_agree and "面舌" not in core:
+        if core == "未見明顯偏色":
+            return "未見明顯偏色（面舌相符）"
+        return f"{core}（面舌相符）"
+    if tongue_conflict:
+        face_word = {
+            _PATTERN_FAMILY_HEAT: "偏熱",
+            _PATTERN_FAMILY_DAMP_HEAT: "偏濕熱",
+            _PATTERN_FAMILY_COLD: "偏寒",
+            _PATTERN_FAMILY_COLD_DAMP: "偏寒濕",
+            _PATTERN_FAMILY_DAMP: "偏濕",
+        }.get(face_fam, "有偏色")
+        tongue_word = {
+            _PATTERN_FAMILY_HEAT: "偏熱",
+            _PATTERN_FAMILY_DAMP_HEAT: "偏濕熱",
+            _PATTERN_FAMILY_COLD: "偏寒",
+            _PATTERN_FAMILY_COLD_DAMP: "偏寒濕",
+            _PATTERN_FAMILY_DAMP: "偏濕",
+        }.get(tongue_fams[0], "有偏色")
+        return f"臉色{face_word}、舌象{tongue_word}，暫待觀察"
+    return core
+
+
+def build_cross_checked_tongue_lines(
+    *,
+    body_text: str | None,
+    coat_text: str | None,
+    face_patterns: dict[str, str] | None,
+    body_patterns: dict[str, str] | None,
+    coat_patterns: dict[str, str] | None,
+    region_colors: dict[str, str | None] | None = None,
+) -> tuple[str, str]:
+    """Tongue body/coat lines annotated with face comparison."""
+    body = strip_color_measurement_prose(str(body_text or "")).strip()
+    coat = strip_color_measurement_prose(str(coat_text or "")).strip()
+    face_fam = _overall_modality_family(
+        face_patterns, (region_colors or {}).get("face_color") if region_colors else None
+    )
+    body_fam = _overall_modality_family(body_patterns, body)
+    coat_fam = _overall_modality_family(coat_patterns, coat)
+
+    def annotate(text: str, fam: str) -> str:
+        if not text:
+            return ""
+        # Avoid stacking multiple comparison tags.
+        if "面舌" in text or "臉色" in text or "暫待觀察" in text:
+            return text
+        if face_fam == _PATTERN_FAMILY_NONE:
+            return text
+        if fam == _PATTERN_FAMILY_NONE:
+            return text
+        if _families_conflict(face_fam, fam):
+            return f"{text}（與臉色不一致，暫待觀察）"
+        if fam == face_fam or (
+            face_fam == _PATTERN_FAMILY_HEAT and fam == _PATTERN_FAMILY_DAMP_HEAT
+        ) or (
+            face_fam == _PATTERN_FAMILY_COLD and fam == _PATTERN_FAMILY_COLD_DAMP
+        ):
+            return f"{text}（與臉色相符）"
+        return text
+
+    return annotate(body, body_fam), annotate(coat, coat_fam)
 
 
 COLOR_DELTA_TINY = 1.0
@@ -5533,7 +6146,109 @@ def analyze_session(
             overlay = overlay_from_pattern_label(worst_label)
             if overlay:
                 overlays[key] = overlay
-    all_findings = findings + stool_urine_findings + text_notes + pulse_notes
+
+    # Cross-check face × tongue body × coating; weigh 特殊疾病 + 今日感覺／不舒服.
+    face_organ_patterns = dict(face_color.get("organ_patterns") or {})
+    body_organ_patterns = dict(body_color.get("organ_patterns") or {})
+    coat_organ_patterns = dict(coat_color.get("organ_patterns") or {})
+    consensus = apply_multi_source_organ_consensus(
+        patterns,
+        overlays,
+        face_patterns=face_organ_patterns,
+        body_patterns=body_organ_patterns,
+        coat_patterns=coat_organ_patterns,
+        conditions=conditions,
+        symptoms=symptoms,
+        discomfort=discomfort,
+        female=female,
+        scores=scores,
+    )
+    organ_health["multi_source_consensus"] = {
+        "organs": consensus.get("organs") or {},
+        "symptom_leans": consensus.get("symptom_leans") or {},
+        "global_symptom_family": consensus.get("global_symptom_family"),
+    }
+
+    # Refresh user-facing face / tongue lines so they reflect the comparison.
+    if isinstance(face_grid, dict):
+        complexion_block = face_grid.get("complexion")
+        if not isinstance(complexion_block, dict):
+            complexion_block = {}
+            face_grid["complexion"] = complexion_block
+        prior_face_summary = str(
+            complexion_block.get("organ_summary")
+            or complexion_block.get("interpretation")
+            or ""
+        ).strip()
+        face_summary = build_cross_checked_face_summary(
+            prior_face_summary,
+            face_patterns=face_organ_patterns,
+            body_patterns=body_organ_patterns,
+            coat_patterns=coat_organ_patterns,
+            consensus=consensus,
+            region_colors=region_colors,
+        )
+        complexion_block["organ_summary"] = face_summary
+        complexion_block["interpretation"] = face_summary
+        if day_modalities.get("face") and isinstance(day_modalities["face"], dict):
+            day_modalities["face"]["color_label"] = face_summary
+        for idx, item in enumerate(list(findings)):
+            text = str(item or "")
+            if text.startswith("臉：") or text.startswith("臉色："):
+                findings[idx] = f"臉：{face_summary}"
+                break
+
+    body_line = str(region_colors.get("tongue_body_color") or "")
+    coat_line = str(region_colors.get("tongue_coat_color") or "")
+    if isinstance(tongue_grid, dict):
+        body_obj = tongue_grid.get("body") if isinstance(tongue_grid.get("body"), dict) else {}
+        coat_obj = tongue_grid.get("coating") if isinstance(tongue_grid.get("coating"), dict) else {}
+        if not body_line and body_obj:
+            body_line = f"{body_obj.get('bias') or ''}／{body_obj.get('meaning') or ''}".strip("／")
+        if not coat_line and coat_obj:
+            coat_line = f"{coat_obj.get('bias') or ''}／{coat_obj.get('meaning') or ''}".strip("／")
+    new_body, new_coat = build_cross_checked_tongue_lines(
+        body_text=body_line,
+        coat_text=coat_line,
+        face_patterns=face_organ_patterns,
+        body_patterns=body_organ_patterns,
+        coat_patterns=coat_organ_patterns,
+        region_colors=region_colors,
+    )
+    if new_body:
+        region_colors["tongue_body_color"] = new_body
+    if new_coat:
+        region_colors["tongue_coat_color"] = new_coat
+    if (new_body or new_coat) and isinstance(day_modalities.get("tongue"), dict):
+        bits = []
+        if new_body:
+            bits.append(
+                new_body
+                if str(new_body).startswith("舌")
+                else f"舌質{new_body}"
+            )
+        if new_coat:
+            bits.append(
+                new_coat
+                if str(new_coat).startswith("苔") or str(new_coat).startswith("舌")
+                else f"舌苔{new_coat}"
+            )
+        day_modalities["tongue"]["color_label"] = "；".join(bits)
+    if day_modalities:
+        label_bits = []
+        for key in ("face", "tongue", "stool", "urine"):
+            block = day_modalities.get(key)
+            if isinstance(block, dict) and block.get("color_label"):
+                tag = {"face": "臉", "tongue": "舌", "stool": "大便", "urine": "尿尿"}[key]
+                label_bits.append(f"{tag}：{block['color_label']}")
+        if day_modalities.get("pulse"):
+            label_bits.append("脈：已測")
+        if label_bits:
+            color_label = "／".join(label_bits)
+            organ_health["day_modalities"] = day_modalities
+
+    consensus_notes = list(consensus.get("notes") or [])
+    all_findings = findings + stool_urine_findings + text_notes + pulse_notes + consensus_notes
     if not female:
         all_findings = [item for item in all_findings if "子宮" not in str(item)]
     if not all_findings:
