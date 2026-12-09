@@ -957,16 +957,12 @@ dialog {
 }
 .body-map {
   position: relative;
-  max-width: min(720px, 100%);
+  max-width: 420px;
   margin: 12px auto;
-  /* Side gutters hold callouts so labels never sit on organs. */
-  padding: 0 clamp(100px, 23vw, 168px);
-  box-sizing: border-box;
 }
 .body-figure {
   position: relative;
-  max-width: 420px;
-  margin: 0 auto;
+  width: 100%;
 }
 .body-map img#body-img {
   width: 100%;
@@ -1007,20 +1003,21 @@ dialog {
 }
 .sticker-label.sticker-label-side {
   transform: translateY(-50%);
-  /* Stay inside the padded gutter; never spill onto the torso. */
+  /* Close callouts on figure margins; text stays in the color box. */
   width: max-content;
-  max-width: calc(clamp(100px, 23vw, 168px) - 10px);
+  max-width: 32%;
   white-space: normal;
   overflow-wrap: anywhere;
   word-break: break-word;
+  background: rgba(255, 253, 248, 0.94);
 }
 .sticker-label.sticker-label-side.side-left {
-  left: 4px;
+  left: 2%;
   right: auto;
   text-align: left;
 }
 .sticker-label.sticker-label-side.side-right {
-  right: 4px;
+  right: 2%;
   left: auto;
   text-align: right;
 }

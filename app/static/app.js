@@ -874,7 +874,7 @@ function drawOrgans(result) {
     });
   });
 
-  // Always place labels in side gutters with leader lines (all langs).
+  // Side callouts on figure margins with short leaders (zh/en/ja/ko).
   if (labelEntries.length) {
     placeOrganSideLabels(mapEl, labelHost, svg, labelEntries);
   }

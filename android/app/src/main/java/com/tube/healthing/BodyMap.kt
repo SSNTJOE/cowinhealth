@@ -303,7 +303,7 @@ fun applyBodyOverlays(
             container.addView(img, lp)
         }
 
-        // One label per organ key; always side gutters (zh/en/ja/ko).
+        // One label per organ key; close callouts on figure margins (zh/en/ja/ko).
         val byKey = linkedMapOf<String, MutableList<OrganSpot>>()
         decoded.forEach { item ->
             byKey.getOrPut(item.spot.key) { mutableListOf() }.add(item.spot)
@@ -318,14 +318,10 @@ fun applyBodyOverlays(
         val sidePad = TypedValue.applyDimension(
             TypedValue.COMPLEX_UNIT_DIP, 4f, ctx.resources.displayMetrics
         )
-        val gutter = (ox - sidePad).coerceAtLeast(
-            TypedValue.applyDimension(
-                TypedValue.COMPLEX_UNIT_DIP, 72f, ctx.resources.displayMetrics
-            )
-        )
-        val maxLabelW = (gutter - sidePad).toInt()
+        // Keep callouts near the body margins (~32% width), not in a wide gutter.
+        val maxLabelW = (w * 0.32f).toInt()
             .coerceAtLeast(56)
-            .coerceAtMost((cw * 0.28f).toInt())
+            .coerceAtMost((w * 0.38f).toInt().coerceAtLeast(56))
         val gapPx = TypedValue.applyDimension(
             TypedValue.COMPLEX_UNIT_DIP, 6f, ctx.resources.displayMetrics
         )
@@ -364,7 +360,7 @@ fun applyBodyOverlays(
                     text = plan.text
                     textSize = 10f
                     setTextColor(Color.parseColor("#212121"))
-                    setBackgroundColor(Color.parseColor("#E6FFFFFF"))
+                    setBackgroundColor(Color.parseColor("#F0FFFDF8"))
                     setPadding(10, 4, 10, 4)
                     maxWidth = maxLabelW
                     elevation = 2f
@@ -379,10 +375,15 @@ fun applyBodyOverlays(
                     oy,
                     (oy + h - lh).coerceAtLeast(oy)
                 )
-                label.x = if (isLeft) sidePad else (cw - lw - sidePad)
+                // Sit on the figure's left/right margin, not a distant outer gutter.
+                label.x = if (isLeft) {
+                    ox + sidePad
+                } else {
+                    ox + w - lw - sidePad
+                }
                 label.y = ly
                 pendingLabels.add(label)
-                val fromX = if (isLeft) sidePad + lw else (cw - sidePad - lw)
+                val fromX = if (isLeft) label.x + lw else label.x
                 val fromY = ly + lh / 2f
                 val target = if (isLeft) {
                     plan.spots.minByOrNull { it.x } ?: plan.spots.first()

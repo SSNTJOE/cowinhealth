@@ -1,4 +1,4 @@
-/* Smoke: always-side organ label packing helpers (mirrors app.js). */
+/* Smoke: close side-callout packing helpers (mirrors app.js). */
 function packSideLabelYsPx(items, mapH, gapPx) {
   if (!items.length || mapH < 1) return;
   items.sort((a, b) => a.ay - b.ay);
@@ -57,7 +57,7 @@ for (let i = 1; i < denseKo.length; i += 1) {
   if (gap < 5.5) throw new Error("ko side labels overlap");
 }
 
-console.log("organ label always-side helpers ok", {
+console.log("organ label close-callout helpers ok", {
   enYs: denseEn.map((p) => Math.round(p.labelYpx)),
   koYs: denseKo.map((p) => Math.round(p.labelYpx)),
 });
