@@ -16,6 +16,9 @@ object HealthFlags {
         "腎臟病",
         "肝病",
         "高血壓",
+        "心臟病",
+        "肺病",
+        "胃病",
         "服用抗凝血劑",
     )
 
@@ -26,6 +29,9 @@ object HealthFlags {
         "腎臟病" to mapOf("en" to "Kidney disease", "ja" to "腎臓病", "ko" to "신장병"),
         "肝病" to mapOf("en" to "Liver disease", "ja" to "肝疾患", "ko" to "간질환"),
         "高血壓" to mapOf("en" to "Hypertension", "ja" to "高血圧", "ko" to "고혈압"),
+        "心臟病" to mapOf("en" to "Heart disease", "ja" to "心臓病", "ko" to "심장병"),
+        "肺病" to mapOf("en" to "Lung disease", "ja" to "肺疾患", "ko" to "폐질환"),
+        "胃病" to mapOf("en" to "Stomach disease", "ja" to "胃疾患", "ko" to "위질환"),
         "服用抗凝血劑" to mapOf(
             "en" to "Taking anticoagulants",
             "ja" to "抗凝固薬を服用中",

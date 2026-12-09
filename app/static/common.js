@@ -92,7 +92,18 @@ function authCaptchaFields() {
   };
 }
 
-let CONDITION_OPTIONS = ["糖尿病", "中風", "痛風", "腎臟病", "肝病", "高血壓", "服用抗凝血劑"];
+let CONDITION_OPTIONS = [
+  "糖尿病",
+  "中風",
+  "痛風",
+  "腎臟病",
+  "肝病",
+  "高血壓",
+  "心臟病",
+  "肺病",
+  "胃病",
+  "服用抗凝血劑",
+];
 
 /** Builtin display labels (zh value → en/ja/ko) when /api/flags is empty or stuck on zh. */
 const CONDITION_I18N = {
@@ -102,6 +113,9 @@ const CONDITION_I18N = {
   腎臟病: { en: "Kidney disease", ja: "腎臓病", ko: "신장병" },
   肝病: { en: "Liver disease", ja: "肝疾患", ko: "간질환" },
   高血壓: { en: "Hypertension", ja: "高血圧", ko: "고혈압" },
+  心臟病: { en: "Heart disease", ja: "心臓病", ko: "심장병" },
+  肺病: { en: "Lung disease", ja: "肺疾患", ko: "폐질환" },
+  胃病: { en: "Stomach disease", ja: "胃疾患", ko: "위질환" },
   服用抗凝血劑: {
     en: "Taking anticoagulants",
     ja: "抗凝固薬を服用中",
