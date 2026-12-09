@@ -1,9 +1,12 @@
 {
-  "version": 1,
-  "fitted_at": "2026-12-07T18:49:25+08:00",
+  "version": 2,
+  "fitted_at": "2026-12-09T20:01:17+08:00",
   "reference": {
-    "camera": "pc",
-    "kelvin": 4200
+    "kind": "face_normal_lab",
+    "L": 70.0,
+    "a_star": 7.5,
+    "b_star": -8.0,
+    "note": "Phase 3 F: face micro-adjust targets locked FACE_NORMAL_LAB, not PC-4200 cold anchor"
   },
   "devices": {
     "chrome:windows": {
@@ -61,7 +64,13 @@
           }
         }
       },
-      "modality_lab_offset": {}
+      "modality_lab_offset": {
+        "face": {
+          "L": -4.299999999999997,
+          "a_star": 1.0,
+          "b_star": 7.9
+        }
+      }
     },
     "pc": {
       "camera_kind": "pc",
@@ -118,7 +127,13 @@
           }
         }
       },
-      "modality_lab_offset": {}
+      "modality_lab_offset": {
+        "face": {
+          "L": -4.299999999999997,
+          "a_star": 1.0,
+          "b_star": 7.9
+        }
+      }
     },
     "android:vivo-V2514": {
       "camera_kind": "phone",
@@ -177,9 +192,9 @@
       },
       "modality_lab_offset": {
         "face": {
-          "L": -3.299999999999997,
-          "a_star": -0.5333333333333314,
-          "b_star": -1.4000000000000021
+          "L": -2.799999999999997,
+          "a_star": -3.5999999999999996,
+          "b_star": 2.6999999999999993
         },
         "tongue": {
           "L": -9.36666666666666,
@@ -250,9 +265,9 @@
       },
       "modality_lab_offset": {
         "face": {
-          "L": -3.299999999999997,
-          "a_star": -0.5333333333333314,
-          "b_star": -1.4000000000000021
+          "L": -2.799999999999997,
+          "a_star": -3.5999999999999996,
+          "b_star": 2.6999999999999993
         },
         "tongue": {
           "L": -9.36666666666666,
@@ -282,6 +297,18 @@
       "L": -10.166666666666671,
       "a_star": 1.0333333333333332,
       "b_star": -5.833333333333334
+    }
+  },
+  "face_to_normal_by_camera": {
+    "pc": {
+      "L": -4.299999999999997,
+      "a_star": 1.0,
+      "b_star": 7.9
+    },
+    "phone": {
+      "L": -2.799999999999997,
+      "a_star": -3.5999999999999996,
+      "b_star": 2.6999999999999993
     }
   },
   "summary": {
@@ -329,7 +356,8 @@
   },
   "invented": false,
   "excluded_confounders": [],
-  "note": "Re-fitted from docs/color-temp-verify-log.csv (all 6 PC/phone×kelvin verify rounds). Chocolate confounder ignored per user correction — tongue included. Within-camera kelvin centering toward each camera's 4200 verify Lab; phone→PC modality offsets from verify means.",
+  "chocolate_confounder": false,
+  "note": "Phase 3 F re-fit from docs/color-temp-verify-log.csv (6 PC/phone×kelvin verify rounds). Face targets locked FACE_NORMAL_LAB (70, 7.5, −8) — not old PC-4200 cold anchor. Within-camera kelvin centering toward each camera's 4200 Lab; face modality pull to FACE_NORMAL; tongue/coating keep phone→PC. Chocolate confounder ignored — tongue included.",
   "source": "verify_rounds",
-  "chocolate_confounder": false
+  "phase": "phase3_f_face_normal"
 }

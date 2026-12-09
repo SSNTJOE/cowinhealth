@@ -337,6 +337,10 @@ def summarize_batches(rows: list[dict[str, Any]] | None = None, csv_path: Path |
 DEFAULT_COEFF_PATH = Path("docs") / "color-temp-micro-adjust.json"
 MAX_LAB_OFFSET = {"L": 25.0, "a_star": 12.0, "b_star": 12.0}
 
+# Locked Phase 1+2 camera-gamut face normal (not the old PC-4200 cold anchor).
+# Micro-adjust face offsets pull every PC/phone×kelvin shoot toward this Lab.
+FACE_NORMAL_LAB_TARGET: tuple[float, float, float] = (70.0, 7.5, -8.0)
+
 
 def _float_or_none(value: Any) -> float | None:
     if value is None or value == "":
@@ -403,7 +407,11 @@ def fit_micro_adjustments(
     """Fit Lab micro-offsets from capture log once PC+phone 3-kelvin batches exist.
 
     1) Within each camera: pull each kelvin toward that camera's 4200K (or mean) Lab.
-    2) Cross-camera: pull phone modality means toward PC means.
+    2) Face modality: pull each camera's 4200 (or mean) face Lab toward locked
+       FACE_NORMAL_LAB_TARGET (70, 7.5, −8) — not the old PC-4200 cold anchor.
+    3) Tongue/coating: pull phone modality means toward PC means (unchanged).
+    Chocolate / food-stain: tongue excluded only on explicit food-stain flags;
+    "ignore chocolate" / "tongue included" keeps tongue in the fit (HIRE-56 policy).
     Coefficients are fitted from logged samples — not invented a priori.
     """
     rows = list(rows if rows is not None else read_log_rows(csv_path))
@@ -463,7 +471,14 @@ def fit_micro_adjustments(
         if row.get("device_key") and cam not in device_by_camera:
             device_by_camera[cam] = str(row.get("device_key"))
 
+    face_target = {
+        "L": FACE_NORMAL_LAB_TARGET[0],
+        "a_star": FACE_NORMAL_LAB_TARGET[1],
+        "b_star": FACE_NORMAL_LAB_TARGET[2],
+    }
+
     devices: dict[str, Any] = {}
+    camera_face_ref: dict[str, dict[str, float]] = {}
     for cam, by_mod in indexed.items():
         device_key = device_by_camera.get(cam) or cam
         kelvin_lab_offset: dict[str, dict[str, dict[str, float]]] = {}
@@ -475,6 +490,8 @@ def fit_micro_adjustments(
                 ref_lab = {"L": ref[0], "a_star": ref[1], "b_star": ref[2]}
             else:
                 ref_lab = ref
+            if mod == "face":
+                camera_face_ref[cam] = dict(ref_lab)
             for kelvin, lab in by_k.items():
                 offset = _clamp_offset(
                     {
@@ -484,16 +501,27 @@ def fit_micro_adjustments(
                     }
                 )
                 kelvin_lab_offset.setdefault(str(kelvin), {})[mod] = offset
+        # Face → locked FACE_NORMAL; tongue/coating modality offsets filled below for phone.
+        modality_lab_offset: dict[str, dict[str, float]] = {}
+        face_ref = camera_face_ref.get(cam)
+        if face_ref:
+            modality_lab_offset["face"] = _clamp_offset(
+                {
+                    "L": face_target["L"] - face_ref["L"],
+                    "a_star": face_target["a_star"] - face_ref["a_star"],
+                    "b_star": face_target["b_star"] - face_ref["b_star"],
+                }
+            )
         entry: dict[str, Any] = {
             "camera_kind": cam,
             "kelvin_lab_offset": kelvin_lab_offset,
-            "modality_lab_offset": {},
+            "modality_lab_offset": modality_lab_offset,
         }
         devices[device_key] = entry
         # Also alias by camera_kind for lookup fallback.
         devices.setdefault(cam, entry)
 
-    # Cross-camera: phone → PC mean Lab per modality.
+    # Tongue/coating cross-camera: phone → PC mean Lab (face already absolute → FACE_NORMAL).
     phone_to_pc: dict[str, dict[str, float]] = {}
     for mod in MODALITIES:
         pc_points = list(((indexed.get("pc") or {}).get(mod) or {}).values())
@@ -502,6 +530,16 @@ def fit_micro_adjustments(
         pc_mean = _mean_lab(pc_points)
         phone_mean = _mean_lab(phone_points)
         if not pc_mean or not phone_mean:
+            continue
+        if mod == "face":
+            # Report phone→PC face delta for diagnostics; runtime uses FACE_NORMAL pull.
+            phone_to_pc[mod] = _clamp_offset(
+                {
+                    "L": pc_mean["L"] - phone_mean["L"],
+                    "a_star": pc_mean["a_star"] - phone_mean["a_star"],
+                    "b_star": pc_mean["b_star"] - phone_mean["b_star"],
+                }
+            )
             continue
         phone_to_pc[mod] = _clamp_offset(
             {
@@ -512,22 +550,45 @@ def fit_micro_adjustments(
         )
     for key, entry in list(devices.items()):
         if entry.get("camera_kind") == "phone" or key == "phone" or str(key).startswith("android:"):
-            entry["modality_lab_offset"] = phone_to_pc
+            mod_off = dict(entry.get("modality_lab_offset") or {})
+            for mod in ("tongue", "coating"):
+                if mod in phone_to_pc:
+                    mod_off[mod] = phone_to_pc[mod]
+            entry["modality_lab_offset"] = mod_off
 
     payload = {
-        "version": 1,
+        "version": 2,
         "fitted_at": datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds"),
-        "reference": {"camera": "pc", "kelvin": 4200},
+        "reference": {
+            "kind": "face_normal_lab",
+            "L": face_target["L"],
+            "a_star": face_target["a_star"],
+            "b_star": face_target["b_star"],
+            "note": "Phase 3 F: face micro-adjust targets locked FACE_NORMAL_LAB, not PC-4200 cold anchor",
+        },
         "devices": devices,
         "phone_to_pc_modality_offset": phone_to_pc,
+        "face_to_normal_by_camera": {
+            cam: _clamp_offset(
+                {
+                    "L": face_target["L"] - ref["L"],
+                    "a_star": face_target["a_star"] - ref["a_star"],
+                    "b_star": face_target["b_star"] - ref["b_star"],
+                }
+            )
+            for cam, ref in camera_face_ref.items()
+        },
         "summary": summary,
         "invented": False,
         "excluded_confounders": excluded_confounders,
+        "chocolate_confounder": False,
         "note": (
-            "Fitted from docs/color-temp-calib-log.csv: within-camera kelvin centering "
-            "toward 4200K, plus phone→PC modality Lab offsets."
+            "Fitted toward FACE_NORMAL_LAB (70, 7.5, −8): within-camera kelvin centering "
+            "toward each camera's 4200 Lab, plus face modality pull to locked face normal; "
+            "tongue/coating keep phone→PC modality offsets. "
+            "Chocolate confounder ignored — tongue included unless explicit food-stain flag."
             + (
-                " Skipped food-stained/chocolate tongue rows; prefer face+coating."
+                " Skipped explicit food-stained tongue rows."
                 if excluded_confounders
                 else ""
             )
@@ -687,9 +748,21 @@ def reference_lab_for_modality(
     *,
     csv_path: Path | None = None,
 ) -> tuple[float, float, float] | None:
-    """PC 4200K baseline Lab for a modality (micro-adjust target)."""
+    """Reference Lab for verify ΔE (face → FACE_NORMAL; tongue/coating → PC 4200)."""
+    if modality == "face":
+        return FACE_NORMAL_LAB_TARGET
     base = baseline_lab_for("pc", 4200, modality, csv_path=csv_path)
     if not base:
+        # Fall back to verify PC-4200 row when calib baseline is absent.
+        for row in read_log_rows(Path("docs") / "color-temp-verify-log.csv"):
+            if (
+                row.get("camera_kind") == "pc"
+                and str(row.get("kelvin_announced")) == "4200"
+                and row.get("modality") == modality
+            ):
+                lab = _lab_tuple(row)
+                if lab is not None:
+                    return lab
         return None
     lab = base["lab"]
     return float(lab["L"]), float(lab["a_star"]), float(lab["b_star"])
@@ -708,7 +781,8 @@ def compare_verify_rows(
     """Compare a verify round to baseline + micro-adjust expectations.
 
     Does not write new coefficients. Sets `refit_suggested` when adjusted ΔE vs
-    PC-4200 reference exceeds `refit_hint_de` on non-confounded modalities.
+    face FACE_NORMAL (or tongue/coating PC-4200) exceeds `refit_hint_de` on
+    non-confounded modalities.
     """
     comparisons: list[dict[str, Any]] = []
     hint_mods: list[str] = []
@@ -756,6 +830,7 @@ def compare_verify_rows(
         )
         if suggest:
             hint_mods.append(mod)
+        ref_label = "face_normal_lab" if mod == "face" else "pc_4200"
         comparisons.append(
             {
                 "modality": mod,
@@ -773,6 +848,12 @@ def compare_verify_rows(
                     "judgment_label": (baseline or {}).get("judgment_label"),
                     "lab": (baseline or {}).get("lab"),
                 },
+                "reference": (
+                    {"kind": ref_label, "L": ref[0], "a_star": ref[1], "b_star": ref[2]}
+                    if ref
+                    else None
+                ),
+                # Backward-compatible alias used by older verify summaries.
                 "reference_pc_4200": (
                     {"L": ref[0], "a_star": ref[1], "b_star": ref[2]} if ref else None
                 ),
@@ -797,7 +878,7 @@ def compare_verify_rows(
             + (
                 f"Adjusted ΔE≥{refit_hint_de} on {', '.join(hint_mods)} — consider refit only if repeated."
                 if hint_mods
-                else "Within soft gate vs PC-4200 after micro-adjust (or confounded tongue skipped)."
+                else "Within soft gate vs FACE_NORMAL (face) / PC-4200 (tongue·coating) after micro-adjust."
             )
         ),
     }
