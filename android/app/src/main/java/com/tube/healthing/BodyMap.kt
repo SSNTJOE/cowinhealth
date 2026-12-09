@@ -3,9 +3,14 @@ package com.tube.healthing
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PointF
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.GridLayout
@@ -132,6 +137,111 @@ fun decodeMediaBitmap(
     return null
 }
 
+/** Leader lines from side callouts to organ anchors. */
+private class OrganLeaderView(context: Context) : View(context) {
+    data class Segment(val from: PointF, val to: PointF)
+
+    var segments: List<Segment> = emptyList()
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#546E7A")
+        strokeWidth = TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP, 1.2f, resources.displayMetrics
+        )
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val arrowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#546E7A")
+        style = Paint.Style.FILL
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val arrowLen = TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP, 7f, resources.displayMetrics
+        )
+        segments.forEach { seg ->
+            canvas.drawLine(seg.from.x, seg.from.y, seg.to.x, seg.to.y, linePaint)
+            val dx = seg.to.x - seg.from.x
+            val dy = seg.to.y - seg.from.y
+            val len = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
+            if (len < 1f) return@forEach
+            val ux = dx / len
+            val uy = dy / len
+            val px = -uy
+            val py = ux
+            val path = Path()
+            path.moveTo(seg.to.x, seg.to.y)
+            path.lineTo(
+                seg.to.x - ux * arrowLen + px * arrowLen * 0.45f,
+                seg.to.y - uy * arrowLen + py * arrowLen * 0.45f
+            )
+            path.lineTo(
+                seg.to.x - ux * arrowLen - px * arrowLen * 0.45f,
+                seg.to.y - uy * arrowLen - py * arrowLen * 0.45f
+            )
+            path.close()
+            canvas.drawPath(path, arrowPaint)
+        }
+    }
+}
+
+private data class OrganLabelPlan(
+    val key: String,
+    val text: String,
+    val spots: List<OrganSpot>,
+    val ax: Float,
+    val ay: Float,
+)
+
+private data class SideLabelSlot(
+    val plan: OrganLabelPlan,
+    val heightPx: Float,
+    var yPx: Float,
+)
+
+private fun packSideLabelYsPx(
+    items: MutableList<SideLabelSlot>,
+    mapH: Float,
+    gapPx: Float,
+) {
+    if (items.isEmpty() || mapH <= 1f) return
+    items.sortBy { it.plan.ay }
+    val minY = 8f
+    val maxY = mapH - 8f
+    var prevBottom = -Float.MAX_VALUE
+    for (i in items.indices) {
+        val h = items[i].heightPx.coerceAtLeast(16f)
+        var y = (items[i].plan.ay * mapH).coerceIn(minY + h / 2f, maxY - h / 2f)
+        if (y - h / 2f < prevBottom + gapPx) {
+            y = prevBottom + gapPx + h / 2f
+        }
+        items[i].yPx = y
+        prevBottom = y + h / 2f
+    }
+    var overflow = prevBottom + 4f - mapH
+    if (overflow > 0f) {
+        for (i in items.lastIndex downTo 0) {
+            if (overflow <= 0f) break
+            val h = items[i].heightPx.coerceAtLeast(16f)
+            val minCenter = minY + h / 2f
+            val shift = minOf(overflow, maxOf(0f, items[i].yPx - minCenter))
+            items[i].yPx -= shift
+            overflow -= shift
+        }
+    }
+    for (i in 1 until items.size) {
+        val prev = items[i - 1]
+        val cur = items[i]
+        val need = prev.yPx + prev.heightPx / 2f + gapPx + cur.heightPx / 2f
+        if (cur.yPx < need) cur.yPx = need
+    }
+}
+
 fun applyBodyOverlays(
     container: FrameLayout,
     bodyView: ImageView,
@@ -139,10 +249,12 @@ fun applyBodyOverlays(
     scores: JSONObject?,
     female: Boolean,
     mediaUrl: (String) -> String,
-    client: OkHttpClient
+    client: OkHttpClient,
+    patterns: JSONObject? = null,
+    lang: String = "zh",
 ) {
     fun clearPins() {
-        val toRemove = mutableListOf<android.view.View>()
+        val toRemove = mutableListOf<View>()
         for (i in 0 until container.childCount) {
             val child = container.getChildAt(i)
             if (child !== bodyView) toRemove.add(child)
@@ -156,7 +268,8 @@ fun applyBodyOverlays(
     }
 
     // Decode stickers off the UI thread, then place on UI thread (same overlay keys as web).
-    val decoded = mutableListOf<Triple<OrganSpot, Bitmap, Float>>()
+    data class DecodedSpot(val spot: OrganSpot, val bmp: Bitmap, val alpha: Float)
+    val decoded = mutableListOf<DecodedSpot>()
     ORGAN_SPOTS.forEach { spot ->
         if (spot.femaleOnly && !female) return@forEach
         val file = overlays.optString(spot.key, "")
@@ -164,34 +277,154 @@ fun applyBodyOverlays(
         val score = scores?.optInt(spot.key + "_score", -1) ?: -1
         val alpha = syndromeStickerAlpha(file, if (score < 0) null else score) ?: return@forEach
         val bmp = decodeMediaBitmap(container.context, file, mediaUrl, client) ?: return@forEach
-        decoded.add(Triple(spot, bmp, alpha))
+        decoded.add(DecodedSpot(spot, bmp, alpha))
     }
 
     fun place() {
+        val cw = container.width
         val w = bodyView.width
         val h = bodyView.height
-        if (w == 0 || h == 0) {
+        if (cw == 0 || w == 0 || h == 0) {
             bodyView.post { place() }
             return
         }
         clearPins()
         val ctx = container.context
-        decoded.forEach { (spot, bmp, alpha) ->
-            val size = (w * 0.13f).toInt().coerceAtLeast(24)
+        // Allow side callouts on figure margins (match web organ-side-labels).
+        container.clipChildren = false
+        container.clipToPadding = false
+        val ox = bodyView.x
+        val oy = bodyView.y
+        val size = (w * 0.13f).toInt().coerceAtLeast(24)
+        decoded.forEach { item ->
             val img = ImageView(ctx)
-            img.setImageBitmap(bmp)
+            img.setImageBitmap(item.bmp)
             img.adjustViewBounds = true
-            img.alpha = alpha
+            img.alpha = item.alpha
             img.setBackgroundColor(Color.TRANSPARENT)
             val lp = FrameLayout.LayoutParams(size, size)
-            img.x = w * spot.x - size / 2f
-            img.y = h * spot.y - size / 2f
+            img.x = ox + w * item.spot.x - size / 2f
+            img.y = oy + h * item.spot.y - size / 2f
             container.addView(img, lp)
-            val label = TextView(ctx)
-            label.text = UiLang.organName(ctx, spot.key)
-            label.textSize = 10f
-            label.x = w * spot.x - 20
-            label.y = h * spot.y + size / 3f
+        }
+
+        // One label per organ key; close callouts on figure margins (zh/en/ja/ko).
+        val byKey = linkedMapOf<String, MutableList<OrganSpot>>()
+        decoded.forEach { item ->
+            byKey.getOrPut(item.spot.key) { mutableListOf() }.add(item.spot)
+        }
+        val plans = byKey.map { (key, spots) ->
+            val ax = spots.map { it.x }.average().toFloat()
+            val ay = spots.map { it.y }.average().toFloat()
+            val meta = ORGAN_SCORE_META.firstOrNull { it.key == key }
+            val rawPattern = when {
+                meta != null && patterns != null -> patterns.optString(meta.patternKey, "").trim()
+                patterns != null -> patterns.optString("${key}_pattern", "").trim()
+                else -> ""
+            }
+            val score = scores?.optInt("${key}_score", -1)?.takeIf { it >= 0 }
+            val patternLoc = patternDisplayLabel(score, rawPattern, lang)
+            val name = UiLang.organName(ctx, key)
+            val text = if (patternLoc.isNotBlank()) "$name · $patternLoc" else name
+            OrganLabelPlan(key, text, spots, ax, ay)
+        }
+        if (plans.isEmpty()) return
+
+        val sidePad = TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP, 4f, ctx.resources.displayMetrics
+        )
+        // Keep callouts near the body margins (~32% width), not in a wide gutter.
+        val maxLabelW = (w * 0.32f).toInt()
+            .coerceAtLeast(56)
+            .coerceAtMost((w * 0.38f).toInt().coerceAtLeast(56))
+        val gapPx = TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP, 6f, ctx.resources.displayMetrics
+        )
+        val mapH = h.toFloat().coerceAtLeast(1f)
+
+        val left = mutableListOf<SideLabelSlot>()
+        val right = mutableListOf<SideLabelSlot>()
+        plans.forEach { plan ->
+            val probe = TextView(ctx).apply {
+                text = plan.text
+                textSize = 10f
+                setPadding(10, 4, 10, 4)
+                maxWidth = maxLabelW
+            }
+            probe.measure(
+                View.MeasureSpec.makeMeasureSpec(maxLabelW, View.MeasureSpec.AT_MOST),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            )
+            val slot = SideLabelSlot(
+                plan,
+                probe.measuredHeight.toFloat().coerceAtLeast(16f),
+                0f
+            )
+            if (plan.ax < 0.5f) left.add(slot) else right.add(slot)
+        }
+        packSideLabelYsPx(left, mapH, gapPx)
+        packSideLabelYsPx(right, mapH, gapPx)
+
+        val segments = mutableListOf<OrganLeaderView.Segment>()
+        val pendingLabels = mutableListOf<TextView>()
+
+        fun prepareSide(list: List<SideLabelSlot>, isLeft: Boolean) {
+            list.forEach { slot ->
+                val plan = slot.plan
+                val label = TextView(ctx).apply {
+                    text = plan.text
+                    textSize = 10f
+                    setTextColor(Color.parseColor("#212121"))
+                    setBackgroundColor(Color.parseColor("#F0FFFDF8"))
+                    setPadding(10, 4, 10, 4)
+                    maxWidth = maxLabelW
+                    elevation = 2f
+                }
+                label.measure(
+                    View.MeasureSpec.makeMeasureSpec(maxLabelW, View.MeasureSpec.AT_MOST),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+                )
+                val lw = label.measuredWidth
+                val lh = label.measuredHeight
+                val ly = (oy + slot.yPx - lh / 2f).coerceIn(
+                    oy,
+                    (oy + h - lh).coerceAtLeast(oy)
+                )
+                // Sit on the figure's left/right margin, not a distant outer gutter.
+                label.x = if (isLeft) {
+                    ox + sidePad
+                } else {
+                    ox + w - lw - sidePad
+                }
+                label.y = ly
+                pendingLabels.add(label)
+                val fromX = if (isLeft) label.x + lw else label.x
+                val fromY = ly + lh / 2f
+                val target = if (isLeft) {
+                    plan.spots.minByOrNull { it.x } ?: plan.spots.first()
+                } else {
+                    plan.spots.maxByOrNull { it.x } ?: plan.spots.first()
+                }
+                segments.add(
+                    OrganLeaderView.Segment(
+                        PointF(fromX, fromY),
+                        PointF(ox + w * target.x, oy + h * target.y)
+                    )
+                )
+            }
+        }
+        prepareSide(left, true)
+        prepareSide(right, false)
+
+        val leaders = OrganLeaderView(ctx).apply { this.segments = segments }
+        container.addView(
+            leaders,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+        pendingLabels.forEach { label ->
             container.addView(
                 label,
                 ViewGroup.LayoutParams(
@@ -381,7 +614,7 @@ fun buildSessionSummary(
     fun L(text: String): String = TcmI18n.localize(text, lang)
 
     val lines = mutableListOf<String>()
-    lines.add(L("以下為今日累積檢測（同一天內換拍只更新該項）。教學示範，非診斷。"))
+    lines.add(L("教學示範，非診斷。"))
 
     val health = json.optJSONObject("organ_health")
     val sourceKeys = health?.optJSONArray("source_keys")
@@ -515,37 +748,57 @@ fun isTongueRegionalFinding(text: String): Boolean {
     return false
 }
 
-/** Short face color conclusion only (bias / lip), no cell or Lab teaching prose. */
-fun faceFinalConclusions(json: JSONObject): List<String> {
-    val out = mutableListOf<String>()
+private fun isFaceGateJargon(text: String): Boolean {
+    val s = text.trim()
+    if (s.isBlank()) return false
+    return listOf("門檻", "對比", "擴散", "訊號", "未達", "局部對比").any { s.contains(it) }
+}
+
+/** Prefer organ summary (肺實熱、腸胃實熱…) over bare bias / gate jargon. */
+private fun faceSummaryLabel(json: JSONObject): String {
     val faceGrid = json.optJSONObject("face_grid")
     val complexion = faceGrid?.optJSONObject("complexion")
         ?: json.optJSONObject("complexion")
-    val bias = complexion?.optString("bias")?.trim().orEmpty()
-    if (bias.isNotBlank() && bias != "基本色" && bias != "色差基準") {
-        out.add("臉色：${stripColorMeasurementProse(bias)}")
-    } else {
-        val dm = json.optJSONObject("organ_health")?.optJSONObject("day_modalities")
-            ?: json.optJSONObject("day_modalities")
-        val label = dm?.optJSONObject("face")?.optString("color_label")?.trim().orEmpty()
-        when {
-            label.isBlank() -> Unit
-            label == "臉色已測" || label == "已測" -> out.add("臉色：已測")
-            !isFaceOrTongueColorDetail(label) && label.length <= 24 -> {
-                out.add(if (label.startsWith("臉")) label else "臉色：$label")
-            }
-            else -> {
-                // Pull a short TCM bias token from a long teaching label when possible.
-                val token = listOf("實熱", "實寒", "虛熱", "虛寒", "濕氣", "血瘀")
-                    .firstOrNull { label.contains(it) }
-                if (token != null) out.add("臉色：$token")
-            }
-        }
+    val organSummary = complexion?.optString("organ_summary")?.trim().orEmpty()
+    val interp = stripColorMeasurementProse(
+        complexion?.optString("interpretation")?.trim().orEmpty()
+    )
+    val bias = stripColorMeasurementProse(complexion?.optString("bias")?.trim().orEmpty())
+    val dm = json.optJSONObject("organ_health")?.optJSONObject("day_modalities")
+        ?: json.optJSONObject("day_modalities")
+    val label = stripColorMeasurementProse(
+        dm?.optJSONObject("face")?.optString("color_label")?.trim().orEmpty()
+    )
+    val candidates = listOf(organSummary, interp, label, bias)
+        .map { it.trim() }
+        .filter { it.isNotBlank() }
+        .filter { !isFaceGateJargon(it) }
+        .filter { it != "基本色" && it != "色差基準" && it != "臉色基準" }
+    val hit = candidates.firstOrNull { candidate ->
+        candidate == "未見明顯偏色" ||
+            candidate == "未見全臉色偏" ||
+            candidate == "臉色已測" ||
+            candidate == "已測" ||
+            candidate.length <= 48
+    } ?: candidates.firstOrNull()
+    return when {
+        hit.isNullOrBlank() -> ""
+        hit == "臉色已測" || hit == "已測" -> "已測"
+        else -> hit.removePrefix("臉色：").removePrefix("臉：").trim()
+    }
+}
+
+/** Short face color conclusion only (organ summary / bias / lip), no cell or Lab teaching prose. */
+fun faceFinalConclusions(json: JSONObject): List<String> {
+    val out = mutableListOf<String>()
+    val summary = faceSummaryLabel(json)
+    if (summary.isNotBlank()) {
+        out.add(if (summary.startsWith("臉")) summary else "臉：$summary")
     }
     val lip = json.optJSONObject("region_colors")?.optString("lip_color")?.trim().orEmpty()
     if (lip.isNotBlank()) {
         val short = stripColorMeasurementProse(lip.removePrefix("唇").trim())
-        if (short.isNotBlank()) out.add("唇：$short")
+        if (short.isNotBlank() && !isFaceGateJargon(short)) out.add("唇：$short")
     }
     return out
 }
