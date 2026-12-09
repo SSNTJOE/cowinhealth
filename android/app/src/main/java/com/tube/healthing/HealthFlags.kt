@@ -41,8 +41,8 @@ object HealthFlags {
 
     // Offline fallback values (zh). Live labels come from GET /api/flags?lang=.
     val ALLERGIES = listOf(
-        "蝦蟹", "魚", "芒果", "花生", "堅果", "雞蛋", "牛奶",
-        "優格", "南瓜", "味噌", "夏威夷豆", "大麥", "奶油", "小麥",
+        "蝦蟹", "魚", "芒果", "花生", "堅果", "雞蛋", "牛奶", "乳糖",
+        "優格", "南瓜", "味噌", "夏威夷豆", "大麥", "奶油", "小麥", "麩質",
         "山葵", "杏仁果", "松子", "栗子", "核桃", "淡菜", "燕麥", "牡蠣",
         "白芝麻", "皮蛋", "芥末", "花生油", "芹菜", "葡萄酒", "蕎麥",
         "蛋", "蛋白", "蛋黃", "蛤蜊", "豆干", "豆漿", "豆腐", "起司",
@@ -57,6 +57,7 @@ object HealthFlags {
         "堅果" to mapOf("en" to "Tree nuts", "ja" to "ナッツ類", "ko" to "견과류"),
         "雞蛋" to mapOf("en" to "Egg", "ja" to "鶏卵", "ko" to "달걀"),
         "牛奶" to mapOf("en" to "Milk", "ja" to "牛乳", "ko" to "우유"),
+        "乳糖" to mapOf("en" to "Lactose", "ja" to "乳糖", "ko" to "유당"),
         "優格" to mapOf("en" to "Yogurt", "ja" to "ヨーグルト", "ko" to "요거트"),
         "南瓜" to mapOf("en" to "Pumpkin", "ja" to "かぼちゃ", "ko" to "호박"),
         "南瓜子" to mapOf("en" to "Pumpkin seeds", "ja" to "かぼちゃの種", "ko" to "호박씨"),
@@ -65,6 +66,7 @@ object HealthFlags {
         "大麥" to mapOf("en" to "Barley", "ja" to "オオムギ", "ko" to "보리"),
         "奶油" to mapOf("en" to "Butter", "ja" to "バター", "ko" to "버터"),
         "小麥" to mapOf("en" to "Wheat", "ja" to "コムギ", "ko" to "밀"),
+        "麩質" to mapOf("en" to "Gluten", "ja" to "グルテン", "ko" to "글루텐"),
         "山葵" to mapOf("en" to "Wasabi", "ja" to "ワサビ", "ko" to "와사비"),
         "杏仁果" to mapOf("en" to "Almond", "ja" to "アーモンド", "ko" to "아몬드"),
         "松子" to mapOf("en" to "Pine nut", "ja" to "松の実", "ko" to "잣"),
