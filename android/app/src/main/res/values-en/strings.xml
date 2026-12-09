@@ -12,6 +12,8 @@
     <string name="body_alt_girl">Female organ diagram</string>
     <string name="body_heading">Organ map (stickers only with a pattern)</string>
     <string name="body_note">Body map follows gender; stickers only for organs with a pattern. Teaching demo, not diagnosis.</string>
+    <string name="organ_map_weight">Weight</string>
+    <string name="organ_map_target_weight">Target weight</string>
     <string name="captcha">Type characters from the image (not email)</string>
     <string name="captcha_note">Image captcha (not sent to email). Type the characters in the picture; New image only refreshes it. Required for login and register.</string>
     <string name="captcha_refresh">New image</string>

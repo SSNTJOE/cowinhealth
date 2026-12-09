@@ -257,7 +257,8 @@ fun applyBodyOverlays(
         val toRemove = mutableListOf<View>()
         for (i in 0 until container.childCount) {
             val child = container.getChildAt(i)
-            if (child !== bodyView) toRemove.add(child)
+            // Keep the figure and top-left weight / target-weight labels.
+            if (child !== bodyView && child.id != R.id.bodyWeightOverlay) toRemove.add(child)
         }
         toRemove.forEach { container.removeView(it) }
     }
@@ -307,6 +308,7 @@ fun applyBodyOverlays(
             img.y = oy + h * item.spot.y - size / 2f
             container.addView(img, lp)
         }
+        container.findViewById<View>(R.id.bodyWeightOverlay)?.bringToFront()
 
         // One label per organ key; close callouts on figure margins (zh/en/ja/ko).
         val byKey = linkedMapOf<String, MutableList<OrganSpot>>()
@@ -433,6 +435,7 @@ fun applyBodyOverlays(
                 )
             )
         }
+        container.findViewById<View>(R.id.bodyWeightOverlay)?.bringToFront()
     }
     bodyView.post { place() }
 }

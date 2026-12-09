@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Health-ing</title>
-  <link rel="stylesheet" href="/static/styles.css?v=face-organ-summary1" />
+  <link rel="stylesheet" href="/static/styles.css?v=organ-map-weight1" />
 </head>
 <body>
   <div class="wrap">
@@ -323,6 +323,7 @@
         <span class="legend-item"><img src="/media/mositure.png" alt="" /><span data-i18n="legendMoisture">濕氣較重</span></span>
       </div>
       <div class="body-map" id="body-map">
+        <div id="body-weight-overlay" class="body-weight-overlay" aria-live="polite"></div>
         <div class="body-figure" id="body-figure">
           <img id="body-img" alt="五臟六腑圖" src="/media/boy-body.png" />
           <div id="organ-pins"></div>
@@ -381,7 +382,7 @@
   </dialog>
 
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
-  <script src="/static/common.js?v=face-organ-summary1"></script>
-  <script src="/static/app.js?v=face-organ-summary1"></script>
+  <script src="/static/common.js?v=organ-map-weight1"></script>
+  <script src="/static/app.js?v=organ-map-weight1"></script>
 </body>
 </html>
