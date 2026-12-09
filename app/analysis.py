@@ -14,6 +14,7 @@ from .health_flags import (
     disease_affected_organs,
 )
 from .syndrome import (
+    ORGAN_LABEL,
     ORGAN_META,
     add,
     apply_color_findings,
@@ -101,6 +102,178 @@ def sanitize_user_prose_tree(obj: Any) -> Any:
     if isinstance(obj, list):
         return [sanitize_user_prose_tree(item) for item in obj]
     return obj
+
+
+# User-facing face summary: short organ patterns only (no gate / threshold jargon).
+_FACE_GATE_JARGON = (
+    "門檻",
+    "對比",
+    "擴散",
+    "訊號",
+    "未達",
+    "教學示範",
+    "物理陰影",
+)
+_FACE_EMPTY_MEANINGS = frozenset(
+    {
+        "",
+        "未見明顯偏色",
+        "未見明顯色差",
+        "接近基本色",
+        "未見全臉色偏",
+        "基本色",
+        "臉色基準",
+        "眼色以白與黑為主",
+    }
+)
+_OVERLAY_BIAS_SHORT = {
+    "strong-hot.png": "實熱",
+    "weak-hot.png": "虛熱",
+    "strong-cold.png": "實寒",
+    "weak-cold.png": "虛寒",
+    "mositure.png": "濕氣",
+    "moisture.png": "濕氣",
+}
+_ORGAN_HIT_RE = re.compile(
+    r"(?:腸胃|脾胃|肝膽|心肺|脾腎|肝腎|心和肺|"
+    r"小腸|大腸|膀胱|子宮|肺|心|肝|膽|脾|胃|腎)"
+    r"(?:實熱|虛熱|實寒|虛寒|寒濕|濕熱|濕氣|陰虛|陽虛|血虛|火|寒凝)?"
+)
+
+
+def _is_face_gate_jargon(text: str) -> bool:
+    s = str(text or "")
+    return any(token in s for token in _FACE_GATE_JARGON)
+
+
+def _short_organ_hit(text: str) -> str | None:
+    """Extract a brief organ-pattern phrase for user UI, or None."""
+    s = strip_color_measurement_prose(str(text or "")).strip()
+    if not s or s in _FACE_EMPTY_MEANINGS or _is_face_gate_jargon(s):
+        return None
+    if "→" in s:
+        s = s.split("→")[-1].strip()
+    s = re.sub(r"（[^）]*）", "", s).strip()
+    s = re.sub(r"\([^)]*\)", "", s).strip()
+    if not s or s in _FACE_EMPTY_MEANINGS or _is_face_gate_jargon(s):
+        return None
+    # Drop cell/grid teaching leftovers.
+    if re.search(r"第\d+格|區塊|格下半|格上半", s):
+        return None
+    if len(s) > 16:
+        return None
+    hit = _ORGAN_HIT_RE.fullmatch(s) or _ORGAN_HIT_RE.search(s)
+    if not hit:
+        return None
+    phrase = hit.group(0)
+    # Prefer full string when it is already a compact organ hit.
+    if _ORGAN_HIT_RE.fullmatch(s):
+        phrase = s
+    # Normalize a few spoken variants.
+    phrase = phrase.replace("心和肺", "心肺")
+    if phrase.endswith(("實熱", "虛熱", "實寒", "虛寒", "寒濕", "濕熱", "濕氣", "陰虛", "陽虛", "血虛", "寒凝")):
+        return phrase
+    # Flag text like "→ 胃" with pattern carried separately — skip bare organ here.
+    if phrase in FACE_ZH_TO_ORGAN or phrase in ("腸胃", "脾胃", "肝膽", "心肺", "脾腎", "肝腎"):
+        return None
+    return phrase
+
+
+def _bias_from_overlay_and_patterns(
+    overlay: str | None,
+    patterns: tuple[tuple[str, float], ...] | list[tuple[str, float]] | None,
+) -> str:
+    bias = _OVERLAY_BIAS_SHORT.get(str(overlay or ""), "")
+    names = {str(name) for name, _w in (patterns or ())}
+    if "寒濕" in names:
+        return "寒濕"
+    if "濕熱" in names:
+        return "濕熱"
+    if "濕氣" in names and not bias:
+        return "濕氣"
+    if "熱證" in names and "虛證" in names:
+        return "虛熱"
+    if "熱證" in names and "實證" in names:
+        return "實熱"
+    if "寒證" in names and "虛證" in names:
+        return "虛寒"
+    if "寒證" in names and "實證" in names:
+        return "實寒"
+    return bias
+
+
+def brief_face_organ_summary(
+    flags: list[dict[str, Any]] | None,
+    cells: list[dict[str, Any]] | None,
+    best_overlay: dict[str, tuple[float, str, tuple[tuple[str, float], ...]]] | None = None,
+) -> str:
+    """Brief user-facing face result: 肺實熱、腸胃實熱、腎寒濕 …"""
+    ordered: list[str] = []
+    seen: set[str] = set()
+
+    def push(phrase: str | None) -> None:
+        if not phrase or phrase in seen:
+            return
+        seen.add(phrase)
+        ordered.append(phrase)
+
+    for flag in flags or []:
+        text = str(flag.get("text") or "")
+        hit = _short_organ_hit(text)
+        if hit:
+            push(hit)
+            continue
+        # Reconstruct from organ-ish conclusion + pattern, e.g. "→ 胃" + 實熱.
+        pattern = str(flag.get("pattern") or "").strip()
+        if not pattern or pattern in _FACE_EMPTY_MEANINGS:
+            continue
+        tail = text.split("→")[-1].strip() if "→" in text else ""
+        tail = re.sub(r"（[^）]*）", "", tail).strip()
+        if tail in FACE_ZH_TO_ORGAN or tail in ("腸胃", "脾胃", "肝膽", "心肺", "脾腎", "肝腎"):
+            push(f"{tail}{pattern}")
+
+    for cell in cells or []:
+        push(_short_organ_hit(str(cell.get("meaning") or "")))
+        for part in (cell.get("split") or []) + (cell.get("subregions") or []):
+            push(_short_organ_hit(str(part.get("meaning") or "")))
+
+    for organ, payload in (best_overlay or {}).items():
+        try:
+            _score, overlay, patterns = payload
+        except (TypeError, ValueError):
+            continue
+        bias = _bias_from_overlay_and_patterns(overlay, patterns)
+        zh = ORGAN_LABEL.get(organ) or ""
+        if not zh or not bias:
+            continue
+        push(f"{zh}{bias}")
+
+    return "、".join(ordered[:6])
+
+
+def face_user_interpretation(
+    overall: dict[str, Any] | None,
+    flags: list[dict[str, Any]] | None,
+    cells: list[dict[str, Any]] | None,
+    best_overlay: dict[str, tuple[float, str, tuple[tuple[str, float], ...]]] | None = None,
+) -> str:
+    """Prefer organ hits; never expose local-contrast / threshold gate jargon."""
+    summary = brief_face_organ_summary(flags, cells, best_overlay)
+    if summary:
+        return summary
+    raw = strip_color_measurement_prose(
+        str((overall or {}).get("meaning") or (overall or {}).get("bias") or "")
+    )
+    if raw and not _is_face_gate_jargon(raw) and raw not in _FACE_EMPTY_MEANINGS:
+        # Keep short whole-face labels like 全臉實寒 without measurement asides.
+        short = re.sub(r"（[^）]*）", "", raw).strip()
+        if short.startswith("全臉") and len(short) <= 8:
+            return short
+        if short in ("實熱", "實寒", "虛熱", "虛寒", "濕氣", "寒濕", "濕熱"):
+            return short
+    if (overall or {}).get("suppressed"):
+        return "未見明顯偏色"
+    return "未見明顯偏色" if not raw or raw in _FACE_EMPTY_MEANINGS or _is_face_gate_jargon(raw) else raw
 
 
 COLOR_DELTA_TINY = 1.0
@@ -2994,25 +3167,29 @@ def analyze_face_grid(
             if da >= 3.0 or db >= 4.0:
                 contrasted.append(cell)
         if len(contrasted) < 2:
-            findings.append(
-                "全臉偏寒訊號弱／缺局部對比，不擴散至各臟（" + TEACHING_NOTE + "）"
-            )
+            # Keep gate for diffusion control, but never surface threshold jargon to users.
             overall = {
                 "bias": "基本色",
                 "overlay": None,
-                "meaning": "全臉寒象未達局部對比門檻",
+                "meaning": "未見明顯偏色",
                 "suppressed": True,
                 "raw_bias": overall.get("bias"),
+                "gate": "local_contrast",
             }
         else:
-            findings.append(overall["meaning"] + f"（{TEACHING_NOTE}）")
             # Local contrast present: keep baseline targets only (no all-organ spray).
             remember(list(overall.get("targets") or []), overall)
     elif overall:
-        findings.append(overall["meaning"] + f"（{TEACHING_NOTE}）")
         remember(overall.get("targets") or [], overall)
     else:
         overall = {"bias": "基本色", "overlay": None, "meaning": "未見全臉色偏"}
+
+    user_face_meaning = face_user_interpretation(overall, flags, cells, best_overlay)
+    overall["meaning"] = user_face_meaning
+    if user_face_meaning and user_face_meaning not in _FACE_EMPTY_MEANINGS:
+        findings.append(f"臉：{user_face_meaning}（{TEACHING_NOTE}）")
+    elif overall.get("suppressed"):
+        findings.append(f"臉：未見明顯偏色（{TEACHING_NOTE}）")
 
     organ_overlays = {organ: filename for organ, (_score, filename, _patterns) in best_overlay.items()}
     marks = [
@@ -3093,8 +3270,9 @@ def analyze_face_grid(
             "bias": overall.get("bias") if overall.get("overlay") else "基本色",
             "pattern": overall.get("bias") if overall.get("overlay") else "基本色",
             "interpretation": strip_color_measurement_prose(
-                str(overall.get("meaning") or overall.get("bias") or "")
+                str(overall.get("meaning") or user_face_meaning or "")
             ),
+            "organ_summary": user_face_meaning,
             "included_cells": list(COMPLEXION_CELL_IDS),
             "excluded_cells": list(COMPLEXION_EXCLUDED_IDS),
             "baseline_source": base_source,
@@ -5217,6 +5395,8 @@ def analyze_session(
                     if r.get("shot_type") == "face" and r.get("color_label")
                 ),
                 (day_modalities.get("face") or {}).get("color_label")
+                or (face_grid.get("complexion") or {}).get("organ_summary")
+                or (face_grid.get("complexion") or {}).get("interpretation")
                 or (face_grid.get("complexion") or {}).get("bias")
                 or "臉色已測",
             ),

@@ -705,10 +705,149 @@ function syndromeStickerOpacity(score) {
   return 1 - t;
 }
 
+/** Pack side callouts by measured height so zh/en/ja/ko wraps do not collide. */
+function packSideLabelYsPx(items, mapH, gapPx) {
+  if (!items.length || mapH < 1) return;
+  items.sort((a, b) => a.ay - b.ay);
+  const minY = 8;
+  const maxY = mapH - 8;
+  let prevBottom = -Infinity;
+  items.forEach((it) => {
+    const h = Math.max(16, it.height || 18);
+    let y = (it.ay / 100) * mapH;
+    y = Math.max(minY + h / 2, Math.min(maxY - h / 2, y));
+    if (y - h / 2 < prevBottom + gapPx) {
+      y = prevBottom + gapPx + h / 2;
+    }
+    it.labelYpx = y;
+    prevBottom = y + h / 2;
+  });
+  // Pull back if we spilled past the bottom.
+  let overflow = prevBottom + 4 - mapH;
+  if (overflow > 0) {
+    for (let i = items.length - 1; i >= 0 && overflow > 0; i -= 1) {
+      const h = Math.max(16, items[i].height || 18);
+      const minCenter = minY + h / 2;
+      const shift = Math.min(overflow, Math.max(0, items[i].labelYpx - minCenter));
+      items[i].labelYpx -= shift;
+      overflow -= shift;
+    }
+  }
+  for (let i = 1; i < items.length; i += 1) {
+    const prev = items[i - 1];
+    const cur = items[i];
+    const need = prev.labelYpx + (prev.height || 18) / 2 + gapPx + (cur.height || 18) / 2;
+    if (cur.labelYpx < need) cur.labelYpx = need;
+  }
+}
+
+function placeOrganSideLabels(mapEl, labelHost, svg, sideEntries) {
+  if (!sideEntries.length || !mapEl || !labelHost || !svg) return;
+  labelHost.innerHTML = "";
+  while (svg.firstChild) svg.removeChild(svg.firstChild);
+
+  const left = [];
+  const right = [];
+  sideEntries.forEach((entry) => {
+    if (entry.ax < 50) {
+      entry.side = "left";
+      left.push(entry);
+    } else {
+      entry.side = "right";
+      right.push(entry);
+    }
+  });
+
+  const mapRect = mapEl.getBoundingClientRect();
+  const mapH = mapRect.height || 1;
+  const gapPx = 6;
+
+  const prepare = (list) => {
+    list.forEach((entry) => {
+      const label = document.createElement("div");
+      label.className = "sticker-label sticker-label-side side-" + entry.side;
+      label.textContent = entry.text;
+      label.style.top = "0px";
+      labelHost.appendChild(label);
+      entry.labelEl = label;
+      entry.height = label.getBoundingClientRect().height || 18;
+    });
+    packSideLabelYsPx(list, mapH, gapPx);
+    list.forEach((entry) => {
+      entry.labelEl.style.top = entry.labelYpx + "px";
+    });
+  };
+  prepare(left);
+  prepare(right);
+
+  const svgNS = "http://www.w3.org/2000/svg";
+  svg.setAttribute("viewBox", `0 0 ${Math.max(1, mapRect.width)} ${Math.max(1, mapH)}`);
+  svg.removeAttribute("preserveAspectRatio");
+  const defs = document.createElementNS(svgNS, "defs");
+  const marker = document.createElementNS(svgNS, "marker");
+  marker.setAttribute("id", "organ-arrow");
+  marker.setAttribute("viewBox", "0 0 10 10");
+  marker.setAttribute("refX", "9");
+  marker.setAttribute("refY", "5");
+  marker.setAttribute("markerWidth", "6");
+  marker.setAttribute("markerHeight", "6");
+  marker.setAttribute("orient", "auto-start-reverse");
+  const tip = document.createElementNS(svgNS, "path");
+  tip.setAttribute("d", "M 0 0 L 10 5 L 0 10 z");
+  tip.setAttribute("fill", "#546e7a");
+  marker.appendChild(tip);
+  defs.appendChild(marker);
+  svg.appendChild(defs);
+
+  const figure = document.getElementById("body-figure") || mapEl;
+  const paintLines = () => {
+    const br = mapEl.getBoundingClientRect();
+    const fr = figure.getBoundingClientRect();
+    if (br.width < 2 || br.height < 2) return;
+    svg.setAttribute("viewBox", `0 0 ${br.width} ${br.height}`);
+    while (svg.childNodes.length > 1) svg.removeChild(svg.lastChild);
+    [...left, ...right].forEach((entry) => {
+      const label = entry.labelEl;
+      if (!label) return;
+      const lr = label.getBoundingClientRect();
+      let target = entry.spots[0];
+      entry.spots.forEach((spot) => {
+        const better = entry.side === "left" ? spot.x < target.x : spot.x > target.x;
+        if (better) target = spot;
+      });
+      const x1 = entry.side === "left" ? lr.right - br.left : lr.left - br.left;
+      const y1 = lr.top + lr.height / 2 - br.top;
+      const x2 = fr.left - br.left + (target.x / 100) * fr.width;
+      const y2 = fr.top - br.top + (target.y / 100) * fr.height;
+      const line = document.createElementNS(svgNS, "line");
+      line.setAttribute("x1", String(x1));
+      line.setAttribute("y1", String(y1));
+      line.setAttribute("x2", String(x2));
+      line.setAttribute("y2", String(y2));
+      line.setAttribute("class", "organ-leader-line");
+      line.setAttribute("marker-end", "url(#organ-arrow)");
+      svg.appendChild(line);
+    });
+  };
+  if (typeof requestAnimationFrame === "function") {
+    requestAnimationFrame(() => requestAnimationFrame(paintLines));
+  } else {
+    paintLines();
+  }
+}
+
 function drawOrgans(result) {
   lastResult = result;
-  const box = document.getElementById("organ-pins");
-  box.innerHTML = "";
+  const pins = document.getElementById("organ-pins");
+  const mapEl = document.getElementById("body-map");
+  const labelHost = document.getElementById("organ-side-labels");
+  const svg = document.getElementById("organ-leaders");
+  if (!pins) return;
+  pins.innerHTML = "";
+  if (labelHost) labelHost.innerHTML = "";
+  if (svg) while (svg.firstChild) svg.removeChild(svg.firstChild);
+
+  const labelEntries = [];
   visibleOrgans().forEach((org) => {
     const file = result.overlays ? result.overlays[org.key] : null;
     if (!file) return;
@@ -718,6 +857,7 @@ function drawOrgans(result) {
     const pattern = (result.patterns && result.patterns[org.pattern]) || "";
     const name = organDisplayName(org);
     const patternLoc = typeof localizeTcmText === "function" ? localizeTcmText(pattern) : pattern;
+    const text = patternLoc ? `${name} · ${patternLoc}` : name;
     org.spots.forEach((spot) => {
       const img = document.createElement("img");
       img.className = "sticker";
@@ -726,15 +866,23 @@ function drawOrgans(result) {
       img.style.left = spot.x + "%";
       img.style.top = spot.y + "%";
       img.style.opacity = String(opacity);
-      box.appendChild(img);
-      const label = document.createElement("div");
-      label.className = "sticker-label";
-      label.style.left = spot.x + "%";
-      label.style.top = spot.y + "%";
-      label.textContent = patternLoc ? `${name} · ${patternLoc}` : name;
-      box.appendChild(label);
+      pins.appendChild(img);
+    });
+    const ax = org.spots.reduce((s, p) => s + p.x, 0) / org.spots.length;
+    const ay = org.spots.reduce((s, p) => s + p.y, 0) / org.spots.length;
+    labelEntries.push({
+      key: org.key,
+      text,
+      spots: org.spots.slice(),
+      ax,
+      ay,
     });
   });
+
+  // Side callouts on figure margins with short leaders (zh/en/ja/ko).
+  if (labelEntries.length) {
+    placeOrganSideLabels(mapEl, labelHost, svg, labelEntries);
+  }
 }
 
 function frameBox(cell) {
@@ -1203,33 +1351,47 @@ function isLongTeachingDetailFinding(text) {
   return false;
 }
 
-/** Short face color conclusions only (bias / lip). */
+function isFaceGateJargon(text) {
+  const s = String(text || "");
+  return ["門檻", "對比", "擴散", "訊號", "未達", "局部對比"].some((t) => s.includes(t));
+}
+
+/** Short face conclusions: prefer organ summary (肺實熱、腸胃實熱…) over bias / gate jargon. */
 function faceFinalConclusions(result) {
   const out = [];
   const complexion =
     (result && result.face_grid && result.face_grid.complexion) ||
     (result && result.complexion) ||
     {};
-  const bias = String(complexion.bias || "").trim();
-  if (bias && bias !== "基本色" && bias !== "色差基準") {
-    out.push(localizeTcmText(`臉色：${stripColorMeasurementProse(bias)}`));
-  } else {
-    const dm = ((result && result.organ_health) || {}).day_modalities || {};
-    const label = String((dm.face && dm.face.color_label) || "").trim();
-    if (label === "臉色已測" || label === "已測") out.push(localizeTcmText("臉色：已測"));
-    else if (label && !isLongTeachingDetailFinding(label) && label.length <= 24) {
-      out.push(localizeTcmText(label.startsWith("臉") ? label : `臉色：${label}`));
-    } else if (label) {
-      const token = ["實熱", "實寒", "虛熱", "虛寒", "濕氣", "血瘀"].find((t) => label.includes(t));
-      if (token) out.push(localizeTcmText(`臉色：${token}`));
-    }
+  const dm = ((result && result.organ_health) || {}).day_modalities || {};
+  const candidates = [
+    complexion.organ_summary,
+    complexion.interpretation,
+    dm.face && dm.face.color_label,
+    complexion.bias,
+  ]
+    .map((v) => stripColorMeasurementProse(String(v || "").trim()))
+    .filter(Boolean)
+    .filter((s) => !isFaceGateJargon(s))
+    .filter((s) => s !== "基本色" && s !== "色差基準" && s !== "臉色基準");
+  let hit = candidates.find((s) =>
+    s === "未見明顯偏色" ||
+    s === "未見全臉色偏" ||
+    s === "臉色已測" ||
+    s === "已測" ||
+    (!isLongTeachingDetailFinding(s) && s.length <= 48)
+  ) || candidates[0] || "";
+  if (hit === "臉色已測" || hit === "已測") hit = "已測";
+  hit = hit.replace(/^臉[色]?[：:]\s*/, "").trim();
+  if (hit) {
+    out.push(localizeTcmText(hit.startsWith("臉") ? hit : `臉：${hit}`));
   }
   const lip = String(
     (result && result.region_colors && result.region_colors.lip_color) || ""
   ).trim();
   if (lip) {
     const short = stripColorMeasurementProse(lip.replace(/^唇/, "").trim());
-    if (short) out.push(localizeTcmText(`唇：${short}`));
+    if (short && !isFaceGateJargon(short)) out.push(localizeTcmText(`唇：${short}`));
   }
   return out;
 }
@@ -1338,8 +1500,12 @@ function updateCircleLinesFromResult(result) {
   const oh = result.organ_health || {};
   const dm = oh.day_modalities || {};
   const su = oh.stool_urine || {};
-  if (dm.face && dm.face.color_label) {
-    lastDayLines.face = `臉：${dm.face.color_label}`;
+  if (dm.face && dm.face.color_label && !isFaceGateJargon(dm.face.color_label)) {
+    const faceLabel = String(dm.face.color_label).replace(/^臉[色]?[：:]\s*/, "").trim();
+    lastDayLines.face = faceLabel.startsWith("臉") ? faceLabel : `臉：${faceLabel}`;
+  } else {
+    const faceHit = faceFinalConclusions(result)[0];
+    if (faceHit) lastDayLines.face = faceHit;
   }
   if (dm.tongue && dm.tongue.color_label) {
     lastDayLines.tongue = `舌：${dm.tongue.color_label}`;

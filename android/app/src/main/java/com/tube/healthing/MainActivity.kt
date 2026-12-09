@@ -1110,15 +1110,7 @@ class MainActivity : AppCompatActivity() {
                 refreshRecipeChoices(keepSelection = true)
                 binding.bodyImage.post {
                     Thread {
-                        applyBodyOverlays(
-                            binding.bodyMap,
-                            binding.bodyImage,
-                            json.optJSONObject("overlays"),
-                            json.optJSONObject("scores"),
-                            female,
-                            api::mediaUrl,
-                            http
-                        )
+                        placeBodyOverlays(json)
                     }.start()
                 }
             }
@@ -1215,6 +1207,7 @@ class MainActivity : AppCompatActivity() {
         panel.lineSequence().forEach { line ->
             val t = line.trim()
             when {
+                t.startsWith("臉") -> merged["face"] = t
                 t.startsWith("舌質") -> merged["tongue_body"] = t
                 t.startsWith("舌苔") -> merged["tongue_coat"] = t
                 t.startsWith("大便") -> if (focus != "stool") merged["stool"] = t
@@ -1225,6 +1218,7 @@ class MainActivity : AppCompatActivity() {
         merged[focus] = forced
         setCirclePanelText(
             listOfNotNull(
+                merged["face"],
                 merged["tongue_body"], merged["tongue_coat"],
                 merged["stool"], merged["urine"], merged["pulse"],
             ).joinToString("\n"),
@@ -1242,20 +1236,12 @@ class MainActivity : AppCompatActivity() {
         ).show()
         binding.bodyImage.post {
             Thread {
-                applyBodyOverlays(
-                    binding.bodyMap,
-                    binding.bodyImage,
-                    json.optJSONObject("overlays"),
-                    json.optJSONObject("scores"),
-                    female,
-                    api::mediaUrl,
-                    http
-                )
+                placeBodyOverlays(json)
             }.start()
         }
     }
 
-    /** Today's stool/urine/pulse + final 舌質／舌苔 (regional tongue zones stay hidden). */
+    /** Today's face/tongue/stool/urine/pulse short conclusions (match web day lines). */
     private fun dayPanelText(json: JSONObject, focusKind: String? = null): String {
         val lines = linkedMapOf<String, String>()
         val dm = json.optJSONObject("organ_health")?.optJSONObject("day_modalities")
@@ -1268,7 +1254,8 @@ class MainActivity : AppCompatActivity() {
                 lines[key] = "脈：已測"
             }
         }
-        // Face 「教學正常值…色澤…(8-10健康)」stay hidden; tongue shows only final 舌質／舌苔.
+        // Face: brief organ summary (肺實熱、腸胃實熱…); tongue: final 舌質／舌苔 only.
+        faceFinalConclusions(json).firstOrNull()?.let { lines["face"] = it }
         StoolUrineJudge.panelText(json).lineSequence().forEach { line ->
             val t = line.trim()
             when {
@@ -1286,6 +1273,8 @@ class MainActivity : AppCompatActivity() {
         }
         // Just-captured modality must always produce a visible line.
         when (focusKind) {
+            CameraFacing.FACE, "face" ->
+                faceFinalConclusions(json).firstOrNull()?.let { lines["face"] = it }
             CameraFacing.STOOL, "stool" ->
                 lines["stool"] = StoolUrineJudge.briefStatus(json, "stool")
             CameraFacing.URINE, "urine" ->
@@ -1297,9 +1286,9 @@ class MainActivity : AppCompatActivity() {
         }
         val tongueLines = tongueFinalConclusions(json)
         return (
-            tongueLines + listOfNotNull(
-                lines["stool"], lines["urine"], lines["pulse"],
-            )
+            listOfNotNull(lines["face"]) +
+                tongueLines +
+                listOfNotNull(lines["stool"], lines["urine"], lines["pulse"])
             ).joinToString("\n")
     }
 
@@ -1327,11 +1316,16 @@ class MainActivity : AppCompatActivity() {
             else -> null
         }
         val priorTongue = linkedMapOf<String, String>()
+        var priorFace: String? = null
         prior.lineSequence().forEach { line ->
             val t = line.trim()
             when {
-                // Drop legacy face color-analysis; keep only final 舌質／舌苔 (not regional).
-                t.startsWith("臉") -> Unit
+                // Keep brief face organ summary; drop legacy teaching / gate jargon.
+                t.startsWith("臉") -> {
+                    if (!t.contains("門檻") && !t.contains("局部對比") && t.length <= 64) {
+                        priorFace = t
+                    }
+                }
                 t.startsWith("舌質") -> priorTongue["body"] = t
                 t.startsWith("舌苔") -> priorTongue["coat"] = t
                 t.startsWith("舌") && isTongueRegionalFinding(t) -> Unit
@@ -1344,6 +1338,7 @@ class MainActivity : AppCompatActivity() {
         dayPanelText(json, focusKind).lineSequence().forEach { line ->
             val t = line.trim()
             when {
+                t.startsWith("臉") -> priorFace = t
                 t.startsWith("舌質") -> priorTongue["body"] = t
                 t.startsWith("舌苔") -> priorTongue["coat"] = t
                 t.startsWith("大便") -> lines["stool"] = t
@@ -1353,6 +1348,7 @@ class MainActivity : AppCompatActivity() {
         }
         // Force fresh judgment for the modality just captured (never keep stale prior line).
         when (focusKey) {
+            "face" -> priorFace = faceFinalConclusions(json).firstOrNull() ?: priorFace
             "stool" -> lines["stool"] = StoolUrineJudge.briefStatus(json, "stool")
             "urine" -> lines["urine"] = StoolUrineJudge.briefStatus(json, "urine")
             "tongue" -> {
@@ -1367,11 +1363,13 @@ class MainActivity : AppCompatActivity() {
             }
         }
         val text = listOfNotNull(
+            priorFace,
             priorTongue["body"], priorTongue["coat"],
             lines["stool"], lines["urine"], lines["pulse"],
         ).joinToString("\n")
         if (text.isBlank()) {
             val fallback = when (focusKey) {
+                "face" -> faceFinalConclusions(json).joinToString("\n")
                 "stool", "urine" -> StoolUrineJudge.briefStatus(json, focusKey)
                 "tongue" -> tongueFinalConclusions(json).joinToString("\n")
                 else -> ""
@@ -1434,15 +1432,7 @@ class MainActivity : AppCompatActivity() {
                 refreshRecipeChoices(keepSelection = true)
                 binding.bodyImage.post {
                     Thread {
-                        applyBodyOverlays(
-                            binding.bodyMap,
-                            binding.bodyImage,
-                            json.optJSONObject("overlays"),
-                            json.optJSONObject("scores"),
-                            female,
-                            api::mediaUrl,
-                            http
-                        )
+                        placeBodyOverlays(json)
                     }.start()
                 }
             }
@@ -2509,15 +2499,7 @@ class MainActivity : AppCompatActivity() {
                     if (circlePanelZh.isNotBlank()) setCirclePanelText(circlePanelZh)
                     binding.bodyImage.post {
                         Thread {
-                            applyBodyOverlays(
-                                binding.bodyMap,
-                                binding.bodyImage,
-                                session.optJSONObject("overlays"),
-                                session.optJSONObject("scores"),
-                                female,
-                                api::mediaUrl,
-                                http,
-                            )
+                            placeBodyOverlays(session)
                         }.start()
                     }
                 }
@@ -3173,20 +3155,27 @@ class MainActivity : AppCompatActivity() {
                 bindOrganSessionUi(latest)
                 binding.bodyImage.post {
                     Thread {
-                        applyBodyOverlays(
-                            binding.bodyMap,
-                            binding.bodyImage,
-                            latest.optJSONObject("overlays"),
-                            latest.optJSONObject("scores"),
-                            female,
-                            api::mediaUrl,
-                            http,
-                        )
+                        placeBodyOverlays(latest)
                     }.start()
                 }
             }
         } catch (_: Exception) {
         }
+    }
+
+    /** Body-map stickers + side callouts with pattern text (心 · 實熱), same as web. */
+    private fun placeBodyOverlays(json: JSONObject) {
+        applyBodyOverlays(
+            binding.bodyMap,
+            binding.bodyImage,
+            json.optJSONObject("overlays"),
+            json.optJSONObject("scores"),
+            female,
+            api::mediaUrl,
+            http,
+            json.optJSONObject("patterns"),
+            currentLang(),
+        )
     }
 
     private fun refreshRecipeChoices(keepSelection: Boolean = true) {
