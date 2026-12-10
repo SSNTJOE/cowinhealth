@@ -1821,6 +1821,131 @@ function renderCombo(input, list, labels, onPick, mode, emptyText, options) {
   return matched;
 }
 
+function recipeGridDialogEl() {
+  return document.getElementById("recipe-grid-dialog");
+}
+
+function recipeGridTitleText(country) {
+  const name = String(country || "").trim();
+  if (!name) return uiText("recipeGridTitleGeneric");
+  return uiText("recipeGridTitle").replace("{country}", name);
+}
+
+function closeRecipeGridDialog() {
+  const dialog = recipeGridDialogEl();
+  if (dialog && typeof dialog.close === "function" && dialog.open) dialog.close();
+}
+
+function refreshRecipeGridDialog() {
+  const dialog = recipeGridDialogEl();
+  const grid = document.getElementById("recipe-grid");
+  const empty = document.getElementById("recipe-grid-empty");
+  const title = document.getElementById("recipe-grid-title");
+  const filterInput = document.getElementById("recipe-grid-filter");
+  const createName = document.getElementById("recipe-grid-new-name");
+  if (!dialog || !grid) return;
+  const countryInput = document.getElementById("recipe-country");
+  const country = countryInput ? countryInput.value.trim() : "";
+  if (title) title.textContent = recipeGridTitleText(country);
+  const query = filterInput ? filterInput.value.trim() : "";
+  const matched = recipeRows.filter((row) => recipeTextMatch(recipeLabel(row), query));
+  grid.innerHTML = "";
+  matched.forEach((row) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "recipe-grid-btn";
+    btn.textContent = recipeLabel(row);
+    if (selectedRecipeId != null && String(row.id) === String(selectedRecipeId)) {
+      btn.setAttribute("aria-selected", "true");
+    }
+    btn.addEventListener("click", () => {
+      const pick = document.getElementById("recipe-name");
+      selectedRecipeId = row.id;
+      applyRecipeCountry(row);
+      if (pick) pick.value = recipeLabel(row);
+      closeRecipeGridDialog();
+      showSelectedRecipe();
+    });
+    grid.appendChild(btn);
+  });
+  if (empty) empty.hidden = matched.length > 0;
+  if (createName && !createName.value.trim()) {
+    const pick = document.getElementById("recipe-name");
+    const typed = pick ? recipeNamePlain(pick.value) : "";
+    if (typed && !findRecipeByTypedName(typed)) createName.value = typed;
+  }
+}
+
+function openRecipeGridDialog(options) {
+  const dialog = recipeGridDialogEl();
+  if (!dialog || typeof dialog.showModal !== "function") return;
+  const countryInput = document.getElementById("recipe-country");
+  const country = countryInput ? countryInput.value.trim() : "";
+  if (!country || !countryNames.includes(country)) return;
+  const filterInput = document.getElementById("recipe-grid-filter");
+  const createName = document.getElementById("recipe-grid-new-name");
+  if (filterInput && !(options && options.keepFilter)) filterInput.value = "";
+  if (createName && !(options && options.keepCreateName)) {
+    const pick = document.getElementById("recipe-name");
+    const typed = pick ? recipeNamePlain(pick.value) : "";
+    createName.value = typed && !findRecipeByTypedName(typed) ? typed : "";
+  }
+  refreshRecipeGridDialog();
+  if (!dialog.open) dialog.showModal();
+}
+
+function bindRecipeGridDialog() {
+  const dialog = recipeGridDialogEl();
+  if (!dialog || dialog.dataset.bound) return;
+  dialog.dataset.bound = "1";
+  const closeBtn = document.getElementById("recipe-grid-close");
+  const filterInput = document.getElementById("recipe-grid-filter");
+  const createBtn = document.getElementById("recipe-grid-create-btn");
+  const createName = document.getElementById("recipe-grid-new-name");
+  if (closeBtn) closeBtn.addEventListener("click", () => closeRecipeGridDialog());
+  if (filterInput) {
+    filterInput.addEventListener("input", () => refreshRecipeGridDialog());
+  }
+  const startCreateFromGrid = () => {
+    const typed = recipeNamePlain((createName && createName.value) || "");
+    const pick = document.getElementById("recipe-name");
+    const countryInput = document.getElementById("recipe-country");
+    const country = countryInput ? countryInput.value.trim() : "";
+    if (!typed) {
+      if (createName) createName.focus();
+      return;
+    }
+    if (!country || !countryNames.includes(country)) {
+      const detail = document.getElementById("recipe-detail");
+      if (detail) detail.textContent = uiText("recipePickCountryToCreate");
+      closeRecipeGridDialog();
+      if (countryInput) countryInput.focus();
+      return;
+    }
+    if (pick) pick.value = typed;
+    closeRecipeGridDialog();
+    ensureRecipeFromInput({ name: typed, forceCreate: true }).catch((err) => {
+      const box = document.getElementById("recipe-detail");
+      if (box) box.textContent = formatApiError(err) || uiText("recipeEnsureFailed");
+    });
+  };
+  if (createBtn) createBtn.addEventListener("click", startCreateFromGrid);
+  if (createName) {
+    createName.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter") return;
+      event.preventDefault();
+      startCreateFromGrid();
+    });
+  }
+  dialog.addEventListener("cancel", (event) => {
+    event.preventDefault();
+    closeRecipeGridDialog();
+  });
+  dialog.addEventListener("click", (event) => {
+    if (event.target === dialog) closeRecipeGridDialog();
+  });
+}
+
 function recipeLabelWithCountry(row) {
   const base = recipeLabel(row);
   const country = (row && row.country) || "";
@@ -2568,19 +2693,17 @@ async function loadRecipesForCountry(options) {
     if (seq === recipeListSeq) recipeRows = [];
     return;
   }
-  // First page fills the dropdown quickly; remaining pages append in the same call.
+  // First page fills the grid popup quickly; remaining pages append in the same call.
   const first = await api("/api/recipes?" + recipeQueryParams(country, { limit: 80, offset: 0 }).toString());
   if (seq !== recipeListSeq) return;
   recipeRows = first.recipes || [];
-  const openCountryList = () => {
-    if (pick && list && recipeRows.length) {
-      renderCombo(pick, list, recipeRows.map(recipeLabel), (label) => {
-        rememberRecipeChoice(label);
-        showSelectedRecipe();
-      }, "all");
-    }
+  const openCountryGrid = () => {
+    closeCombo(pick, list);
+    const dialog = recipeGridDialogEl();
+    if (dialog && dialog.open) refreshRecipeGridDialog();
+    else if (options && options.openGrid) openRecipeGridDialog({ keepFilter: true, keepCreateName: true });
   };
-  openCountryList();
+  openCountryGrid();
   if (first.has_more) {
     let offset = (first.offset != null ? first.offset : 0) + recipeRows.length;
     while (true) {
@@ -2590,7 +2713,7 @@ async function loadRecipesForCountry(options) {
       if (seq !== recipeListSeq) return;
       const batch = more.recipes || [];
       recipeRows = recipeRows.concat(batch);
-      openCountryList();
+      openCountryGrid();
       if (!more.has_more) break;
       const next = (more.offset != null ? more.offset : offset) + batch.length;
       if (next <= offset || !batch.length) break;
@@ -2627,25 +2750,15 @@ async function loadRecipesForCountry(options) {
   detail.textContent = recipeRows.length ? "" : uiText(recipeByBody ? "emptyRecipesBody" : "emptyRecipes");
 }
 
-/** Country just became valid: clear prior dish and reload that country's recipe list. */
+/** Country just became valid: clear prior dish and reload that country's recipe grid. */
 function onRecipeCountryChosen() {
-  const pick = document.getElementById("recipe-name");
   const detail = document.getElementById("recipe-detail");
-  const pickList = document.getElementById("recipe-name-list");
   // Country change must drop the previous selection so the user picks again.
   clearRecipeSelection();
   if (detail && !recipeEnsureBusy) detail.textContent = uiText("recipeListLoading");
-  loadRecipesForCountry({ keepSelection: false })
+  loadRecipesForCountry({ keepSelection: false, openGrid: true })
     .then(() => {
-      // Always open/refresh the country recipe dropdown after a successful load.
-      if (pick && pickList && recipeRows.length) {
-        renderCombo(pick, pickList, recipeRows.map(recipeLabel), (label) => {
-          rememberRecipeChoice(label);
-          showSelectedRecipe();
-        }, "all");
-      } else if (pick && pickList) {
-        renderCombo(pick, pickList, [], () => {}, "all", uiText("emptyRecipes"));
-      }
+      openRecipeGridDialog();
       if (detail && !recipeEnsureBusy) {
         detail.textContent = recipeRows.length ? "" : uiText(recipeByBody ? "emptyRecipesBody" : "emptyRecipes");
       }
@@ -2673,6 +2786,7 @@ function bindRecipePickers() {
   const pickList = document.getElementById("recipe-name-list");
   if (!country || !pick || country.dataset.bound) return;
   country.dataset.bound = "1";
+  bindRecipeGridDialog();
   country.placeholder = uiText("pickCountry");
   pick.placeholder = uiText("pickRecipe");
   const bodyBtn = document.getElementById("recipe-body-advice");
@@ -2697,29 +2811,56 @@ function bindRecipePickers() {
     return recipeRows.map(recipeLabelWithCountry);
   };
   const showAllRecipes = () => {
-    const labels = usableRecipeLabels();
-    if (!hasCountry() && !labels.length) {
-      // Allow typing a dish with no country selected.
+    if (hasCountry()) {
+      // Country selected: open the multi-column grid popup (not a one-row dropdown).
       closeCombo(pick, pickList);
+      if (!recipeRows.length) {
+        loadRecipesForCountry({ keepSelection: true, openGrid: true }).catch((err) => {
+          const box = document.getElementById("recipe-detail");
+          if (box) box.textContent = formatApiError(err);
+        });
+      } else {
+        openRecipeGridDialog();
+      }
       return;
     }
-    if (!labels.length && hasCountry()) {
+    const labels = usableRecipeLabels();
+    if (!labels.length) {
+      // Allow typing a dish with no country selected.
       closeCombo(pick, pickList);
       return;
     }
     renderCombo(pick, pickList, labels, (label) => {
       rememberRecipeChoice(label);
       showSelectedRecipe();
-    }, hasCountry() ? "all" : "contains");
+    }, "contains");
   };
   const startCreateRecipe = (typedName) => {
-    ensureRecipeFromInput({ name: typedName, forceCreate: true }).catch((err) => {
+    const plain = recipeNamePlain(typedName);
+    if (!plain) return;
+    if (!hasCountry()) {
+      const detail = document.getElementById("recipe-detail");
+      if (detail) detail.textContent = uiText("recipePickCountryToCreate");
+      country.focus();
+      showCountries();
+      return;
+    }
+    ensureRecipeFromInput({ name: plain, forceCreate: true }).catch((err) => {
       const box = document.getElementById("recipe-detail");
       if (box) box.textContent = formatApiError(err) || uiText("recipeEnsureFailed");
     });
   };
   let recipeNameSearchTimer = 0;
   const filterRecipes = () => {
+    if (hasCountry()) {
+      // Keep typing in the field while country is set — open/filter the grid.
+      const dialog = recipeGridDialogEl();
+      const filterInput = document.getElementById("recipe-grid-filter");
+      if (filterInput) filterInput.value = recipeNamePlain(pick.value);
+      if (dialog && dialog.open) refreshRecipeGridDialog();
+      else openRecipeGridDialog({ keepFilter: true, keepCreateName: true });
+      return;
+    }
     const labels = usableRecipeLabels();
     renderCombo(pick, pickList, labels, (label) => {
       rememberRecipeChoice(label);
@@ -2770,6 +2911,7 @@ function bindRecipePickers() {
       // Country changed away from a valid pick — clear dish so it cannot stick from the old country.
       clearRecipeSelection();
       closeCombo(pick, pickList);
+      closeRecipeGridDialog();
       const detail = document.getElementById("recipe-detail");
       if (detail && !recipeEnsureBusy) detail.textContent = "";
     }
@@ -2778,10 +2920,26 @@ function bindRecipePickers() {
   pick.addEventListener("focus", showAllRecipes);
   pick.addEventListener("click", showAllRecipes);
   pick.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") closeCombo(pick, pickList);
+    if (event.key === "Escape") {
+      closeCombo(pick, pickList);
+      closeRecipeGridDialog();
+    }
     if (event.key !== "Enter") return;
     event.preventDefault();
     const typed = pick.value.trim();
+    if (hasCountry()) {
+      closeCombo(pick, pickList);
+      if (findRecipeByTypedName(typed)) {
+        rememberRecipeChoice(typed);
+        showSelectedRecipe();
+        return;
+      }
+      openRecipeGridDialog();
+      const createName = document.getElementById("recipe-grid-new-name");
+      if (createName && typed) createName.value = recipeNamePlain(typed);
+      showRecipeSearchStatus(typed);
+      return;
+    }
     const optionButtons = [...pickList.querySelectorAll("button:not(.combo-create-btn)")];
     const exactBtn = optionButtons.find((btn) => btn.textContent === typed);
     const button = exactBtn || (optionButtons.length === 1 ? optionButtons[0] : null);
@@ -2800,7 +2958,11 @@ function bindRecipePickers() {
   pick.addEventListener("input", () => {
     if (!hasCountry()) searchRecipesWithoutCountry();
     else {
-      filterRecipes();
+      // With country, typing filters the grid popup rather than a single-row dropdown.
+      const dialog = recipeGridDialogEl();
+      const filterInput = document.getElementById("recipe-grid-filter");
+      if (filterInput) filterInput.value = recipeNamePlain(pick.value);
+      if (dialog && dialog.open) refreshRecipeGridDialog();
       showRecipeSearchStatus(pick.value);
     }
   });

@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="16dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/recipeGridTitle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:textSize="18sp"
+            android:textStyle="bold"
+            android:text="該國食譜" />
+
+        <Button
+            android:id="@+id/recipeGridClose"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minHeight="40dp"
+            style="?android:attr/borderlessButtonStyle"
+            android:text="關閉" />
+    </LinearLayout>
+
+    <EditText
+        android:id="@+id/recipeGridFilter"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:hint="篩選食譜"
+        android:inputType="text"
+        android:imeOptions="actionDone"
+        android:importantForAutofill="no" />
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:layout_marginTop="8dp"
+        android:fillViewport="true"
+        android:minHeight="180dp">
+
+        <GridLayout
+            android:id="@+id/recipeGrid"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:alignmentMode="alignBounds"
+            android:columnCount="2"
+            android:useDefaultMargins="true" />
+    </ScrollView>
+
+    <TextView
+        android:id="@+id/recipeGridEmpty"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingTop="4dp"
+        android:textSize="13sp"
+        android:visibility="gone"
+        android:text="沒有符合的食譜" />
+
+    <TextView
+        android:id="@+id/recipeGridMissingHint"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingTop="10dp"
+        android:textSize="13sp"
+        android:text="沒有想要的食譜？在下方輸入名稱後建立。" />
+
+    <EditText
+        android:id="@+id/recipeGridNewName"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:hint="新食譜名稱"
+        android:inputType="text"
+        android:imeOptions="actionDone"
+        android:importantForAutofill="no" />
+
+    <Button
+        android:id="@+id/recipeGridCreate"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:text="建立食譜" />
+</LinearLayout>
