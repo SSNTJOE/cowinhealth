@@ -1059,6 +1059,14 @@ QUIET_HEALTH_FLOOR = 4
 HEALTHY_SCORE_MIN = 8
 # Cold/heat stickers only when health ≤ this (scores 5–7 stay 待觀察).
 PATTERN_SCORE_MAX = 4
+# Near-healthy face/tongue/coat → lift composite organ scores toward this target.
+HEALTHY_PROXIMITY_TARGET = 9
+# Blend weight at full lean (0–1); 0.6 means move 60% of the way toward target.
+HEALTHY_PROXIMITY_BLEND = 0.6
+# Soft floor when ≥2/3 modality votes lean healthy (does not invent missing organs).
+HEALTHY_PROXIMITY_SOFT_FLOOR = 7
+# Skip boost for an organ when its measured modality min is ≤ this AND a pathologic label exists.
+HEALTHY_PROXIMITY_PATHOLOGY_MAX = 4
 # Whole-face YCrCb 實寒 (tightened vs older Cb≥126/Cr≤158 which hit ~75% cold).
 YCRCB_SHI_HAN_CB_MIN = 138.0
 YCRCB_SHI_HAN_CR_MAX = 148.0
@@ -1073,6 +1081,20 @@ SHADOW_DB_ABS = 4.0
 SCLERA_BRIGHT_L_MIN = 55.0
 # Score 1 needs face+tongue+stool+urine all ≤ this (severe band).
 SCORE_ONE_AGREE_MAX = 3
+# Bias / coat tokens that count as healthy-leaning for proximity boost.
+# Keep 待觀察／未定 out — those are watch/unknown, not near-normal.
+HEALTHY_BIAS_LABELS = frozenset(
+    {
+        "基本色",
+        "接近基本色",
+        "接近正常",
+        "正常",
+        "健康",
+        "中性",
+        "苔色中性",
+        "未見明顯偏色",
+    }
+)
 # Opens the 1–3 band when ΔE is extreme (checked conditions or severe symptom wording).
 SEVERE_SYMPTOM_KEYWORDS = (
     "很痛",
@@ -1265,6 +1287,245 @@ def clamp_score_map_for_conditions(
             value, severe_gate=gate, allow_one=allow_one
         )
     return out
+
+
+def is_healthy_leaning_label(label: str | None) -> bool:
+    """True for 基本色 / 接近正常 / 苔色中性 / 中性 and other near-normal bias tokens."""
+    raw = str(label or "").strip()
+    if not raw:
+        return False
+    # Watch / unknown — not near-healthy for proximity boost.
+    if raw in ("待觀察", "未定"):
+        return False
+    if raw in HEALTHY_BIAS_LABELS:
+        return True
+    if raw in ("健康", "正常", "接近正常", "接近基本色", "基本色"):
+        return True
+    # Prefix / embedded healthy tokens (e.g. "接近基本色（教學）").
+    for token in ("基本色", "接近正常", "接近基本色", "苔色中性"):
+        if token in raw:
+            return True
+    if raw == "中性" or raw.startswith("中性"):
+        return True
+    return False
+
+
+def _first_bias(*candidates: Any) -> str:
+    for raw in candidates:
+        text = str(raw or "").strip()
+        if text:
+            return text
+    return ""
+
+
+def assess_healthy_proximity(
+    *,
+    face_grid: dict[str, Any] | None = None,
+    tongue_grid: dict[str, Any] | None = None,
+    face_scores: dict[str, int] | None = None,
+    body_scores: dict[str, int] | None = None,
+    coat_scores: dict[str, int] | None = None,
+    face_patterns: dict[str, str] | None = None,
+    body_patterns: dict[str, str] | None = None,
+    coat_patterns: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    """Score how strongly face / tongue body / coat lean near-normal.
+
+    Returns lean_ratio in 0..1 (votes that lean healthy / votes cast). Missing
+    modalities do not vote. Mild special disease is ignored here — proximity is
+    visual/modality only so 高血壓 alone cannot keep lean_ratio low.
+    """
+    votes: list[dict[str, Any]] = []
+
+    if face_grid:
+        complexion = face_grid.get("complexion") if isinstance(face_grid.get("complexion"), dict) else {}
+        face_bias = _first_bias(
+            complexion.get("bias"),
+            complexion.get("pattern"),
+            (face_grid.get("color_health") or {}).get("bias") if isinstance(face_grid.get("color_health"), dict) else "",
+        )
+        face_mean = None
+        if face_scores:
+            vals = [int(v) for v in face_scores.values() if v is not None]
+            face_mean = round(sum(vals) / len(vals), 2) if vals else None
+        # Prefer explicit bias; fall back to mean organ score ≥ healthy min.
+        lean = is_healthy_leaning_label(face_bias)
+        if not face_bias and face_mean is not None:
+            lean = face_mean >= HEALTHY_SCORE_MIN
+        if face_bias or face_mean is not None:
+            votes.append(
+                {
+                    "modality": "face",
+                    "bias": face_bias or None,
+                    "mean_score": face_mean,
+                    "lean": bool(lean),
+                }
+            )
+
+    if tongue_grid:
+        body_obj = tongue_grid.get("body") if isinstance(tongue_grid.get("body"), dict) else {}
+        coat_obj = tongue_grid.get("coating") if isinstance(tongue_grid.get("coating"), dict) else {}
+        bian = tongue_grid.get("bianzheng") if isinstance(tongue_grid.get("bianzheng"), dict) else {}
+        body_bias = _first_bias(body_obj.get("bias"), bian.get("bias"))
+        coat_bias = _first_bias(coat_obj.get("bias"), bian.get("coat_bias"))
+        body_mean = None
+        coat_mean = None
+        if body_scores:
+            vals = [int(v) for v in body_scores.values() if v is not None]
+            body_mean = round(sum(vals) / len(vals), 2) if vals else None
+        if coat_scores:
+            vals = [int(v) for v in coat_scores.values() if v is not None]
+            coat_mean = round(sum(vals) / len(vals), 2) if vals else None
+        body_lean = is_healthy_leaning_label(body_bias)
+        if not body_bias and body_mean is not None:
+            body_lean = body_mean >= HEALTHY_SCORE_MIN
+        coat_lean = is_healthy_leaning_label(coat_bias)
+        if not coat_bias and coat_mean is not None:
+            coat_lean = coat_mean >= HEALTHY_SCORE_MIN
+        if body_bias or body_mean is not None:
+            votes.append(
+                {
+                    "modality": "tongue_body",
+                    "bias": body_bias or None,
+                    "mean_score": body_mean,
+                    "lean": bool(body_lean),
+                }
+            )
+        if coat_bias or coat_mean is not None:
+            votes.append(
+                {
+                    "modality": "tongue_coat",
+                    "bias": coat_bias or None,
+                    "mean_score": coat_mean,
+                    "lean": bool(coat_lean),
+                }
+            )
+
+    # Pattern maps: fraction of healthy labels among organs that have a label.
+    pattern_votes: list[bool] = []
+    for patterns in (face_patterns, body_patterns, coat_patterns):
+        for label in (patterns or {}).values():
+            if not label:
+                continue
+            pattern_votes.append(is_healthy_leaning_label(label))
+    pattern_healthy_frac = (
+        (sum(1 for v in pattern_votes if v) / len(pattern_votes)) if pattern_votes else None
+    )
+
+    lean_count = sum(1 for v in votes if v.get("lean"))
+    lean_ratio = (lean_count / len(votes)) if votes else 0.0
+    # Soft blend with pattern map when color biases are mixed but patterns mostly healthy.
+    if pattern_healthy_frac is not None and votes:
+        lean_ratio = min(1.0, 0.75 * lean_ratio + 0.25 * pattern_healthy_frac)
+    elif pattern_healthy_frac is not None and not votes:
+        lean_ratio = float(pattern_healthy_frac)
+
+    return {
+        "lean_ratio": round(float(lean_ratio), 3),
+        "lean_count": lean_count,
+        "vote_count": len(votes),
+        "votes": votes,
+        "pattern_healthy_frac": (
+            round(pattern_healthy_frac, 3) if pattern_healthy_frac is not None else None
+        ),
+        "near_healthy": lean_ratio >= (2.0 / 3.0) and lean_count >= 1,
+    }
+
+
+def _organ_has_pathology_guard(
+    score_key: str,
+    organ_key: str,
+    source_maps: dict[str, dict[str, int] | None] | None,
+    pathologic_organs: set[str] | None,
+) -> bool:
+    """True when this organ shows real low modality scores + unhealthy label — skip boost."""
+    if pathologic_organs and organ_key in pathologic_organs:
+        mins: list[int] = []
+        for scores in (source_maps or {}).values():
+            if not scores or score_key not in scores:
+                continue
+            try:
+                mins.append(int(scores[score_key]))
+            except (TypeError, ValueError):
+                continue
+        if mins and min(mins) <= HEALTHY_PROXIMITY_PATHOLOGY_MAX:
+            return True
+    return False
+
+
+def pathologic_organs_from_patterns(
+    *pattern_maps: dict[str, str] | None,
+) -> set[str]:
+    """Organ keys whose face/tongue/coat label is not healthy-leaning."""
+    out: set[str] = set()
+    for patterns in pattern_maps:
+        for organ_key, label in (patterns or {}).items():
+            if label and not is_healthy_leaning_label(label):
+                out.add(str(organ_key))
+    return out
+
+
+def apply_healthy_proximity_boost(
+    scores: dict[str, int] | None,
+    proximity: dict[str, Any] | None,
+    *,
+    source_maps: dict[str, dict[str, int] | None] | None = None,
+    pathologic_organs: set[str] | None = None,
+) -> tuple[dict[str, int], dict[str, Any]]:
+    """Lift existing organ scores when modalities lean near-healthy.
+
+    Never invents scores for organs with no sources. Real pathology (low modality
+    min + unhealthy label) is left alone. Mild 高血壓 alone does not block the boost.
+    """
+    meta: dict[str, Any] = {
+        "applied": False,
+        "lean_ratio": 0.0,
+        "blend": HEALTHY_PROXIMITY_BLEND,
+        "target": HEALTHY_PROXIMITY_TARGET,
+        "soft_floor": HEALTHY_PROXIMITY_SOFT_FLOOR,
+        "boosted": [],
+        "skipped_pathology": [],
+    }
+    if not scores:
+        return {}, meta
+    lean_ratio = float((proximity or {}).get("lean_ratio") or 0.0)
+    meta["lean_ratio"] = round(lean_ratio, 3)
+    meta["near_healthy"] = bool((proximity or {}).get("near_healthy"))
+    if lean_ratio < 0.34:
+        # Less than roughly one healthy vote of three — leave scores unchanged.
+        return {k: int(v) for k, v in scores.items()}, meta
+
+    blend = HEALTHY_PROXIMITY_BLEND * lean_ratio
+    soft_floor = (
+        HEALTHY_PROXIMITY_SOFT_FLOOR
+        if lean_ratio >= (2.0 / 3.0)
+        else None
+    )
+    out: dict[str, int] = {}
+    boosted: list[str] = []
+    skipped: list[str] = []
+    for score_key, value in scores.items():
+        if value is None:
+            continue
+        organ_key = SCORE_KEY_TO_ORGAN.get(score_key, "")
+        curr = int(value)
+        if _organ_has_pathology_guard(score_key, organ_key, source_maps, pathologic_organs):
+            out[score_key] = curr
+            skipped.append(score_key)
+            continue
+        lifted = curr + (HEALTHY_PROXIMITY_TARGET - curr) * blend
+        if soft_floor is not None:
+            lifted = max(lifted, float(soft_floor))
+        # Never lower; clamp 1–10. Disease floors re-applied by caller.
+        nxt = max(curr, max(1, min(10, int(round(lifted)))))
+        out[score_key] = nxt
+        if nxt > curr:
+            boosted.append(score_key)
+    meta["applied"] = bool(boosted)
+    meta["boosted"] = boosted
+    meta["skipped_pathology"] = skipped
+    meta["soft_floor_used"] = soft_floor
+    return out, meta
 
 
 def delta_e_ref_health_score(
@@ -6089,8 +6350,46 @@ def analyze_session(
         source_maps=source_maps,
         apply_one_consensus=True,
     ) or {}
+
+    # Near-healthy face / tongue / coat → lift composites (shared web+App scoring).
+    # Mild 高血壓 alone must not keep organs low when modalities lean 基本色／接近正常／苔色中性.
+    face_patterns_for_boost = dict(face_color.get("organ_patterns") or {})
+    body_patterns_for_boost = dict(body_color.get("organ_patterns") or {})
+    coat_patterns_for_boost = dict(coat_color.get("organ_patterns") or {})
+    healthy_proximity = assess_healthy_proximity(
+        face_grid=face_grid,
+        tongue_grid=tongue_grid,
+        face_scores=face_scores,
+        body_scores=body_scores,
+        coat_scores=coat_scores,
+        face_patterns=face_patterns_for_boost,
+        body_patterns=body_patterns_for_boost,
+        coat_patterns=coat_patterns_for_boost,
+    )
+    pathologic_for_boost = pathologic_organs_from_patterns(
+        face_patterns_for_boost,
+        body_patterns_for_boost,
+        coat_patterns_for_boost,
+    )
+    scores, healthy_boost_meta = apply_healthy_proximity_boost(
+        scores,
+        healthy_proximity,
+        source_maps=source_maps,
+        pathologic_organs=pathologic_for_boost,
+    )
+    scores = clamp_score_map_for_conditions(
+        scores,
+        conditions,
+        symptoms,
+        discomfort,
+        source_maps=source_maps,
+        apply_one_consensus=True,
+    ) or {}
+
     stabilize_meta["disease_affected_organs"] = sorted(disease_affected_organs(conditions))
     stabilize_meta["symptom_severe"] = bool(severe_symptom_wording(symptoms, discomfort))
+    stabilize_meta["healthy_proximity"] = healthy_proximity
+    stabilize_meta["healthy_boost"] = healthy_boost_meta
     for key, info in breakdown.items():
         score_key = next((sk for k, _n, sk, _pk in ORGAN_META if k == key), None)
         if score_key and score_key in scores:
@@ -6141,6 +6440,8 @@ def analyze_session(
     organ_health["pattern_scores"] = pattern_scores
     organ_health["lighting"] = session_lighting
     organ_health["score_stabilize"] = stabilize_meta
+    organ_health["healthy_proximity"] = healthy_proximity
+    organ_health["healthy_boost"] = healthy_boost_meta
     organ_health["lighting_calib"] = updated_calib
     organ_health["device_key"] = device_key
     # Text-only stool/urine notes (no image blobs) ride along existing composite JSON.
