@@ -1,0 +1,146 @@
+[
+  {
+    "camera": "pc",
+    "kelvin": 6500,
+    "batch": "verify-pc-6500-record409",
+    "raw": {
+      "L": 70.4,
+      "a_star": 8.8,
+      "b_star": -18.0
+    },
+    "offset": {
+      "L": -0.4,
+      "a_star": -1.3,
+      "b_star": 10.0
+    },
+    "adjusted": {
+      "L": 70.0,
+      "a_star": 7.5,
+      "b_star": -8.0
+    },
+    "nearest_class": "normal",
+    "api_pattern": "健康",
+    "delta_e": 0.0,
+    "health": 10
+  },
+  {
+    "camera": "phone",
+    "kelvin": 6500,
+    "batch": "verify-phone-6500-record410",
+    "raw": {
+      "L": 74.2,
+      "a_star": 10.8,
+      "b_star": -12.0
+    },
+    "offset": {
+      "L": -4.2,
+      "a_star": -3.3,
+      "b_star": 4.0
+    },
+    "adjusted": {
+      "L": 70.0,
+      "a_star": 7.5,
+      "b_star": -8.0
+    },
+    "nearest_class": "normal",
+    "api_pattern": "健康",
+    "delta_e": 0.0,
+    "health": 10
+  },
+  {
+    "camera": "pc",
+    "kelvin": 4200,
+    "batch": "verify-pc-4200-record414",
+    "raw": {
+      "L": 74.3,
+      "a_star": 6.5,
+      "b_star": -15.9
+    },
+    "offset": {
+      "L": -4.3,
+      "a_star": 1.0,
+      "b_star": 7.9
+    },
+    "adjusted": {
+      "L": 70.0,
+      "a_star": 7.5,
+      "b_star": -8.0
+    },
+    "nearest_class": "normal",
+    "api_pattern": "健康",
+    "delta_e": 0.0,
+    "health": 10
+  },
+  {
+    "camera": "phone",
+    "kelvin": 4200,
+    "batch": "verify-phone-4200-record417",
+    "raw": {
+      "L": 72.8,
+      "a_star": 11.1,
+      "b_star": -10.7
+    },
+    "offset": {
+      "L": -2.8,
+      "a_star": -3.6,
+      "b_star": 2.7
+    },
+    "adjusted": {
+      "L": 70.0,
+      "a_star": 7.5,
+      "b_star": -8.0
+    },
+    "nearest_class": "normal",
+    "api_pattern": "健康",
+    "delta_e": 0.0,
+    "health": 10
+  },
+  {
+    "camera": "pc",
+    "kelvin": 2700,
+    "batch": "verify-pc-2700-record422",
+    "raw": {
+      "L": 66.1,
+      "a_star": 15.4,
+      "b_star": 1.4
+    },
+    "offset": {
+      "L": 3.9,
+      "a_star": -7.9,
+      "b_star": -4.1
+    },
+    "adjusted": {
+      "L": 70.0,
+      "a_star": 7.5,
+      "b_star": -2.7
+    },
+    "nearest_class": "normal",
+    "api_pattern": "健康",
+    "delta_e": 5.3,
+    "health": 8
+  },
+  {
+    "camera": "phone",
+    "kelvin": 2700,
+    "batch": "verify-phone-2700-record424",
+    "raw": {
+      "L": 73.7,
+      "a_star": 10.4,
+      "b_star": -5.6
+    },
+    "offset": {
+      "L": -3.7,
+      "a_star": -2.9,
+      "b_star": -2.4
+    },
+    "adjusted": {
+      "L": 70.0,
+      "a_star": 7.5,
+      "b_star": -8.0
+    },
+    "nearest_class": "normal",
+    "api_pattern": "健康",
+    "delta_e": 0.0,
+    "health": 10
+  }
+]

@@ -1,0 +1,377 @@
+{
+  "phase": "phase3_f",
+  "face_normal_target": {
+    "L": 70.0,
+    "a_star": 7.5,
+    "b_star": -8.0
+  },
+  "before": {
+    "reference": {
+      "camera": "pc",
+      "kelvin": 4200
+    },
+    "pc_4200_face": {
+      "L": 0.0,
+      "a_star": 0.0,
+      "b_star": 0.0
+    },
+    "pc_modality_face": null,
+    "phone_modality_face": {
+      "L": -3.299999999999997,
+      "a_star": -0.5333333333333314,
+      "b_star": -1.4000000000000021
+    },
+    "phone_to_pc_face": {
+      "L": -3.299999999999997,
+      "a_star": -0.5333333333333314,
+      "b_star": -1.4000000000000021
+    }
+  },
+  "after": {
+    "reference": {
+      "kind": "face_normal_lab",
+      "L": 70.0,
+      "a_star": 7.5,
+      "b_star": -8.0,
+      "note": "Phase 3 F: face micro-adjust targets locked FACE_NORMAL_LAB, not PC-4200 cold anchor"
+    },
+    "face_to_normal_by_camera": {
+      "pc": {
+        "L": -4.299999999999997,
+        "a_star": 1.0,
+        "b_star": 7.9
+      },
+      "phone": {
+        "L": -2.799999999999997,
+        "a_star": -3.5999999999999996,
+        "b_star": 2.6999999999999993
+      }
+    },
+    "pc_modality_face": {
+      "L": -4.299999999999997,
+      "a_star": 1.0,
+      "b_star": 7.9
+    },
+    "phone_modality_face": {
+      "L": -2.799999999999997,
+      "a_star": -3.5999999999999996,
+      "b_star": 2.6999999999999993
+    },
+    "pc_kelvin_face": {
+      "6500": {
+        "L": 3.8999999999999915,
+        "a_star": -2.3000000000000007,
+        "b_star": 2.0999999999999996
+      },
+      "4200": {
+        "L": 0.0,
+        "a_star": 0.0,
+        "b_star": 0.0
+      },
+      "2700": {
+        "L": 8.200000000000003,
+        "a_star": -8.9,
+        "b_star": -12.0
+      }
+    },
+    "phone_kelvin_face": {
+      "6500": {
+        "L": -1.4000000000000057,
+        "a_star": 0.29999999999999893,
+        "b_star": 1.3000000000000007
+      },
+      "4200": {
+        "L": 0.0,
+        "a_star": 0.0,
+        "b_star": 0.0
+      },
+      "2700": {
+        "L": -0.9000000000000057,
+        "a_star": 0.6999999999999993,
+        "b_star": -5.1
+      }
+    }
+  },
+  "rounds": [
+    {
+      "batch": "verify-pc-6500-record409",
+      "camera": "pc",
+      "kelvin": 6500,
+      "vs_ref_adj_dE": {
+        "face": 0.0,
+        "tongue": 11.33,
+        "coating": 4.34
+      },
+      "refit_hints": [
+        "tongue"
+      ],
+      "confounded": []
+    },
+    {
+      "batch": "verify-phone-6500-record410",
+      "camera": "phone",
+      "kelvin": 6500,
+      "vs_ref_adj_dE": {
+        "face": 0.0,
+        "tongue": 6.75,
+        "coating": 6.58
+      },
+      "refit_hints": [],
+      "confounded": []
+    },
+    {
+      "batch": "verify-pc-4200-record414",
+      "camera": "pc",
+      "kelvin": 4200,
+      "vs_ref_adj_dE": {
+        "face": 0.0,
+        "tongue": 11.33,
+        "coating": 4.34
+      },
+      "refit_hints": [
+        "tongue"
+      ],
+      "confounded": []
+    },
+    {
+      "batch": "verify-phone-4200-record417",
+      "camera": "phone",
+      "kelvin": 4200,
+      "vs_ref_adj_dE": {
+        "face": 0.0,
+        "tongue": 6.75,
+        "coating": 6.58
+      },
+      "refit_hints": [],
+      "confounded": []
+    },
+    {
+      "batch": "verify-pc-2700-record422",
+      "camera": "pc",
+      "kelvin": 2700,
+      "vs_ref_adj_dE": {
+        "face": 5.3,
+        "tongue": 11.33,
+        "coating": 4.34
+      },
+      "refit_hints": [
+        "tongue"
+      ],
+      "confounded": []
+    },
+    {
+      "batch": "verify-phone-2700-record424",
+      "camera": "phone",
+      "kelvin": 2700,
+      "vs_ref_adj_dE": {
+        "face": 0.0,
+        "tongue": 6.82,
+        "coating": 4.22
+      },
+      "refit_hints": [],
+      "confounded": []
+    }
+  ],
+  "e2e_face_labs": [
+    {
+      "batch": "verify-pc-6500-record409",
+      "camera": "pc",
+      "kelvin": 6500,
+      "raw": {
+        "L": 70.4,
+        "a_star": 8.8,
+        "b_star": -18.0
+      },
+      "offset": {
+        "L": -0.4000000000000057,
+        "a_star": -1.3000000000000007,
+        "b_star": 10.0
+      },
+      "adjusted": {
+        "L": 70.0,
+        "a_star": 7.5,
+        "b_star": -8.0
+      },
+      "vs_face_normal_raw_dE": 10.09,
+      "vs_face_normal_adj_dE": 0.0
+    },
+    {
+      "batch": "verify-phone-6500-record410",
+      "camera": "phone",
+      "kelvin": 6500,
+      "raw": {
+        "L": 74.2,
+        "a_star": 10.8,
+        "b_star": -12.0
+      },
+      "offset": {
+        "L": -4.200000000000003,
+        "a_star": -3.3000000000000007,
+        "b_star": 4.0
+      },
+      "adjusted": {
+        "L": 70.0,
+        "a_star": 7.5,
+        "b_star": -8.0
+      },
+      "vs_face_normal_raw_dE": 6.67,
+      "vs_face_normal_adj_dE": 0.0
+    },
+    {
+      "batch": "verify-pc-4200-record414",
+      "camera": "pc",
+      "kelvin": 4200,
+      "raw": {
+        "L": 74.3,
+        "a_star": 6.5,
+        "b_star": -15.9
+      },
+      "offset": {
+        "L": -4.299999999999997,
+        "a_star": 1.0,
+        "b_star": 7.9
+      },
+      "adjusted": {
+        "L": 70.0,
+        "a_star": 7.5,
+        "b_star": -8.0
+      },
+      "vs_face_normal_raw_dE": 9.05,
+      "vs_face_normal_adj_dE": 0.0
+    },
+    {
+      "batch": "verify-phone-4200-record417",
+      "camera": "phone",
+      "kelvin": 4200,
+      "raw": {
+        "L": 72.8,
+        "a_star": 11.1,
+        "b_star": -10.7
+      },
+      "offset": {
+        "L": -2.799999999999997,
+        "a_star": -3.5999999999999996,
+        "b_star": 2.6999999999999993
+      },
+      "adjusted": {
+        "L": 70.0,
+        "a_star": 7.5,
+        "b_star": -8.0
+      },
+      "vs_face_normal_raw_dE": 5.3,
+      "vs_face_normal_adj_dE": 0.0
+    },
+    {
+      "batch": "verify-pc-2700-record422",
+      "camera": "pc",
+      "kelvin": 2700,
+      "raw": {
+        "L": 66.1,
+        "a_star": 15.4,
+        "b_star": 1.4
+      },
+      "offset": {
+        "L": 3.9000000000000057,
+        "a_star": -7.9,
+        "b_star": -4.1
+      },
+      "adjusted": {
+        "L": 70.0,
+        "a_star": 7.5,
+        "b_star": -2.7
+      },
+      "vs_face_normal_raw_dE": 12.88,
+      "vs_face_normal_adj_dE": 5.3
+    },
+    {
+      "batch": "verify-phone-2700-record424",
+      "camera": "phone",
+      "kelvin": 2700,
+      "raw": {
+        "L": 73.7,
+        "a_star": 10.4,
+        "b_star": -5.6
+      },
+      "offset": {
+        "L": -3.700000000000003,
+        "a_star": -2.9000000000000004,
+        "b_star": -2.4000000000000004
+      },
+      "adjusted": {
+        "L": 70.0,
+        "a_star": 7.5,
+        "b_star": -8.0
+      },
+      "vs_face_normal_raw_dE": 5.28,
+      "vs_face_normal_adj_dE": 0.0
+    }
+  ],
+  "chocolate_confounder": false,
+  "combined_face_offsets": [
+    {
+      "camera": "pc",
+      "kelvin": 6500,
+      "combined_face_offset": {
+        "L": -0.4000000000000057,
+        "a_star": -1.3000000000000007,
+        "b_star": 10.0
+      }
+    },
+    {
+      "camera": "pc",
+      "kelvin": 4200,
+      "combined_face_offset": {
+        "L": -4.299999999999997,
+        "a_star": 1.0,
+        "b_star": 7.9
+      }
+    },
+    {
+      "camera": "pc",
+      "kelvin": 2700,
+      "combined_face_offset": {
+        "L": 3.9000000000000057,
+        "a_star": -7.9,
+        "b_star": -4.1
+      }
+    },
+    {
+      "camera": "phone",
+      "kelvin": 6500,
+      "combined_face_offset": {
+        "L": -4.200000000000003,
+        "a_star": -3.3000000000000007,
+        "b_star": 4.0
+      }
+    },
+    {
+      "camera": "phone",
+      "kelvin": 4200,
+      "combined_face_offset": {
+        "L": -2.799999999999997,
+        "a_star": -3.5999999999999996,
+        "b_star": 2.6999999999999993
+      }
+    },
+    {
+      "camera": "phone",
+      "kelvin": 2700,
+      "combined_face_offset": {
+        "L": -3.700000000000003,
+        "a_star": -2.9000000000000004,
+        "b_star": -2.4000000000000004
+      }
+    }
+  ],
+  "decision": {
+    "update_micro_adjust": true,
+    "updated": true,
+    "source": "verify_rounds_face_normal",
+    "hint_counts_after_refit": {
+      "face": "0/6",
+      "tongue": "3/6",
+      "coating": "0/6"
+    },
+    "policy": "Tongue included; no chocolate exclusion; face → FACE_NORMAL_LAB (70, 7.5, −8)."
+  }
+}
