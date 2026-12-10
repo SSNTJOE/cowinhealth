@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from app.analysis import (
     apply_multi_source_organ_consensus,
+    attach_face_organ_brief_when_empty,
     build_cross_checked_face_summary,
     build_cross_checked_tongue_lines,
     face_tongue_overlapping_organs,
@@ -113,6 +114,19 @@ def test_strip_summary_tip_parens() -> None:
         strip_summary_tip_parens("偏紅 (與臉色不一致, 暫時觀察)") == "偏紅",
         "strip ascii/variant tip",
     )
+    expect(
+        attach_face_organ_brief_when_empty("未見明顯偏色", "肺實熱、腸胃實熱")
+        == "未見明顯偏色；臉色簡結：肺實熱、腸胃實熱",
+        "empty bias gets face organ brief",
+    )
+    expect(
+        attach_face_organ_brief_when_empty("肺實熱、胃實熱", "心實寒") == "肺實熱、胃實熱",
+        "non-empty core keeps 雷同 organs",
+    )
+    expect(
+        attach_face_organ_brief_when_empty("未見明顯偏色", "未見明顯偏色") == "未見明顯偏色",
+        "no brief when source also empty",
+    )
 
 
 def test_face_tongue_summary_lines() -> None:
@@ -134,15 +148,18 @@ def test_face_tongue_summary_lines() -> None:
     expect("心" not in face, f"face-only heart omitted from summary got {face}")
     expect("面舌相符" not in face, f"no tip paren on face summary got {face}")
 
-    # No shared organs → no organ lines in summary (even if face base had them).
+    # No shared organs → no primary 雷同 organ claims; still attach 臉色簡結 brief.
     face_no = build_cross_checked_face_summary(
         "肺實熱、腸胃實熱",
         face_patterns={"lung": "實證熱證", "stomach": "實證熱證"},
         body_patterns={"heart": "實證熱證"},
         coat_patterns={},
         consensus={"organs": {"lung": {"status": "single", "short": "實熱"}}},
+        face_organ_brief="肺實熱、腸胃實熱",
     )
-    expect("肺" not in face_no and "胃" not in face_no, f"no 雷同 → no organ lines got {face_no}")
+    expect("未見明顯偏色" in face_no, f"no 雷同 → empty bias core got {face_no}")
+    expect("臉色簡結" in face_no and "肺" in face_no, f"empty bias still has face brief got {face_no}")
+    expect("面舌相符" not in face_no and "與臉色" not in face_no, f"no tip tags got {face_no}")
 
     conflict_face = build_cross_checked_face_summary(
         "全臉實寒",

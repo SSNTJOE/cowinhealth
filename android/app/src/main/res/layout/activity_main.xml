@@ -291,6 +291,58 @@
             android:background="#EEF4F8"
             android:visibility="gone"
             android:contentDescription="今日大便尿尿判斷"/>
+        <TextView
+            android:id="@+id/faceDetailToggle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="8dp"
+            android:paddingBottom="6dp"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            android:textColor="#1A2A24"
+            android:background="#E8EEF2"
+            android:clickable="true"
+            android:focusable="true"
+            android:visibility="gone"
+            android:text="臉色細部說明 ▸"/>
+        <TextView
+            android:id="@+id/faceDetailBody"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:padding="8dp"
+            android:textSize="13sp"
+            android:textColor="#263238"
+            android:background="#F5F8FA"
+            android:visibility="gone"
+            android:text=""/>
+        <TextView
+            android:id="@+id/tongueDetailToggle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="8dp"
+            android:paddingBottom="6dp"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            android:textColor="#1A2A24"
+            android:background="#E8EEF2"
+            android:clickable="true"
+            android:focusable="true"
+            android:visibility="gone"
+            android:text="舌頭細部說明 ▸"/>
+        <TextView
+            android:id="@+id/tongueDetailBody"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:padding="8dp"
+            android:textSize="13sp"
+            android:textColor="#263238"
+            android:background="#F5F8FA"
+            android:visibility="gone"
+            android:text=""/>
         <Button android:id="@+id/openPulse" android:text="寸關尺脈診（前置綠光補光，15 秒）" android:layout_width="match_parent" android:layout_height="wrap_content"/>
         <Button android:id="@+id/save" android:text="送出今日紀錄" android:layout_width="match_parent" android:layout_height="wrap_content"/>
         <TextView android:id="@+id/bodyHeading" android:text="臟腑圖（有證型才放貼圖）" android:layout_width="wrap_content" android:layout_height="wrap_content" android:paddingTop="8dp"/>
