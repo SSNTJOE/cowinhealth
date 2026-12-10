@@ -639,10 +639,12 @@ fun buildSessionSummary(
 
     // Face / tongue: short color conclusions only — no cell / Lab / zone prose.
     for (line in faceFinalConclusions(json)) {
-        lines.add(L(line))
+        val clean = stripSummaryTipParens(line)
+        if (clean.isNotBlank()) lines.add(L(clean))
     }
     for (line in tongueFinalConclusions(json)) {
-        lines.add(L(line))
+        val clean = stripSummaryTipParens(line)
+        if (clean.isNotBlank()) lines.add(L(clean))
     }
 
     val advice = json.optString("diet_advice").trim()
@@ -656,7 +658,7 @@ fun buildSessionSummary(
         var shown = 0
         for (i in 0 until findings.length()) {
             if (shown >= 5) break
-            var text = findings.optString(i).trim()
+            var text = stripSummaryTipParens(findings.optString(i).trim())
             if (text.isBlank()) continue
             if (!female && text.contains("子宮")) continue
             // Between 教學示範非診斷 and 臟腑分數趨勢: hide face/tongue color-judgment detail.
@@ -669,6 +671,33 @@ fun buildSessionSummary(
         }
     }
     return lines.joinToString("\n")
+}
+
+/**
+ * Strip day-summary tip parentheticals (與臉色… / 與特殊疾病… / 面舌相符…).
+ * Keeps the underlying judgment for 今日檢測總結 and matching short lines.
+ */
+fun stripSummaryTipParens(text: String): String {
+    var s = text.trim()
+    if (s.isEmpty()) return s
+    val tip = Regex(
+        """[（(]\s*(?:""" +
+            """與臉色不一致\s*[，,]\s*暫[時待]觀察|""" +
+            """與臉色相符|""" +
+            """面舌相符(?:\s*[，,]\s*並參考特殊疾病)?|""" +
+            """面舌與特殊疾病／今日感覺相符|""" +
+            """面舌與今日感覺相符|""" +
+            """與特殊疾病／今日感覺相符|""" +
+            """與特殊疾病相符|""" +
+            """與今日感覺相符""" +
+            """)\s*[）)]"""
+    )
+    var prev: String? = null
+    while (prev != s) {
+        prev = s
+        s = tip.replace(s, "")
+    }
+    return s.replace(Regex("""[ \t]{2,}"""), " ").trim(' ', '、', '，', ',')
 }
 
 /** Drop Lab / YCrCb measurement asides; keep TCM conclusion words. */
@@ -787,7 +816,9 @@ private fun faceSummaryLabel(json: JSONObject): String {
     return when {
         hit.isNullOrBlank() -> ""
         hit == "臉色已測" || hit == "已測" -> "已測"
-        else -> hit.removePrefix("臉色：").removePrefix("臉：").trim()
+        else -> stripSummaryTipParens(
+            hit.removePrefix("臉色：").removePrefix("臉：").trim()
+        )
     }
 }
 
@@ -810,8 +841,12 @@ fun faceFinalConclusions(json: JSONObject): List<String> {
 fun tongueFinalConclusions(json: JSONObject): List<String> {
     val out = mutableListOf<String>()
     val colors = json.optJSONObject("region_colors")
-    val body = stripColorMeasurementProse(colors?.optString("tongue_body_color").orEmpty())
-    val coat = stripColorMeasurementProse(colors?.optString("tongue_coat_color").orEmpty())
+    val body = stripSummaryTipParens(
+        stripColorMeasurementProse(colors?.optString("tongue_body_color").orEmpty())
+    )
+    val coat = stripSummaryTipParens(
+        stripColorMeasurementProse(colors?.optString("tongue_coat_color").orEmpty())
+    )
     if (body.isNotBlank()) out.add("舌質：$body")
     if (coat.isNotBlank()) out.add("舌苔：$coat")
     if (out.isNotEmpty()) return out
