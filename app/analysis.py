@@ -916,6 +916,51 @@ def strip_summary_tip_parens(text: str) -> str:
     return s
 
 
+def _normalize_face_organ_brief(text: str) -> str:
+    """Strip face prefix / empty bias / tip parens; keep 肺實熱、腸胃實熱… brief."""
+    brief = strip_summary_tip_parens(str(text or "").strip())
+    if brief.startswith("臉：") or brief.startswith("臉色："):
+        brief = re.sub(r"^臉(?:色)?[：:]\s*", "", brief).strip()
+    # Unwrap prior empty+brief forms so we do not nest.
+    if "臉色簡結" in brief:
+        m = re.search(r"臉色簡結[：:]\s*(.+)$", brief)
+        brief = (m.group(1) if m else "").strip()
+    if brief in _FACE_EMPTY_MEANINGS or brief == "未見明顯偏色":
+        return ""
+    organish = bool(_ORGAN_HIT_RE.search(brief)) or any(
+        tok in brief
+        for tok in (
+            "實熱",
+            "虛熱",
+            "實寒",
+            "虛寒",
+            "寒濕",
+            "濕熱",
+            "濕氣",
+            "陰虛",
+            "陽虛",
+            "血虛",
+            "寒凝",
+        )
+    )
+    return brief if organish else ""
+
+
+def attach_face_organ_brief_when_empty(core: str, brief_src: str | None) -> str:
+    """If summary is only 未見明顯偏色, still attach a short face organ brief when present.
+
+    HIRE-77 keeps primary 雷同 organ claims elsewhere; this only fills the empty-bias case
+    so 今日檢測總結 is not left without organ meaning.
+    """
+    cleaned = strip_summary_tip_parens(str(core or "").strip()) or "未見明顯偏色"
+    if cleaned != "未見明顯偏色":
+        return cleaned
+    brief = _normalize_face_organ_brief(brief_src or "")
+    if not brief:
+        return cleaned
+    return f"未見明顯偏色；臉色簡結：{brief}"
+
+
 def build_cross_checked_face_summary(
     base_summary: str,
     *,
@@ -924,11 +969,17 @@ def build_cross_checked_face_summary(
     coat_patterns: dict[str, str] | None,
     consensus: dict[str, Any] | None,
     region_colors: dict[str, str | None] | None = None,
+    face_organ_brief: str | None = None,
 ) -> str:
-    """Face summary line; organ (五臟六腑) bits only when face×tongue 雷同."""
+    """Face summary line; organ (五臟六腑) bits only when face×tongue 雷同.
+
+    When the filtered core is only 未見明顯偏色, still attach a short face organ
+    brief (臉色簡結) when available — tip tags stay stripped.
+    """
     base = str(base_summary or "").strip()
     if base.startswith("臉：") or base.startswith("臉色："):
         base = re.sub(r"^臉(?:色)?[：:]\s*", "", base).strip()
+    brief_src = face_organ_brief if face_organ_brief is not None else base
     face_fam = _overall_modality_family(
         face_patterns, (region_colors or {}).get("face_color") if region_colors else None
     )
@@ -987,10 +1038,12 @@ def build_cross_checked_face_summary(
     if not core or core in _FACE_EMPTY_MEANINGS:
         core = "未見明顯偏色"
     core = strip_summary_tip_parens(core) or "未見明顯偏色"
+    # Empty-bias case: keep HIRE-77 primary filter, but still state face organ brief.
+    core = attach_face_organ_brief_when_empty(core, brief_src)
 
     if not has_tongue:
         return core
-    if not has_face and core == "未見明顯偏色":
+    if not has_face and core.startswith("未見明顯偏色"):
         return core
 
     tongue_conflict = any(_families_conflict(face_fam, tf) for tf in tongue_fams)
@@ -4042,6 +4095,8 @@ def analyze_face_grid(
                 str(overall.get("meaning") or user_face_meaning or "")
             ),
             "organ_summary": user_face_meaning,
+            # Unfiltered face organ brief for detail / empty-bias summary fallback.
+            "organ_brief": user_face_meaning,
             "included_cells": list(COMPLEXION_CELL_IDS),
             "excluded_cells": list(COMPLEXION_EXCLUDED_IDS),
             "baseline_source": base_source,
@@ -6336,6 +6391,13 @@ def analyze_session(
             or complexion_block.get("interpretation")
             or ""
         ).strip()
+        # Preserve unfiltered face organ brief across day merges / filtered summaries.
+        face_brief = str(complexion_block.get("organ_brief") or "").strip()
+        if not face_brief:
+            seeded = _normalize_face_organ_brief(prior_face_summary)
+            if seeded:
+                face_brief = seeded
+                complexion_block["organ_brief"] = seeded
         face_summary = build_cross_checked_face_summary(
             prior_face_summary,
             face_patterns=face_organ_patterns,
@@ -6343,6 +6405,7 @@ def analyze_session(
             coat_patterns=coat_organ_patterns,
             consensus=consensus,
             region_colors=region_colors,
+            face_organ_brief=face_brief,
         )
         complexion_block["organ_summary"] = face_summary
         complexion_block["interpretation"] = face_summary
