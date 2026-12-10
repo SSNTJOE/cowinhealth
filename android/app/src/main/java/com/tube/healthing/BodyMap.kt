@@ -310,25 +310,27 @@ fun applyBodyOverlays(
         }
         container.findViewById<View>(R.id.bodyWeightOverlay)?.bringToFront()
 
-        // One label per organ key; close callouts on figure margins (zh/en/ja/ko).
-        val byKey = linkedMapOf<String, MutableList<OrganSpot>>()
-        decoded.forEach { item ->
-            byKey.getOrPut(item.spot.key) { mutableListOf() }.add(item.spot)
+        // Callouts are independent of stickers: healthy / 待觀察 clear overlays, but
+        // judgment text (心 · 實熱 / 心 · 健康) must still appear on the map.
+        val spotsByKey = linkedMapOf<String, MutableList<OrganSpot>>()
+        ORGAN_SPOTS.forEach { spot ->
+            if (spot.femaleOnly && !female) return@forEach
+            spotsByKey.getOrPut(spot.key) { mutableListOf() }.add(spot)
         }
-        val plans = byKey.map { (key, spots) ->
+        val plans = mutableListOf<OrganLabelPlan>()
+        ORGAN_SCORE_META.forEach { meta ->
+            if (meta.femaleOnly && !female) return@forEach
+            val spots = spotsByKey[meta.key] ?: return@forEach
+            val rawPattern = patterns?.optString(meta.patternKey, "")?.trim().orEmpty()
+            val score = scores?.optInt(meta.scoreKey, -1)?.takeIf { it in 1..10 }
+            val patternLoc = patternDisplayLabel(score, rawPattern, lang)
+            // Skip organs with neither a real score nor a judgment phrase.
+            if (score == null && patternLoc.isBlank()) return@forEach
             val ax = spots.map { it.x }.average().toFloat()
             val ay = spots.map { it.y }.average().toFloat()
-            val meta = ORGAN_SCORE_META.firstOrNull { it.key == key }
-            val rawPattern = when {
-                meta != null && patterns != null -> patterns.optString(meta.patternKey, "").trim()
-                patterns != null -> patterns.optString("${key}_pattern", "").trim()
-                else -> ""
-            }
-            val score = scores?.optInt("${key}_score", -1)?.takeIf { it >= 0 }
-            val patternLoc = patternDisplayLabel(score, rawPattern, lang)
-            val name = UiLang.organName(ctx, key)
+            val name = UiLang.organName(ctx, meta.key)
             val text = if (patternLoc.isNotBlank()) "$name · $patternLoc" else name
-            OrganLabelPlan(key, text, spots, ax, ay)
+            plans.add(OrganLabelPlan(meta.key, text, spots, ax, ay))
         }
         if (plans.isEmpty()) return
 
