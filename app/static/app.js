@@ -1359,6 +1359,19 @@ function isFaceGateJargon(text) {
   return ["門檻", "對比", "擴散", "訊號", "未達", "局部對比"].some((t) => s.includes(t));
 }
 
+/** Strip tip parentheticals from day-summary lines; keep underlying judgment. */
+function stripSummaryTipParens(text) {
+  let s = String(text || "").trim();
+  if (!s) return "";
+  const tip = /[（(]\s*(?:與臉色不一致\s*[，,]\s*暫[時待]觀察|與臉色相符|面舌相符(?:\s*[，,]\s*並參考特殊疾病)?|面舌與特殊疾病／今日感覺相符|面舌與今日感覺相符|與特殊疾病／今日感覺相符|與特殊疾病相符|與今日感覺相符)\s*[）)]/g;
+  let prev = null;
+  while (prev !== s) {
+    prev = s;
+    s = s.replace(tip, "");
+  }
+  return s.replace(/[ \t]{2,}/g, " ").replace(/^[ 、，,]+|[ 、，,]+$/g, "");
+}
+
 /** Short face conclusions: prefer organ summary (肺實熱、腸胃實熱…) over bias / gate jargon. */
 function faceFinalConclusions(result) {
   const out = [];
@@ -1373,7 +1386,7 @@ function faceFinalConclusions(result) {
     dm.face && dm.face.color_label,
     complexion.bias,
   ]
-    .map((v) => stripColorMeasurementProse(String(v || "").trim()))
+    .map((v) => stripSummaryTipParens(stripColorMeasurementProse(String(v || "").trim())))
     .filter(Boolean)
     .filter((s) => !isFaceGateJargon(s))
     .filter((s) => s !== "基本色" && s !== "色差基準" && s !== "臉色基準");
@@ -1393,7 +1406,9 @@ function faceFinalConclusions(result) {
     (result && result.region_colors && result.region_colors.lip_color) || ""
   ).trim();
   if (lip) {
-    const short = stripColorMeasurementProse(lip.replace(/^唇/, "").trim());
+    const short = stripSummaryTipParens(
+      stripColorMeasurementProse(lip.replace(/^唇/, "").trim())
+    );
     if (short && !isFaceGateJargon(short)) out.push(localizeTcmText(`唇：${short}`));
   }
   return out;
@@ -1403,8 +1418,8 @@ function faceFinalConclusions(result) {
 function tongueFinalConclusions(result) {
   const out = [];
   const colors = (result && result.region_colors) || {};
-  const body = stripColorMeasurementProse(colors.tongue_body_color || "");
-  const coat = stripColorMeasurementProse(colors.tongue_coat_color || "");
+  const body = stripSummaryTipParens(stripColorMeasurementProse(colors.tongue_body_color || ""));
+  const coat = stripSummaryTipParens(stripColorMeasurementProse(colors.tongue_coat_color || ""));
   if (body) out.push(localizeTcmText(`舌質：${body}`));
   if (coat) out.push(localizeTcmText(`舌苔：${coat}`));
   if (out.length) return out;
@@ -1414,8 +1429,12 @@ function tongueFinalConclusions(result) {
   if (label.includes("舌質") || label.includes("舌苔") || label.includes("→")) {
     const parts = label.split(/[；;／]/).map((p) => p.trim()).filter(Boolean);
     if (parts.length >= 2) {
-      const bodyPart = stripColorMeasurementProse(parts.find((p) => p.includes("舌質")) || parts[0]);
-      const coatPart = stripColorMeasurementProse(parts.find((p) => p.includes("苔")) || parts[1]);
+      const bodyPart = stripSummaryTipParens(
+        stripColorMeasurementProse(parts.find((p) => p.includes("舌質")) || parts[0])
+      );
+      const coatPart = stripSummaryTipParens(
+        stripColorMeasurementProse(parts.find((p) => p.includes("苔")) || parts[1])
+      );
       out.push(localizeTcmText(bodyPart.startsWith("舌質") ? bodyPart : `舌質：${bodyPart}`));
       out.push(localizeTcmText(
         coatPart.startsWith("舌苔") || coatPart.startsWith("苔")
@@ -1423,7 +1442,7 @@ function tongueFinalConclusions(result) {
           : `舌苔：${coatPart}`
       ));
     } else {
-      const short = stripColorMeasurementProse(label);
+      const short = stripSummaryTipParens(stripColorMeasurementProse(label));
       out.push(localizeTcmText(short.startsWith("舌") ? short : `舌：${short}`));
     }
   }
@@ -1437,7 +1456,7 @@ function splitFindingsForDisplay(result) {
   const detail = [];
   const seen = new Set();
   const pushUnique = (list, text) => {
-    const line = withoutUterusStatement(String(text || "").trim());
+    const line = stripSummaryTipParens(withoutUterusStatement(String(text || "").trim()));
     if (!line || hidesSpleenStomachPatternList(line)) return;
     if (seen.has(line)) return;
     seen.add(line);
