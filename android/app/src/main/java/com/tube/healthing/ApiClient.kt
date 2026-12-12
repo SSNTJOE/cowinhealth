@@ -393,6 +393,7 @@ class ApiClient(
         name: String = "",
         limit: Int? = 80,
         offset: Int = 0,
+        fields: String = "full",
     ): JSONObject {
         val url = "$baseUrl/api/recipes".toHttpUrl().newBuilder()
             .addQueryParameter("lang", lang)
@@ -406,6 +407,8 @@ class ApiClient(
         if (scores.isNotBlank()) url.addQueryParameter("scores", scores)
         if (patterns.isNotBlank()) url.addQueryParameter("patterns", patterns)
         if (limit != null) url.addQueryParameter("limit", limit.coerceIn(1, 500).toString())
+        val fieldsTrim = fields.trim().ifBlank { "full" }
+        if (fieldsTrim != "full") url.addQueryParameter("fields", fieldsTrim)
         val req = Request.Builder().url(url.build()).auth().get().build()
         recipesClient.newCall(req).execute().use { resp ->
             val json = JSONObject(resp.body?.string().orEmpty().ifBlank { "{}" })
