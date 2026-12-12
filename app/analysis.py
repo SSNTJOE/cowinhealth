@@ -1143,6 +1143,31 @@ MILD_DISEASE_ORGAN_CEILING: dict[str, dict[str, int]] = {
     "痛風": {"spleen": 6, "kidney": 5},
     "中風": {"liver": 5, "heart": 6, "kidney": 5},
 }
+# Climacteric / menopause-adjacent age bands from profile sex+age.
+# Women 45–55; men slower (andropause-like) symptoms often 40–55.
+MENOPAUSE_AGE_FEMALE = (45, 55)
+MENOPAUSE_AGE_MALE = (40, 55)
+# 腎虛本位 + soft 肝實熱 / 肺虛寒（乾皮）when age band matches.
+MENOPAUSE_ORGAN_CEILING: dict[str, int] = {
+    "kidney": 5,
+    "liver": 6,
+    "lung": 6,
+}
+MENOPAUSE_SOFT_PATTERNS: dict[str, str] = {
+    "kidney": "虛證寒證",  # 腎虛本位
+    "liver": "實證熱證",  # 肝實熱 soft
+    "lung": "虛證寒證",  # 肺虛寒 / dry skin
+}
+# Taiwan HPA BMI: ≥24 過重, ≥27 輕度肥胖 → fatty-liver teaching risk on liver.
+BMI_FATTY_LIVER_RISK = 24.0
+BMI_FATTY_LIVER_HIGH = 27.0
+BMI_FATTY_LIVER_CEILING: dict[str, int] = {
+    "liver": 5,
+    "gallbladder": 6,
+}
+BMI_FATTY_LIVER_SOFT_PATTERNS: dict[str, str] = {
+    "liver": "濕熱證",
+}
 # Whole-face YCrCb 實寒 (tightened vs older Cb≥126/Cr≤158 which hit ~75% cold).
 YCRCB_SHI_HAN_CB_MIN = 138.0
 YCRCB_SHI_HAN_CR_MAX = 148.0
@@ -1689,6 +1714,159 @@ def mild_disease_organ_ceilings(
     return ceilings
 
 
+def _merge_organ_ceilings(*maps: dict[str, int] | None) -> dict[str, int]:
+    """Min ceiling across maps (stricter wins)."""
+    out: dict[str, int] = {}
+    for caps in maps:
+        for organ, cap in (caps or {}).items():
+            prev = out.get(organ)
+            out[organ] = int(cap) if prev is None else min(prev, int(cap))
+    return out
+
+
+def compute_bmi_value(height_cm: Any = None, weight_kg: Any = None) -> float | None:
+    """BMI from profile height (cm) + weight (kg); None if incomplete."""
+    try:
+        h = float(height_cm) if height_cm is not None else None
+        w = float(weight_kg) if weight_kg is not None else None
+    except (TypeError, ValueError):
+        return None
+    if h is None or w is None or h <= 0 or w <= 0:
+        return None
+    meters = h / 100.0
+    if meters <= 0:
+        return None
+    return round(w / (meters * meters), 1)
+
+
+def in_menopause_age_band(age: Any = None, *, female: bool = False) -> bool:
+    """True when profile age sits in climacteric window for that sex."""
+    try:
+        years = int(age) if age is not None else None
+    except (TypeError, ValueError):
+        return False
+    if years is None or years <= 0:
+        return False
+    lo, hi = MENOPAUSE_AGE_FEMALE if female else MENOPAUSE_AGE_MALE
+    return lo <= years <= hi
+
+
+def assess_profile_tcm_context(
+    *,
+    age: Any = None,
+    female: bool = False,
+    height_cm: Any = None,
+    weight_kg: Any = None,
+    conditions: list[str] | tuple[str, ...] | None = None,
+) -> dict[str, Any]:
+    """Age/BMI teaching context for soft ceilings + soft cold/heat patterns.
+
+    Menopause band (女 45–55 / 男 40–55): 腎虛本位, soft 肝實熱 + 肺虛寒.
+    BMI ≥24 (Taiwan 過重): fatty-liver risk soft-caps liver (and gallbladder).
+    Merged with mild special-disease ceilings (min wins). Never forces all-9.
+    """
+    bmi = compute_bmi_value(height_cm, weight_kg)
+    menopause = in_menopause_age_band(age, female=female)
+    fatty_risk = bmi is not None and bmi >= BMI_FATTY_LIVER_RISK
+    fatty_high = bmi is not None and bmi >= BMI_FATTY_LIVER_HIGH
+
+    profile_caps: dict[str, int] = {}
+    soft_patterns: dict[str, str] = {}
+    reasons: list[str] = []
+
+    if menopause:
+        profile_caps = _merge_organ_ceilings(profile_caps, MENOPAUSE_ORGAN_CEILING)
+        soft_patterns.update(MENOPAUSE_SOFT_PATTERNS)
+        sex_zh = "女" if female else "男"
+        lo, hi = MENOPAUSE_AGE_FEMALE if female else MENOPAUSE_AGE_MALE
+        reasons.append(f"{sex_zh}{lo}–{hi}歲更年期帶→腎虛本位（可兼肝實熱／肺虛寒）")
+
+    if fatty_risk:
+        liver_caps = dict(BMI_FATTY_LIVER_CEILING)
+        if fatty_high:
+            liver_caps["liver"] = min(int(liver_caps.get("liver", 5)), 4)
+        profile_caps = _merge_organ_ceilings(profile_caps, liver_caps)
+        soft_patterns.update(BMI_FATTY_LIVER_SOFT_PATTERNS)
+        tag = "輕度肥胖+" if fatty_high else "過重"
+        reasons.append(f"BMI {bmi}（{tag}）→脂肪肝風險調肝")
+
+    disease_caps = mild_disease_organ_ceilings(conditions)
+    ceilings = _merge_organ_ceilings(disease_caps, profile_caps)
+
+    age_i: int | None
+    try:
+        age_i = int(age) if age is not None else None
+    except (TypeError, ValueError):
+        age_i = None
+    if age_i is not None and age_i <= 0:
+        age_i = None
+    return {
+        "age": age_i,
+        "female": bool(female),
+        "bmi": bmi,
+        "menopause_band": menopause,
+        "fatty_liver_risk": fatty_risk,
+        "fatty_liver_high": fatty_high,
+        "disease_ceilings": disease_caps,
+        "profile_ceilings": profile_caps,
+        "ceilings": ceilings,
+        "soft_patterns": soft_patterns,
+        "reasons": reasons,
+    }
+
+
+def apply_profile_soft_patterns(
+    patterns: dict[str, str],
+    overlays: dict[str, str | None],
+    *,
+    scores: dict[str, int] | None,
+    profile_ctx: dict[str, Any] | None,
+    female: bool = False,
+) -> dict[str, Any]:
+    """Soft-assign menopause/BMI TCM patterns when Lab did not already diverge hard.
+
+    Only fills 健康／待觀察／空白. Never overrides extreme Lab stickers (health≤4 path).
+    Scores ≥8 stay 健康 (childlike full-health wins over soft age hints).
+    """
+    soft = dict((profile_ctx or {}).get("soft_patterns") or {})
+    applied: list[str] = []
+    if not soft or not scores:
+        return {"applied": applied, "soft_patterns": soft}
+    healthy_or_watch = {
+        "健康",
+        "待觀察",
+        "未定",
+        "正常",
+        "接近正常",
+        "接近基本色",
+        "",
+        None,
+    }
+    for key, _name, score_key, pattern_key in ORGAN_META:
+        if not female and key == "uterus":
+            continue
+        if score_key not in scores or scores.get(score_key) is None:
+            continue
+        hint = soft.get(key)
+        if not hint:
+            continue
+        score = int(scores[score_key])
+        if score >= HEALTHY_SCORE_MIN:
+            # Fully healthy numeric → keep 健康; soft age/BMI must not paint disease.
+            continue
+        if score <= PATTERN_SCORE_MAX:
+            # Extreme band already carries Lab-driven stickers.
+            continue
+        prior = str(patterns.get(pattern_key) or "").strip()
+        if prior not in healthy_or_watch and prior not in ("",):
+            continue
+        patterns[pattern_key] = hint
+        overlay = overlay_from_pattern_label(hint)
+        overlays[key] = overlay
+        applied.append(key)
+    return {"applied": applied, "soft_patterns": soft}
+
+
 def apply_healthy_proximity_boost(
     scores: dict[str, int] | None,
     proximity: dict[str, Any] | None,
@@ -1696,15 +1874,20 @@ def apply_healthy_proximity_boost(
     source_maps: dict[str, dict[str, int] | None] | None = None,
     pathologic_organs: set[str] | None = None,
     conditions: list[str] | tuple[str, ...] | None = None,
+    profile_ctx: dict[str, Any] | None = None,
 ) -> tuple[dict[str, int], dict[str, Any]]:
     """Lift existing organ scores when modalities lean near-healthy.
 
     Never invents scores for organs with no sources. Real pathology stays low when
-    modalities do not lean near-healthy. Mild special diseases cap related organs
-    (e.g. 胃病→胃~5, 高血壓→心~7/腎~6, 肝病→肝~5) so a near-healthy 壯年 is
+    modalities do not lean near-healthy. Mild special diseases + menopause age band
+    + BMI fatty-liver risk cap related organs so a near-healthy 壯年／更年期 is
     not painted all-9 / childlike healthy.
     """
     disease_caps = mild_disease_organ_ceilings(conditions)
+    profile_caps = dict((profile_ctx or {}).get("profile_ceilings") or {})
+    # Prefer pre-merged ceilings from assess_profile_tcm_context when present.
+    merged = dict((profile_ctx or {}).get("ceilings") or {})
+    disease_caps = _merge_organ_ceilings(disease_caps, profile_caps, merged)
     meta: dict[str, Any] = {
         "applied": False,
         "lean_ratio": 0.0,
@@ -1712,6 +1895,19 @@ def apply_healthy_proximity_boost(
         "target": HEALTHY_PROXIMITY_TARGET,
         "soft_floor": HEALTHY_PROXIMITY_SOFT_FLOOR,
         "disease_ceilings": dict(disease_caps),
+        "profile_context": {
+            k: (profile_ctx or {}).get(k)
+            for k in (
+                "age",
+                "female",
+                "bmi",
+                "menopause_band",
+                "fatty_liver_risk",
+                "reasons",
+            )
+        }
+        if profile_ctx
+        else None,
         "boosted": [],
         "capped_disease": [],
         "skipped_pathology": [],
@@ -6341,6 +6537,9 @@ def analyze_session(
     lighting_calib: dict[str, Any] | None = None,
     device_hint: str | None = None,
     user_id: str | None = None,
+    age: int | float | None = None,
+    height_cm: float | None = None,
+    weight_kg: float | None = None,
 ) -> dict[str, Any]:
     from .color_calib_online import load_compensation
     from .lighting_calib import device_key_from_hint, learn_from_session, parse_calib_blob
@@ -6659,12 +6858,20 @@ def analyze_session(
         body_patterns_for_boost,
         coat_patterns_for_boost,
     )
+    profile_ctx = assess_profile_tcm_context(
+        age=age,
+        female=female,
+        height_cm=height_cm,
+        weight_kg=weight_kg,
+        conditions=conditions,
+    )
     scores, healthy_boost_meta = apply_healthy_proximity_boost(
         scores,
         healthy_proximity,
         source_maps=source_maps,
         pathologic_organs=pathologic_for_boost,
         conditions=conditions,
+        profile_ctx=profile_ctx,
     )
     scores = clamp_score_map_for_conditions(
         scores,
@@ -6679,6 +6886,7 @@ def analyze_session(
     stabilize_meta["symptom_severe"] = bool(severe_symptom_wording(symptoms, discomfort))
     stabilize_meta["healthy_proximity"] = healthy_proximity
     stabilize_meta["healthy_boost"] = healthy_boost_meta
+    stabilize_meta["profile_tcm"] = profile_ctx
     for key, info in breakdown.items():
         score_key = next((sk for k, _n, sk, _pk in ORGAN_META if k == key), None)
         if score_key and score_key in scores:
@@ -6909,11 +7117,21 @@ def analyze_session(
         female=female,
         scores=scores,
     )
+    # Soft menopause / BMI patterns after consensus (do not override Lab extremes).
+    soft_meta = apply_profile_soft_patterns(
+        patterns,
+        overlays,
+        scores=scores,
+        profile_ctx=profile_ctx,
+        female=female,
+    )
     organ_health["multi_source_consensus"] = {
         "organs": consensus.get("organs") or {},
         "symptom_leans": consensus.get("symptom_leans") or {},
         "global_symptom_family": consensus.get("global_symptom_family"),
     }
+    organ_health["profile_tcm"] = profile_ctx
+    organ_health["profile_soft_patterns"] = soft_meta
 
     # Refresh user-facing face / tongue lines so they reflect the comparison.
     if isinstance(face_grid, dict):
