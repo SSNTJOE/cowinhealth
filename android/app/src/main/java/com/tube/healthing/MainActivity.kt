@@ -2097,10 +2097,7 @@ class MainActivity : AppCompatActivity() {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
                 }
-                val edit = Button(this).apply {
-                    text = t("mealEdit")
-                    setOnClickListener { beginMealEdit(meal) }
-                }
+                // Edit control removed (HIRE-93): row edit button did nothing useful.
                 val remove = Button(this).apply {
                     text = t("mealRemove")
                     setOnClickListener {
@@ -2108,7 +2105,6 @@ class MainActivity : AppCompatActivity() {
                         if (mealId >= 0) Thread { deleteMealById(mealId) }.start()
                     }
                 }
-                actions.addView(edit)
                 actions.addView(remove)
                 row.addView(mainCol)
                 row.addView(actions)
