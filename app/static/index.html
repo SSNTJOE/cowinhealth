@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Health-ing</title>
-  <link rel="stylesheet" href="/static/styles.css?v=recipe-grid1" />
+  <link rel="stylesheet" href="/static/styles.css?v=recipe-grid2" />
 </head>
 <body>
   <div class="wrap">
@@ -228,24 +228,6 @@
         <input id="recipe-name" type="text" autocomplete="off" placeholder="輸入食譜搜尋" role="combobox" aria-expanded="false" aria-controls="recipe-name-list" />
         <ul id="recipe-name-list" class="combo-list" role="listbox" hidden></ul>
       </div>
-      <dialog id="recipe-grid-dialog" class="recipe-grid-dialog">
-        <div class="recipe-grid-shell">
-          <div class="recipe-grid-header">
-            <h2 id="recipe-grid-title">該國食譜</h2>
-            <button type="button" id="recipe-grid-close" class="ghost" data-i18n="recipeGridClose">關閉</button>
-          </div>
-          <input id="recipe-grid-filter" type="search" autocomplete="off" data-i18n-placeholder="recipeGridFilter" placeholder="篩選食譜" />
-          <div id="recipe-grid" class="recipe-grid" role="listbox" aria-labelledby="recipe-grid-title"></div>
-          <p id="recipe-grid-empty" class="note" hidden data-i18n="recipeGridEmpty">沒有符合的食譜</p>
-          <div class="recipe-grid-create">
-            <p class="note" data-i18n="recipeGridMissingHint">沒有想要的食譜？在下方輸入名稱後建立。</p>
-            <div class="recipe-grid-create-row">
-              <input id="recipe-grid-new-name" type="text" autocomplete="off" data-i18n-placeholder="recipeGridCreateName" placeholder="新食譜名稱" />
-              <button type="button" id="recipe-grid-create-btn" data-i18n="recipeCreateAction">建立此食譜</button>
-            </div>
-          </div>
-        </div>
-      </dialog>
       <div id="recipe-detail-top" class="recipe-detail"></div>
       <div id="recipe-affiliate" class="recipe-affiliate" hidden></div>
       <div id="recipe-detail" class="recipe-detail"></div>
@@ -399,8 +381,28 @@
     </form>
   </dialog>
 
+  <!-- Top-level like daily-dialog so showModal is not trapped by #app-card.hidden -->
+  <dialog id="recipe-grid-dialog" class="recipe-grid-dialog">
+    <div class="recipe-grid-shell">
+      <div class="recipe-grid-header">
+        <h2 id="recipe-grid-title">該國食譜</h2>
+        <button type="button" id="recipe-grid-close" class="ghost" data-i18n="recipeGridClose">關閉</button>
+      </div>
+      <input id="recipe-grid-filter" type="search" autocomplete="off" data-i18n-placeholder="recipeGridFilter" placeholder="篩選食譜" />
+      <div id="recipe-grid" class="recipe-grid" role="listbox" aria-labelledby="recipe-grid-title"></div>
+      <p id="recipe-grid-empty" class="note" hidden data-i18n="recipeGridEmpty">沒有符合的食譜</p>
+      <div class="recipe-grid-create">
+        <p class="note" data-i18n="recipeGridMissingHint">沒有想要的食譜？在下方輸入名稱後建立。</p>
+        <div class="recipe-grid-create-row">
+          <input id="recipe-grid-new-name" type="text" autocomplete="off" data-i18n-placeholder="recipeGridCreateName" placeholder="新食譜名稱" />
+          <button type="button" id="recipe-grid-create-btn" data-i18n="recipeCreateAction">建立此食譜</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
-  <script src="/static/common.js?v=recipe-grid1"></script>
-  <script src="/static/app.js?v=recipe-grid1"></script>
+  <script src="/static/common.js?v=recipe-grid2"></script>
+  <script src="/static/app.js?v=recipe-grid2"></script>
 </body>
 </html>

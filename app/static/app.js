@@ -1821,6 +1821,9 @@ function renderCombo(input, list, labels, onPick, mode, emptyText, options) {
   return matched;
 }
 
+let recipeGridWanted = false;
+let recipeListLoading = false;
+
 function recipeGridDialogEl() {
   return document.getElementById("recipe-grid-dialog");
 }
@@ -1832,6 +1835,7 @@ function recipeGridTitleText(country) {
 }
 
 function closeRecipeGridDialog() {
+  recipeGridWanted = false;
   const dialog = recipeGridDialogEl();
   if (dialog && typeof dialog.close === "function" && dialog.open) dialog.close();
 }
@@ -1868,7 +1872,15 @@ function refreshRecipeGridDialog() {
     });
     grid.appendChild(btn);
   });
-  if (empty) empty.hidden = matched.length > 0;
+  if (empty) {
+    if (recipeListLoading && !matched.length) {
+      empty.hidden = false;
+      empty.textContent = uiText("recipeListLoading");
+    } else {
+      empty.hidden = matched.length > 0;
+      empty.textContent = uiText("recipeGridEmpty");
+    }
+  }
   if (createName && !createName.value.trim()) {
     const pick = document.getElementById("recipe-name");
     const typed = pick ? recipeNamePlain(pick.value) : "";
@@ -1882,6 +1894,7 @@ function openRecipeGridDialog(options) {
   const countryInput = document.getElementById("recipe-country");
   const country = countryInput ? countryInput.value.trim() : "";
   if (!country || !countryNames.includes(country)) return;
+  recipeGridWanted = true;
   const filterInput = document.getElementById("recipe-grid-filter");
   const createName = document.getElementById("recipe-grid-new-name");
   if (filterInput && !(options && options.keepFilter)) filterInput.value = "";
@@ -1891,7 +1904,17 @@ function openRecipeGridDialog(options) {
     createName.value = typed && !findRecipeByTypedName(typed) ? typed : "";
   }
   refreshRecipeGridDialog();
-  if (!dialog.open) dialog.showModal();
+  if (dialog.open) return;
+  try {
+    dialog.showModal();
+  } catch (_err) {
+    // Another modal (e.g. daily-dialog) can block showModal in some browsers.
+    try {
+      if (typeof dialog.show === "function") dialog.show();
+    } catch (_err2) {
+      /* ignore */
+    }
+  }
 }
 
 function bindRecipeGridDialog() {
@@ -2673,6 +2696,7 @@ async function loadRecipesForCountry(options) {
   );
   const preserveTyped = Boolean(preserveTypedRaw) || Boolean(typedBefore && (keepSelection || recipeEnsureBusy));
   const seq = ++recipeListSeq;
+  recipeListLoading = true;
   closeCombo(pick, list);
   if (!keepSelection && !preserveTyped) {
     selectedRecipeId = null;
@@ -2688,38 +2712,52 @@ async function loadRecipesForCountry(options) {
     const typed = typedBefore || recipeNamePlain(pick.value);
     if (typed) {
       await loadRecipesByName(typed, { keepSelection: true });
+      if (seq === recipeListSeq) recipeListLoading = false;
       return;
     }
-    if (seq === recipeListSeq) recipeRows = [];
+    if (seq === recipeListSeq) {
+      recipeRows = [];
+      recipeListLoading = false;
+    }
     return;
   }
-  // First page fills the grid popup quickly; remaining pages append in the same call.
-  const first = await api("/api/recipes?" + recipeQueryParams(country, { limit: 80, offset: 0 }).toString());
-  if (seq !== recipeListSeq) return;
-  recipeRows = first.recipes || [];
   const openCountryGrid = () => {
     closeCombo(pick, list);
     const dialog = recipeGridDialogEl();
     if (dialog && dialog.open) refreshRecipeGridDialog();
-    else if (options && options.openGrid) openRecipeGridDialog({ keepFilter: true, keepCreateName: true });
+    else if ((options && options.openGrid) || recipeGridWanted) {
+      openRecipeGridDialog({ keepFilter: true, keepCreateName: true });
+    }
   };
-  openCountryGrid();
-  if (first.has_more) {
-    let offset = (first.offset != null ? first.offset : 0) + recipeRows.length;
-    while (true) {
-      const more = await api(
-        "/api/recipes?" + recipeQueryParams(country, { limit: 80, offset }).toString()
-      );
-      if (seq !== recipeListSeq) return;
-      const batch = more.recipes || [];
-      recipeRows = recipeRows.concat(batch);
-      openCountryGrid();
-      if (!more.has_more) break;
-      const next = (more.offset != null ? more.offset : offset) + batch.length;
-      if (next <= offset || !batch.length) break;
-      offset = next;
+  try {
+    // First page fills the grid popup quickly; remaining pages append in the same call.
+    const first = await api("/api/recipes?" + recipeQueryParams(country, { limit: 80, offset: 0 }).toString());
+    if (seq !== recipeListSeq) return;
+    recipeRows = first.recipes || [];
+    openCountryGrid();
+    if (first.has_more) {
+      let offset = (first.offset != null ? first.offset : 0) + recipeRows.length;
+      while (true) {
+        const more = await api(
+          "/api/recipes?" + recipeQueryParams(country, { limit: 80, offset }).toString()
+        );
+        if (seq !== recipeListSeq) return;
+        const batch = more.recipes || [];
+        recipeRows = recipeRows.concat(batch);
+        openCountryGrid();
+        if (!more.has_more) break;
+        const next = (more.offset != null ? more.offset : offset) + batch.length;
+        if (next <= offset || !batch.length) break;
+        offset = next;
+      }
+    }
+  } finally {
+    if (seq === recipeListSeq) {
+      recipeListLoading = false;
+      if (recipeGridWanted) openCountryGrid();
     }
   }
+  if (seq !== recipeListSeq) return;
   if (keepId != null) {
     const row = recipeRows.find((item) => String(item.id) === String(keepId));
     if (row) {
@@ -2756,14 +2794,20 @@ function onRecipeCountryChosen() {
   // Country change must drop the previous selection so the user picks again.
   clearRecipeSelection();
   if (detail && !recipeEnsureBusy) detail.textContent = uiText("recipeListLoading");
+  // Open immediately so a slow /api/recipes (or a later refreshRecipeChoices seq
+  // cancel) cannot leave the user with no popup at all.
+  recipeListLoading = true;
+  openRecipeGridDialog();
   loadRecipesForCountry({ keepSelection: false, openGrid: true })
     .then(() => {
-      openRecipeGridDialog();
+      if (recipeGridWanted) openRecipeGridDialog({ keepFilter: true, keepCreateName: true });
       if (detail && !recipeEnsureBusy) {
         detail.textContent = recipeRows.length ? "" : uiText(recipeByBody ? "emptyRecipesBody" : "emptyRecipes");
       }
     })
     .catch((err) => {
+      recipeListLoading = false;
+      if (recipeGridWanted) refreshRecipeGridDialog();
       if (detail) detail.textContent = formatApiError(err);
     });
 }
