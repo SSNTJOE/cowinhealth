@@ -380,28 +380,37 @@ def _normalize_dish_key(name: str) -> str:
 
 
 def _name_lookup_candidates(name: str) -> list[str]:
-    """Exact typed form plus normalized noodle-script variants for SQL/XLS lookup."""
+    """Exact typed form plus stem + noodle-script variants for SQL/XLS lookup."""
+    from .recipes import recipe_name_base
+
     raw = (name or "").strip()
     if not raw:
         return []
     out: list[str] = []
     seen: set[str] = set()
-    for candidate in (
-        raw,
-        raw.replace("面", "麵").replace("麺", "麵"),
-        raw.replace("麵", "面").replace("麺", "面"),
-        raw.replace("麵", "麺").replace("面", "麺"),
-    ):
-        key = candidate.strip()
-        if key and key not in seen:
-            seen.add(key)
-            out.append(key)
+    seeds = [raw]
+    stem = recipe_name_base(raw)
+    if stem and stem != raw:
+        seeds.append(stem)
+    for seed in seeds:
+        for candidate in (
+            seed,
+            seed.replace("面", "麵").replace("麺", "麵"),
+            seed.replace("麵", "面").replace("麺", "面"),
+            seed.replace("麵", "麺").replace("面", "麺"),
+        ):
+            key = candidate.strip()
+            if key and key not in seen:
+                seen.add(key)
+                out.append(key)
     return out
 
 
 def _score_name_row(
     row: dict[str, str], needle: str, needle_norm: str, name_field: str
 ) -> tuple | None:
+    from .recipes import recipe_name_base
+
     labels = {
         "lang": (row.get(name_field) or "").strip().casefold(),
         "zh": (row.get("name_zh") or "").strip().casefold(),
@@ -410,12 +419,19 @@ def _score_name_row(
         "ko": (row.get("name_ko") or "").strip().casefold(),
     }
     norms = {key: _normalize_dish_key(val) for key, val in labels.items() if val}
+    needle_stem = recipe_name_base(needle).casefold()
+    stems = {
+        key: recipe_name_base(val).casefold()
+        for key, val in labels.items()
+        if val
+    }
     exact = any(label == needle for label in labels.values() if label)
     fuzzy = bool(needle_norm) and any(val == needle_norm for val in norms.values())
-    if not exact and not fuzzy:
+    stem_hit = bool(needle_stem) and any(val == needle_stem for val in stems.values())
+    if not exact and not fuzzy and not stem_hit:
         return None
     return (
-        0 if exact else 1,
+        0 if exact else (1 if fuzzy else 2),
         0 if labels.get("lang") == needle or norms.get("lang") == needle_norm else 1,
         0 if labels.get("zh") == needle or norms.get("zh") == needle_norm else 1,
         0 if labels.get("en") == needle or norms.get("en") == needle_norm else 1,
@@ -427,6 +443,8 @@ def _score_name_row(
         else 1,
         0 if (row.get("recipe") or "").strip() else 1,
         0 if (row.get("method") or "").strip() else 1,
+        # Prefer plain stem rows over ·suffix / (tag) variants.
+        0 if (row.get("name_zh") or "").strip() == recipe_name_base(row.get("name_zh")) else 1,
         row.get("country") or "",
         str(row.get("id") or ""),
     )

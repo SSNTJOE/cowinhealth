@@ -158,29 +158,53 @@ def is_fixture_recipe(row: dict | None) -> bool:
 
 
 # Catalog variants share a dish stem then commentary after · / . / ．
-# e.g. 海鮮炒麵 / 海鮮炒麵·晚膳 / 海鮮炒麵·燉煮3 → one list entry.
+# or a trailing (tag) / （tag） such as （Albania2）.
+# e.g. 海鮮炒麵 / 海鮮炒麵·晚膳 / 海鮮炒麵.燉煮3 / 保加利亞烤盤（Albania2） → one stem.
 _RECIPE_NAME_VARIANT_SEPS = ("·", ".", "．")
+_RECIPE_NAME_PAREN_RE = re.compile(r"[\(（][^\)）]*[\)）]\s*$")
+# Only clear same-family typos used when grouping / renaming to stem.
+_RECIPE_STEM_TYPOS = (("海顯", "海鮮"),)
+
+
+def recipe_stem_typo_fix(stem: str) -> str:
+    """Apply obvious same-family typo fixes on an already-stripped stem."""
+    text = str(stem or "")
+    for src, dst in _RECIPE_STEM_TYPOS:
+        if src in text:
+            text = text.replace(src, dst)
+    return text
 
 
 def recipe_name_base(name: str | None) -> str:
-    """Strip ·/./． commentary suffix; prefer the plain dish stem."""
+    """Strip ·/./． commentary and trailing (tag) suffixes; return plain dish stem."""
     text = str(name or "").strip()
     if not text:
         return ""
-    for sep in _RECIPE_NAME_VARIANT_SEPS:
-        if sep not in text:
-            continue
-        base, _sep, rest = text.partition(sep)
-        base = base.strip()
-        rest = rest.strip()
-        if not base or not rest:
-            continue
-        # Keep decimals / dotted versions (3.14, v1.2) intact.
-        if sep == "." and base.replace("v", "").replace("V", "").isdigit() and rest[:1].isdigit():
-            continue
-        return base
-    return text
-
+    for _ in range(8):
+        prev = text
+        paren_stripped = _RECIPE_NAME_PAREN_RE.sub("", text).strip()
+        if paren_stripped:
+            text = paren_stripped
+        for sep in _RECIPE_NAME_VARIANT_SEPS:
+            if sep not in text:
+                continue
+            base, _sep, rest = text.partition(sep)
+            base = base.strip()
+            rest = rest.strip()
+            if not base or not rest:
+                continue
+            # Keep decimals / dotted versions (3.14, v1.2) intact.
+            if (
+                sep == "."
+                and base.replace("v", "").replace("V", "").isdigit()
+                and rest[:1].isdigit()
+            ):
+                continue
+            text = base
+            break
+        if text == prev:
+            break
+    return recipe_stem_typo_fix(text)
 
 def recipe_row_base_key(row: dict | None, lang: str = "zh") -> str:
     """Stable dedupe key: country + zh (or localized) name stem."""

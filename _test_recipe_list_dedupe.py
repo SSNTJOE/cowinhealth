@@ -17,6 +17,10 @@ def test_name_base_strips_commentary() -> None:
     assert recipe_name_base("海鮮炒麵.燉煮3") == "海鮮炒麵"
     assert recipe_name_base("海鮮炒麵．家常") == "海鮮炒麵"
     assert recipe_name_base("3.14 special") == "3.14 special"  # decimal, not commentary
+    assert recipe_name_base("保加利亞烤盤（Albania2）") == "保加利亞烤盤"
+    assert recipe_name_base("保加利亞烤盤(Albania2)") == "保加利亞烤盤"
+    assert recipe_name_base("保加利亞烤盤·午膳") == "保加利亞烤盤"
+    assert recipe_name_base("海顯炒麵.晚膳") == "海鮮炒麵"
 
 
 def test_fixture_detection() -> None:
@@ -33,6 +37,9 @@ def test_dedupe_prefers_plain_stem() -> None:
         (0, {"id": 1, "country": "Taiwan", "name_zh": "海鮮炒麵"}),
         (0, {"id": 2, "country": "Taiwan", "name_zh": "海鮮炒麵·晚膳"}),
         (1, {"id": 9, "country": "Japan", "name_zh": "海鮮炒麵·晚膳"}),
+        (0, {"id": 11, "country": "Albania", "name_zh": "保加利亞烤盤·午膳"}),
+        (0, {"id": 10, "country": "Albania", "name_zh": "保加利亞烤盤（Albania2）"}),
+        (0, {"id": 12, "country": "Albania", "name_zh": "保加利亞烤盤"}),
     ]
     out = dedupe_scored_recipes(rows, "zh")
     names = [(r["country"], r["name_zh"]) for _s, r in out]
@@ -41,6 +48,8 @@ def test_dedupe_prefers_plain_stem() -> None:
     assert ("Taiwan", "海鮮炒麵·燉煮3") not in names
     # Other country keeps its own variant when no plain stem exists there.
     assert ("Japan", "海鮮炒麵·晚膳") in names
+    assert ("Albania", "保加利亞烤盤") in names
+    assert ("Albania", "保加利亞烤盤（Albania2）") not in names
     assert recipe_row_base_key(rows[1][1]) == recipe_row_base_key(rows[2][1])
 
 
