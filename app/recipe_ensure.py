@@ -1214,6 +1214,9 @@ _SEASONING_GRAMS = {
     # Teaching default ~½ tsp per dish (was 8 g; with iodized salt that overstated daily I/Na).
     "食鹽": 3,
     "鹽": 3,
+    # Kelp iodine ~24000 µg/100 g — keep teaching portions small (was 23–55 g).
+    "海帶": 5,
+    "昆布": 5,
     "醬油": 25,
     "麻油": 20,
     "花生油": 35,
