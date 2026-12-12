@@ -95,6 +95,12 @@ HEALTH_FORMULA = (
     "臟腑分=round(mean(本場有拍到且有分數的來源：臉色、舌色、舌苔、大便、尿尿))。"
     "只平均實際拍攝的模態；未拍者不列入分母。一項用該分，多項再平均。"
     "都沒有則不記分（UI 顯示拍攝提示，不發明 10）。大便／尿尿若僅文字教學而無 organ_scores 則不進平均。"
+    "面舌苔偏基本色／接近正常／苔色中性時溫和加成（目標約8、未病臟軟地板7）；"
+    "輕度高血壓／胃病／肝病對相關臟設上限（心~7、腎~6、胃~5、肝~5），避免全9童稚健康。"
+    "更年期年齡帶（女45–55／男40–55）腎虛本位並可軟掛肝實熱／肺虛寒；"
+    "BMI男女相同：≥24過重脂肪肝風險（肝≤5）、≥27風險明顯升高（肝≤4）、≥30約80–85%機率（肝≤3）。"
+    "不發明缺來源臟腑分；非近健康之真實病理低分不抬。"
+    "實寒／實熱／虛寒／虛熱以 Lab／判斷大偏差為主；年齡／BMI可軟掛證型但不覆蓋極端色差。"
     + BLADDER_FORMULA
     + COLOR_HEALTH_FORMULA
 )
@@ -520,7 +526,14 @@ CLASS_TO_API_PATTERN = {
 
 
 def organ_patterns_from_color_blocks(blocks: list[dict[str, Any]] | None) -> dict[str, str]:
-    """Pattern of the worst (lowest health) block per organ; 健康 if none."""
+    """Pattern of the worst (lowest health) block per organ; 健康 if none.
+
+    實寒／實熱／虛寒／虛熱 (and damp stickers) only when health ≤ 4 (large Lab
+    deviation). Mid-band 5–7 → 待觀察; 8–10 → 健康.
+    """
+    # Lazy import avoids cycle with analysis constants at module load.
+    from app.analysis import HEALTHY_SCORE_MIN, PATTERN_SCORE_MAX
+
     chosen: dict[str, tuple[int, str]] = {}
     for block in blocks or []:
         try:
@@ -529,6 +542,12 @@ def organ_patterns_from_color_blocks(blocks: list[dict[str, Any]] | None) -> dic
             continue
         raw = block.get("api_pattern") or block.get("class_label") or block.get("bias") or ""
         label = CLASS_TO_API_PATTERN.get(str(raw), str(raw) or "健康")
+        if health >= HEALTHY_SCORE_MIN:
+            label = "健康"
+        elif health > PATTERN_SCORE_MAX:
+            # Mid band: never mint cold/heat stickers from modest Lab drift.
+            if label not in ("健康", "待觀察", "未定", "正常", "接近正常", "接近基本色"):
+                label = "待觀察"
         for organ in block.get("organs") or []:
             previous = chosen.get(organ)
             if previous is None or health < previous[0]:

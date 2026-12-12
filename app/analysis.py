@@ -1101,10 +1101,11 @@ def build_cross_checked_tongue_lines(
 COLOR_DELTA_TINY = 1.0
 DELTA_E_REF = 20.0
 TONGUE_COAT_DELTA_E_REF = 24.0
-# Face Lab health bands (camera-gamut normal, 2026-12-09 lock):
-# ΔE ≤ 6.5 → 8–10 healthy; 6.5–12 → 5–7 待觀察; >12 → 1–4 syndrome stickers.
-NORMAL_DELTA_E = 6.5
-TENDENCY_DELTA_E = 12.0
+# Face Lab health bands (widened 2026-12-12 for mild 壯年 near-healthy):
+# ΔE ≤ 8 → 8–10 healthy; 8–15 → 5–7 待觀察; >15 → 1–4 syndrome stickers.
+# 實寒／實熱／虛寒／虛熱 only when Lab/judgment deviation is large (extreme band).
+NORMAL_DELTA_E = 8.0
+TENDENCY_DELTA_E = 15.0
 # Legacy severe cut (~0.65·ΔE_ref) kept for tongue / older callers.
 SEVERE_DELTA_E_FRAC = 0.65
 # Quiet cohort (no special disease / severe wording): never show 1–3.
@@ -1112,6 +1113,72 @@ QUIET_HEALTH_FLOOR = 4
 HEALTHY_SCORE_MIN = 8
 # Cold/heat stickers only when health ≤ this (scores 5–7 stay 待觀察).
 PATTERN_SCORE_MAX = 4
+# Near-healthy face/tongue/coat → lift composites toward this target (not childlike 9–10).
+# Recalibrated 2026-12-12: all-9 was too high for mild 壯年 HTN/GERD/fatty liver.
+HEALTHY_PROXIMITY_TARGET = 8
+# Blend weight at full lean (0–1). Softer so mild disease ceilings still show.
+HEALTHY_PROXIMITY_BLEND = 0.45
+# Soft floor for organs NOT mapped by mild special disease (≥2/3 healthy votes).
+HEALTHY_PROXIMITY_SOFT_FLOOR = 7
+# Skip boost for an organ when its measured modality min is ≤ this AND a pathologic label exists.
+# Only used when face/tongue/coat are NOT near-healthy overall (sticker patterns alone
+# must not block the boost for mild 高血壓／胃病).
+HEALTHY_PROXIMITY_PATHOLOGY_MAX = 4
+# Lab ΔE within normal band counts as healthy-leaning even if a zone bias is noisy.
+HEALTHY_PROXIMITY_LAB_DE_MAX = NORMAL_DELTA_E
+# Mid-band health_score still counts as near-healthy Lab/judgment proximity.
+HEALTHY_PROXIMITY_LAB_SCORE_MIN = 7
+# When bianzheng is 正常, soft modality health toward this (not full 8–10).
+NEAR_NORMAL_MODALITY_FLOOR = 7
+# Mild special-disease ceilings when modalities lean near-healthy (ballpark for
+# ~50yo 壯年: heart~7, kidney~6, liver~5, stomach~5). Min across conditions wins.
+MILD_DISEASE_ORGAN_CEILING: dict[str, dict[str, int]] = {
+    "高血壓": {"heart": 7, "kidney": 6, "liver": 6},
+    "心臟病": {"heart": 6, "lung": 7},
+    "胃病": {"stomach": 5, "spleen": 6},
+    "肝病": {"liver": 5, "gallbladder": 5, "spleen": 6},
+    "腎臟病": {"kidney": 5, "spleen": 6, "lung": 7, "heart": 6},
+    "糖尿病": {"spleen": 5, "lung": 6, "kidney": 5},
+    "肺病": {"lung": 5, "spleen": 6},
+    "痛風": {"spleen": 6, "kidney": 5},
+    "中風": {"liver": 5, "heart": 6, "kidney": 5},
+}
+# Climacteric / menopause-adjacent age bands from profile sex+age.
+# Women 45–55; men slower (andropause-like) symptoms often 40–55.
+MENOPAUSE_AGE_FEMALE = (45, 55)
+MENOPAUSE_AGE_MALE = (40, 55)
+# 腎虛本位 + soft 肝實熱 / 肺虛寒（乾皮）when age band matches.
+MENOPAUSE_ORGAN_CEILING: dict[str, int] = {
+    "kidney": 5,
+    "liver": 6,
+    "lung": 6,
+}
+MENOPAUSE_SOFT_PATTERNS: dict[str, str] = {
+    "kidney": "虛證寒證",  # 腎虛本位
+    "liver": "實證熱證",  # 肝實熱 soft
+    "lung": "虛證寒證",  # 肺虛寒 / dry skin
+}
+# Taiwan HPA BMI fatty-liver teaching risk — same cutoffs for male and female.
+# ≥24 過重 risk on; ≥27 obesity risk rises sharply; ≥30 ~80–85% fatty-liver probability.
+BMI_FATTY_LIVER_OVERWEIGHT = 24.0
+BMI_FATTY_LIVER_OBESE = 27.0
+BMI_FATTY_LIVER_SEVERE = 30.0
+# Soft-caps escalate by tier (liver primary; gallbladder tracks mildly).
+BMI_FATTY_LIVER_TIER_CAPS: dict[str, dict[str, int]] = {
+    "overweight": {"liver": 5, "gallbladder": 6},  # ≥24
+    "obese": {"liver": 4, "gallbladder": 5},  # ≥27
+    "severe": {"liver": 3, "gallbladder": 4},  # ≥30 ~80–85%
+}
+BMI_FATTY_LIVER_TIER_SOFT: dict[str, dict[str, str]] = {
+    "overweight": {"liver": "濕熱證"},
+    "obese": {"liver": "濕熱證"},
+    "severe": {"liver": "濕熱證"},
+}
+# Back-compat aliases used by older tests / callers.
+BMI_FATTY_LIVER_RISK = BMI_FATTY_LIVER_OVERWEIGHT
+BMI_FATTY_LIVER_HIGH = BMI_FATTY_LIVER_OBESE
+BMI_FATTY_LIVER_CEILING = BMI_FATTY_LIVER_TIER_CAPS["overweight"]
+BMI_FATTY_LIVER_SOFT_PATTERNS = BMI_FATTY_LIVER_TIER_SOFT["overweight"]
 # Whole-face YCrCb 實寒 (tightened vs older Cb≥126/Cr≤158 which hit ~75% cold).
 YCRCB_SHI_HAN_CB_MIN = 138.0
 YCRCB_SHI_HAN_CR_MAX = 148.0
@@ -1126,6 +1193,20 @@ SHADOW_DB_ABS = 4.0
 SCLERA_BRIGHT_L_MIN = 55.0
 # Score 1 needs face+tongue+stool+urine all ≤ this (severe band).
 SCORE_ONE_AGREE_MAX = 3
+# Bias / coat tokens that count as healthy-leaning for proximity boost.
+# Keep 待觀察／未定 out — those are watch/unknown, not near-normal.
+HEALTHY_BIAS_LABELS = frozenset(
+    {
+        "基本色",
+        "接近基本色",
+        "接近正常",
+        "正常",
+        "健康",
+        "中性",
+        "苔色中性",
+        "未見明顯偏色",
+    }
+)
 # Opens the 1–3 band when ΔE is extreme (checked conditions or severe symptom wording).
 SEVERE_SYMPTOM_KEYWORDS = (
     "很痛",
@@ -1320,6 +1401,795 @@ def clamp_score_map_for_conditions(
     return out
 
 
+def is_healthy_leaning_label(label: str | None) -> bool:
+    """True for 基本色 / 接近正常 / 苔色中性 / 中性 and other near-normal bias tokens."""
+    raw = str(label or "").strip()
+    if not raw:
+        return False
+    # Watch / unknown — not near-healthy for proximity boost.
+    if raw in ("待觀察", "未定"):
+        return False
+    if raw in HEALTHY_BIAS_LABELS:
+        return True
+    if raw in ("健康", "正常", "接近正常", "接近基本色", "基本色"):
+        return True
+    # Prefix / embedded healthy tokens (e.g. "接近基本色（教學）").
+    for token in ("基本色", "接近正常", "接近基本色", "苔色中性"):
+        if token in raw:
+            return True
+    if raw == "中性" or raw.startswith("中性"):
+        return True
+    return False
+
+
+def _first_bias(*candidates: Any) -> str:
+    for raw in candidates:
+        text = str(raw or "").strip()
+        if text:
+            return text
+    return ""
+
+
+def _as_float(value: Any) -> float | None:
+    try:
+        if value is None or value == "":
+            return None
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _lab_band_lean(
+    *,
+    delta_e: Any = None,
+    health_score: Any = None,
+) -> bool | None:
+    """True/False when Lab/judgment band is decisive; None when unknown."""
+    de = _as_float(delta_e)
+    hs = _as_float(health_score)
+    if de is not None and de <= HEALTHY_PROXIMITY_LAB_DE_MAX:
+        return True
+    if hs is not None and hs >= HEALTHY_PROXIMITY_LAB_SCORE_MIN:
+        return True
+    if de is not None and de > TENDENCY_DELTA_E:
+        return False
+    if hs is not None and hs <= PATTERN_SCORE_MAX:
+        return False
+    return None
+
+
+def _mean_block_lab(
+    color_health: dict[str, Any] | None,
+) -> tuple[float | None, float | None]:
+    """Mean ΔE / health_score from color_health blocks when present."""
+    if not isinstance(color_health, dict):
+        return None, None
+    blocks = color_health.get("blocks")
+    if not isinstance(blocks, list) or not blocks:
+        # Some paths stash organ-level scores only.
+        scores = color_health.get("organ_scores")
+        if isinstance(scores, dict) and scores:
+            vals = [int(v) for v in scores.values() if v is not None]
+            if vals:
+                return None, round(sum(vals) / len(vals), 2)
+        return None, None
+    deltas: list[float] = []
+    healths: list[float] = []
+    for block in blocks:
+        if not isinstance(block, dict):
+            continue
+        de = _as_float(block.get("delta_e"))
+        hs = _as_float(block.get("health_score"))
+        if de is not None:
+            deltas.append(de)
+        if hs is not None:
+            healths.append(hs)
+    mean_de = round(sum(deltas) / len(deltas), 2) if deltas else None
+    mean_hs = round(sum(healths) / len(healths), 2) if healths else None
+    return mean_de, mean_hs
+
+
+def assess_healthy_proximity(
+    *,
+    face_grid: dict[str, Any] | None = None,
+    tongue_grid: dict[str, Any] | None = None,
+    face_scores: dict[str, int] | None = None,
+    body_scores: dict[str, int] | None = None,
+    coat_scores: dict[str, int] | None = None,
+    face_patterns: dict[str, str] | None = None,
+    body_patterns: dict[str, str] | None = None,
+    coat_patterns: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    """Score how strongly face / tongue body / coat lean near-normal.
+
+    Prefers Lab/judgment bands (基本色／接近正常／苔色中性, normal ΔE) over
+    per-organ cold/heat stickers. Mild 高血壓／胃病 are ignored here — proximity
+    is visual/modality only so they cannot keep lean_ratio low.
+    """
+    votes: list[dict[str, Any]] = []
+
+    if face_grid:
+        complexion = face_grid.get("complexion") if isinstance(face_grid.get("complexion"), dict) else {}
+        color_health = face_grid.get("color_health") if isinstance(face_grid.get("color_health"), dict) else {}
+        face_bias = _first_bias(
+            complexion.get("bias"),
+            complexion.get("pattern"),
+            color_health.get("bias") if isinstance(color_health, dict) else "",
+        )
+        face_mean = None
+        if face_scores:
+            vals = [int(v) for v in face_scores.values() if v is not None]
+            face_mean = round(sum(vals) / len(vals), 2) if vals else None
+        mean_de, mean_hs = _mean_block_lab(color_health if isinstance(color_health, dict) else None)
+        # Prefer judgment label, then Lab band, then mean organ score.
+        lean = is_healthy_leaning_label(face_bias)
+        lab_lean = _lab_band_lean(delta_e=mean_de, health_score=mean_hs)
+        if not lean and lab_lean is True:
+            lean = True
+        if not face_bias and lab_lean is None and face_mean is not None:
+            lean = face_mean >= HEALTHY_PROXIMITY_LAB_SCORE_MIN
+        if face_bias or face_mean is not None or mean_de is not None or mean_hs is not None:
+            votes.append(
+                {
+                    "modality": "face",
+                    "bias": face_bias or None,
+                    "mean_score": face_mean,
+                    "mean_delta_e": mean_de,
+                    "mean_health_score": mean_hs,
+                    "lean": bool(lean),
+                }
+            )
+
+    if tongue_grid:
+        body_obj = tongue_grid.get("body") if isinstance(tongue_grid.get("body"), dict) else {}
+        coat_obj = tongue_grid.get("coating") if isinstance(tongue_grid.get("coating"), dict) else {}
+        bian = tongue_grid.get("bianzheng") if isinstance(tongue_grid.get("bianzheng"), dict) else {}
+        body_health_obj = (
+            tongue_grid.get("body_color_health")
+            if isinstance(tongue_grid.get("body_color_health"), dict)
+            else {}
+        )
+        coat_health_obj = (
+            tongue_grid.get("coat_color_health")
+            if isinstance(tongue_grid.get("coat_color_health"), dict)
+            else {}
+        )
+        # Prefer bianzheng / teaching judgment over noisy zone body bias (e.g. 偏白).
+        body_bias = _first_bias(
+            bian.get("bias"),
+            bian.get("label"),
+            body_obj.get("bias"),
+        )
+        coat_bias = _first_bias(
+            coat_obj.get("bias"),
+            bian.get("coat_bias"),
+            coat_obj.get("meaning"),
+        )
+        body_mean = None
+        coat_mean = None
+        if body_scores:
+            vals = [int(v) for v in body_scores.values() if v is not None]
+            body_mean = round(sum(vals) / len(vals), 2) if vals else None
+        if coat_scores:
+            vals = [int(v) for v in coat_scores.values() if v is not None]
+            coat_mean = round(sum(vals) / len(vals), 2) if vals else None
+        body_de = _as_float(bian.get("body_delta_e"))
+        coat_de = _as_float(coat_obj.get("delta_e"))
+        if coat_de is None:
+            coat_de = _as_float(bian.get("coat_delta_e"))
+        body_hs = _as_float(bian.get("body_health"))
+        coat_hs = _as_float(coat_obj.get("health_score"))
+        if coat_hs is None:
+            coat_hs = _as_float(bian.get("coat_health"))
+        # Fall back to body/coat color_health block means.
+        body_block_de, body_block_hs = _mean_block_lab(body_health_obj)
+        coat_block_de, coat_block_hs = _mean_block_lab(coat_health_obj)
+        if body_de is None:
+            body_de = body_block_de
+        if coat_de is None:
+            coat_de = coat_block_de
+        if body_hs is None:
+            body_hs = body_block_hs
+        if coat_hs is None:
+            coat_hs = coat_block_hs
+
+        body_lean = is_healthy_leaning_label(body_bias)
+        body_lab = _lab_band_lean(delta_e=body_de, health_score=body_hs)
+        if not body_lean and body_lab is True:
+            body_lean = True
+        if not body_bias and body_lab is None and body_mean is not None:
+            body_lean = body_mean >= HEALTHY_PROXIMITY_LAB_SCORE_MIN
+
+        coat_lean = is_healthy_leaning_label(coat_bias)
+        coat_lab = _lab_band_lean(delta_e=coat_de, health_score=coat_hs)
+        # Coat meaning "未見黃／黑灰／少白苔" with 苔色中性 is already healthy via label.
+        if not coat_lean and coat_lab is True:
+            coat_lean = True
+        if not coat_bias and coat_lab is None and coat_mean is not None:
+            coat_lean = coat_mean >= HEALTHY_PROXIMITY_LAB_SCORE_MIN
+
+        if body_bias or body_mean is not None or body_de is not None or body_hs is not None:
+            votes.append(
+                {
+                    "modality": "tongue_body",
+                    "bias": body_bias or None,
+                    "mean_score": body_mean,
+                    "mean_delta_e": body_de,
+                    "mean_health_score": body_hs,
+                    "lean": bool(body_lean),
+                }
+            )
+        if coat_bias or coat_mean is not None or coat_de is not None or coat_hs is not None:
+            votes.append(
+                {
+                    "modality": "tongue_coat",
+                    "bias": coat_bias or None,
+                    "mean_score": coat_mean,
+                    "mean_delta_e": coat_de,
+                    "mean_health_score": coat_hs,
+                    "lean": bool(coat_lean),
+                }
+            )
+
+    # Pattern maps are secondary: cold/heat stickers often fire because mild disease
+    # opened severe_gate — do not let them dominate face/tongue/coat judgment bands.
+    pattern_votes: list[bool] = []
+    for patterns in (face_patterns, body_patterns, coat_patterns):
+        for label in (patterns or {}).values():
+            if not label:
+                continue
+            pattern_votes.append(is_healthy_leaning_label(label))
+    pattern_healthy_frac = (
+        (sum(1 for v in pattern_votes if v) / len(pattern_votes)) if pattern_votes else None
+    )
+
+    lean_count = sum(1 for v in votes if v.get("lean"))
+    lean_ratio = (lean_count / len(votes)) if votes else 0.0
+    # Prefer modality Lab/judgment votes; patterns only a light nudge when mixed.
+    if pattern_healthy_frac is not None and votes:
+        lean_ratio = min(1.0, 0.9 * lean_ratio + 0.1 * pattern_healthy_frac)
+    elif pattern_healthy_frac is not None and not votes:
+        lean_ratio = float(pattern_healthy_frac)
+
+    return {
+        "lean_ratio": round(float(lean_ratio), 3),
+        "lean_count": lean_count,
+        "vote_count": len(votes),
+        "votes": votes,
+        "pattern_healthy_frac": (
+            round(pattern_healthy_frac, 3) if pattern_healthy_frac is not None else None
+        ),
+        "near_healthy": lean_ratio >= (2.0 / 3.0) and lean_count >= 1,
+    }
+
+
+def _organ_has_pathology_guard(
+    score_key: str,
+    organ_key: str,
+    source_maps: dict[str, dict[str, int] | None] | None,
+    pathologic_organs: set[str] | None,
+    *,
+    near_healthy: bool = False,
+) -> bool:
+    """True when this organ shows real low modality scores + unhealthy label — skip boost.
+
+    When face/tongue/coat already lean near-healthy, sticker patterns (虛證寒證 etc.)
+    alone must not block the lift — mild 高血壓／胃病 often open severe_gate and paint
+    those stickers even though complexion/tongue judgments look healthy.
+    """
+    if near_healthy:
+        return False
+    if pathologic_organs and organ_key in pathologic_organs:
+        mins: list[int] = []
+        for scores in (source_maps or {}).values():
+            if not scores or score_key not in scores:
+                continue
+            try:
+                mins.append(int(scores[score_key]))
+            except (TypeError, ValueError):
+                continue
+        if mins and min(mins) <= HEALTHY_PROXIMITY_PATHOLOGY_MAX:
+            return True
+    return False
+
+
+def pathologic_organs_from_patterns(
+    *pattern_maps: dict[str, str] | None,
+) -> set[str]:
+    """Organ keys whose face/tongue/coat label is not healthy-leaning."""
+    out: set[str] = set()
+    for patterns in pattern_maps:
+        for organ_key, label in (patterns or {}).items():
+            if label and not is_healthy_leaning_label(label):
+                out.add(str(organ_key))
+    return out
+
+
+def mild_disease_organ_ceilings(
+    conditions: list[str] | tuple[str, ...] | None = None,
+) -> dict[str, int]:
+    """Per-organ mild ceilings from checked special diseases (min across labels)."""
+    ceilings: dict[str, int] = {}
+    for raw in conditions or ():
+        canon = canonicalize_condition_label(str(raw or ""))
+        if not canon:
+            text = str(raw or "").strip()
+            # Accept 脂肪肝 even when written as free text.
+            if "脂肪肝" in text or "fatty liver" in text.lower():
+                canon = "肝病"
+            else:
+                continue
+        for organ, cap in (MILD_DISEASE_ORGAN_CEILING.get(canon) or {}).items():
+            prev = ceilings.get(organ)
+            ceilings[organ] = int(cap) if prev is None else min(prev, int(cap))
+    return ceilings
+
+
+def _merge_organ_ceilings(*maps: dict[str, int] | None) -> dict[str, int]:
+    """Min ceiling across maps (stricter wins)."""
+    out: dict[str, int] = {}
+    for caps in maps:
+        for organ, cap in (caps or {}).items():
+            prev = out.get(organ)
+            out[organ] = int(cap) if prev is None else min(prev, int(cap))
+    return out
+
+
+def compute_bmi_value(height_cm: Any = None, weight_kg: Any = None) -> float | None:
+    """BMI from profile height (cm) + weight (kg); None if incomplete."""
+    try:
+        h = float(height_cm) if height_cm is not None else None
+        w = float(weight_kg) if weight_kg is not None else None
+    except (TypeError, ValueError):
+        return None
+    if h is None or w is None or h <= 0 or w <= 0:
+        return None
+    meters = h / 100.0
+    if meters <= 0:
+        return None
+    return round(w / (meters * meters), 1)
+
+
+def in_menopause_age_band(age: Any = None, *, female: bool = False) -> bool:
+    """True when profile age sits in climacteric window for that sex."""
+    try:
+        years = int(age) if age is not None else None
+    except (TypeError, ValueError):
+        return False
+    if years is None or years <= 0:
+        return False
+    lo, hi = MENOPAUSE_AGE_FEMALE if female else MENOPAUSE_AGE_MALE
+    return lo <= years <= hi
+
+
+def assess_profile_tcm_context(
+    *,
+    age: Any = None,
+    female: bool = False,
+    height_cm: Any = None,
+    weight_kg: Any = None,
+    conditions: list[str] | tuple[str, ...] | None = None,
+) -> dict[str, Any]:
+    """Age/BMI teaching context for soft ceilings + soft cold/heat patterns.
+
+    Menopause band (女 45–55 / 男 40–55): 腎虛本位, soft 肝實熱 + 肺虛寒.
+    BMI (same M/F, Taiwan HPA): ≥24 過重 fatty-liver risk; ≥27 obesity risk
+    rises sharply; ≥30 ~80–85% fatty-liver probability — soft-cap liver/pattern.
+    Merged with mild special-disease ceilings (min wins). Never forces all-9.
+    """
+    bmi = compute_bmi_value(height_cm, weight_kg)
+    menopause = in_menopause_age_band(age, female=female)
+    fatty_tier: str | None = None
+    if bmi is not None:
+        if bmi >= BMI_FATTY_LIVER_SEVERE:
+            fatty_tier = "severe"
+        elif bmi >= BMI_FATTY_LIVER_OBESE:
+            fatty_tier = "obese"
+        elif bmi >= BMI_FATTY_LIVER_OVERWEIGHT:
+            fatty_tier = "overweight"
+    fatty_risk = fatty_tier is not None
+    fatty_high = fatty_tier in ("obese", "severe")
+    fatty_severe = fatty_tier == "severe"
+
+    profile_caps: dict[str, int] = {}
+    soft_patterns: dict[str, str] = {}
+    reasons: list[str] = []
+
+    if menopause:
+        profile_caps = _merge_organ_ceilings(profile_caps, MENOPAUSE_ORGAN_CEILING)
+        soft_patterns.update(MENOPAUSE_SOFT_PATTERNS)
+        sex_zh = "女" if female else "男"
+        lo, hi = MENOPAUSE_AGE_FEMALE if female else MENOPAUSE_AGE_MALE
+        reasons.append(f"{sex_zh}{lo}–{hi}歲更年期帶→腎虛本位（可兼肝實熱／肺虛寒）")
+
+    if fatty_tier:
+        liver_caps = dict(BMI_FATTY_LIVER_TIER_CAPS[fatty_tier])
+        profile_caps = _merge_organ_ceilings(profile_caps, liver_caps)
+        soft_patterns.update(BMI_FATTY_LIVER_TIER_SOFT[fatty_tier])
+        if fatty_tier == "severe":
+            tag = "肥胖BMI≥30｜脂肪肝機率約80–85%"
+        elif fatty_tier == "obese":
+            tag = "輕度肥胖BMI≥27｜脂肪肝風險明顯升高"
+        else:
+            tag = "過重BMI≥24｜脂肪肝風險"
+        reasons.append(f"BMI {bmi}（{tag}）→調肝")
+
+    disease_caps = mild_disease_organ_ceilings(conditions)
+    ceilings = _merge_organ_ceilings(disease_caps, profile_caps)
+
+    age_i: int | None
+    try:
+        age_i = int(age) if age is not None else None
+    except (TypeError, ValueError):
+        age_i = None
+    if age_i is not None and age_i <= 0:
+        age_i = None
+    return {
+        "age": age_i,
+        "female": bool(female),
+        "bmi": bmi,
+        "menopause_band": menopause,
+        "fatty_liver_risk": fatty_risk,
+        "fatty_liver_high": fatty_high,
+        "fatty_liver_severe": fatty_severe,
+        "fatty_liver_tier": fatty_tier,
+        "disease_ceilings": disease_caps,
+        "profile_ceilings": profile_caps,
+        "ceilings": ceilings,
+        "soft_patterns": soft_patterns,
+        "reasons": reasons,
+    }
+
+
+def apply_profile_soft_patterns(
+    patterns: dict[str, str],
+    overlays: dict[str, str | None],
+    *,
+    scores: dict[str, int] | None,
+    profile_ctx: dict[str, Any] | None,
+    female: bool = False,
+) -> dict[str, Any]:
+    """Soft-assign menopause/BMI TCM patterns when Lab did not already diverge hard.
+
+    Only fills 健康／待觀察／空白. Never overrides extreme Lab stickers (health≤4 path).
+    Scores ≥8 stay 健康 (childlike full-health wins over soft age hints).
+    """
+    soft = dict((profile_ctx or {}).get("soft_patterns") or {})
+    applied: list[str] = []
+    if not soft or not scores:
+        return {"applied": applied, "soft_patterns": soft}
+    healthy_or_watch = {
+        "健康",
+        "待觀察",
+        "未定",
+        "正常",
+        "接近正常",
+        "接近基本色",
+        "",
+        None,
+    }
+    for key, _name, score_key, pattern_key in ORGAN_META:
+        if not female and key == "uterus":
+            continue
+        if score_key not in scores or scores.get(score_key) is None:
+            continue
+        hint = soft.get(key)
+        if not hint:
+            continue
+        score = int(scores[score_key])
+        if score >= HEALTHY_SCORE_MIN:
+            # Fully healthy numeric → keep 健康; soft age/BMI must not paint disease.
+            continue
+        if score <= PATTERN_SCORE_MAX:
+            # Extreme band already carries Lab-driven stickers.
+            continue
+        prior = str(patterns.get(pattern_key) or "").strip()
+        if prior not in healthy_or_watch and prior not in ("",):
+            continue
+        patterns[pattern_key] = hint
+        overlay = overlay_from_pattern_label(hint)
+        overlays[key] = overlay
+        applied.append(key)
+    return {"applied": applied, "soft_patterns": soft}
+
+
+# Neutral adult prior before face/tongue/coat refine (not childlike 9–10).
+PRELIM_BASELINE_SCORE = 7
+
+
+def _soft_label_to_evidence_axes(label: str) -> tuple[tuple[str, float], ...]:
+    """Map api / short cold-heat labels onto 虛實寒熱 axes for preliminary evidence."""
+    raw = str(label or "").strip()
+    short = pattern_short_bias(raw) or raw
+    if short in ("實熱",) or raw in ("實證熱證", "實熱"):
+        return (("實證", 1.2), ("熱證", 1.2))
+    if short in ("虛熱",) or raw in ("虛證熱證", "虛熱"):
+        return (("虛證", 1.2), ("熱證", 1.2))
+    if short in ("實寒",) or raw in ("實證寒證", "實寒"):
+        return (("實證", 1.2), ("寒證", 1.2))
+    if short in ("虛寒",) or raw in ("虛證寒證", "虛寒"):
+        return (("虛證", 1.2), ("寒證", 1.2))
+    if "濕熱" in raw or short == "濕熱":
+        return (("實證", 1.0), ("熱證", 1.1))
+    if "寒濕" in raw or short == "寒濕":
+        return (("實證", 1.0), ("寒證", 1.1))
+    if "濕" in raw:
+        return (("實證", 0.9),)
+    return ()
+
+
+def build_preliminary_organ_baseline(
+    *,
+    conditions: list[str] | tuple[str, ...] | None = None,
+    symptoms: str = "",
+    discomfort: str = "",
+    female: bool = False,
+    age: Any = None,
+    height_cm: Any = None,
+    weight_kg: Any = None,
+    pulse: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Phase 1 — special diseases + today feeling/discomfort + age/BMI (+ pulse).
+
+    Builds preliminary organ patterns/score priors *before* face/tongue/coat Lab refine.
+    Does not invent final scores for unshot organs; priors cap/pull when photos exist.
+    """
+    profile_ctx = assess_profile_tcm_context(
+        age=age,
+        female=female,
+        height_cm=height_cm,
+        weight_kg=weight_kg,
+        conditions=conditions,
+    )
+    evidence = empty_evidence()
+    text_notes = apply_text(evidence, f"{symptoms} {discomfort}", include_uterus=female)
+    pattern_scores, pattern_notes = score_spleen_stomach_symptoms(f"{symptoms} {discomfort}")
+    apply_pattern_scores_to_evidence(evidence, pattern_scores)
+    text_notes = list(text_notes) + list(pattern_notes)
+
+    # Seed menopause / BMI / disease soft patterns into evidence axes.
+    soft = dict(profile_ctx.get("soft_patterns") or {})
+    for organ, label in soft.items():
+        if not female and organ == "uterus":
+            continue
+        for axis, weight in _soft_label_to_evidence_axes(str(label)):
+            add(evidence, organ, axis, float(weight))
+
+    # Mild disease without a soft sticker: light vacuity pull (affected, not cold/heat invent).
+    for organ in disease_affected_organs(conditions):
+        if organ in soft:
+            continue
+        if not female and organ == "uterus":
+            continue
+        add(evidence, organ, "虛證", 0.7)
+
+    pulse_notes = apply_pulse(evidence, pulse)
+    prelim_scores, prelim_patterns, prelim_overlays = finalize(
+        evidence, include_uterus=female
+    )
+
+    ceilings = dict(profile_ctx.get("ceilings") or {})
+    priors: dict[str, int] = {}
+    for key, _name, score_key, pattern_key in ORGAN_META:
+        if not female and key == "uterus":
+            continue
+        label = str(prelim_patterns.get(pattern_key) or "待觀察")
+        raw = int(prelim_scores.get(score_key) or PRELIM_BASELINE_SCORE)
+        # Watch / empty → neutral adult prior; keep stronger symptom-driven lows.
+        if label in ("待觀察", "健康", "未定", ""):
+            prior = PRELIM_BASELINE_SCORE
+        else:
+            prior = raw
+        if key in ceilings:
+            # Soft/disease stickers set pattern; numeric prior is the mild ceiling.
+            prior = int(ceilings[key])
+            soft_hint = soft.get(key)
+            if soft_hint and label in ("待觀察", "健康", "未定", ""):
+                prelim_patterns[pattern_key] = soft_hint
+                ov = overlay_from_pattern_label(soft_hint)
+                prelim_overlays[key] = ov
+        priors[score_key] = max(1, min(10, int(prior)))
+
+    return {
+        "profile_ctx": profile_ctx,
+        "evidence": evidence,
+        "scores": priors,
+        "patterns": prelim_patterns,
+        "overlays": prelim_overlays,
+        "text_notes": text_notes,
+        "pulse_notes": pulse_notes,
+        "pattern_scores": pattern_scores,
+        "ceilings": ceilings,
+    }
+
+
+def refine_patterns_with_color_modalities(
+    prelim_patterns: dict[str, str],
+    prelim_overlays: dict[str, str | None],
+    *,
+    face_patterns: dict[str, str] | None,
+    body_patterns: dict[str, str] | None,
+    coat_patterns: dict[str, str] | None,
+    face_scores: dict[str, int] | None,
+    body_scores: dict[str, int] | None,
+    coat_scores: dict[str, int] | None,
+    female: bool = False,
+) -> dict[str, Any]:
+    """Phase 2 — face/tongue/coat Lab criteria refine healthy vs 實熱/實寒/虛熱/虛寒.
+
+    Extreme Lab (modality score ≤4) → color cold/heat wins.
+    Healthy Lab (≥8) → 健康 (clears soft prelim stickers).
+    Mid-band → keep preliminary soft pattern or 待觀察.
+    """
+    patterns = dict(prelim_patterns)
+    overlays = dict(prelim_overlays)
+    refined: list[str] = []
+    color_sources = (
+        (face_scores, face_patterns or {}),
+        (body_scores, body_patterns or {}),
+        (coat_scores, coat_patterns or {}),
+    )
+    for key, _name, score_key, pattern_key in ORGAN_META:
+        if not female and key == "uterus":
+            continue
+        ranked: list[tuple[int, str]] = []
+        for src_scores, src_patterns in color_sources:
+            if not src_scores or score_key not in src_scores:
+                continue
+            label = str(src_patterns.get(key) or "").strip()
+            ranked.append((int(src_scores[score_key]), label))
+        if not ranked:
+            continue
+        worst_score, worst_label = min(ranked, key=lambda item: item[0])
+        best_score = max(s for s, _ in ranked)
+        if worst_score <= PATTERN_SCORE_MAX and worst_label and worst_label not in (
+            "健康",
+            "待觀察",
+            "未定",
+            "",
+        ):
+            patterns[pattern_key] = worst_label
+            overlays[key] = overlay_from_pattern_label(worst_label)
+            refined.append(key)
+        elif best_score >= HEALTHY_SCORE_MIN or (
+            worst_score >= HEALTHY_SCORE_MIN
+        ):
+            patterns[pattern_key] = "健康"
+            overlays[key] = None
+            refined.append(key)
+        elif worst_score > PATTERN_SCORE_MAX:
+            # Mid Lab: do not invent 四證 from color; keep prelim or watch.
+            prior = str(patterns.get(pattern_key) or "").strip()
+            if prior in ("", "健康") or prior in ("未定",):
+                patterns[pattern_key] = "待觀察"
+                overlays[key] = None
+            # else keep preliminary soft 實熱/虛寒 etc.
+            refined.append(key)
+    return {
+        "patterns": patterns,
+        "overlays": overlays,
+        "refined_organs": refined,
+    }
+
+
+def apply_healthy_proximity_boost(
+    scores: dict[str, int] | None,
+    proximity: dict[str, Any] | None,
+    *,
+    source_maps: dict[str, dict[str, int] | None] | None = None,
+    pathologic_organs: set[str] | None = None,
+    conditions: list[str] | tuple[str, ...] | None = None,
+    profile_ctx: dict[str, Any] | None = None,
+) -> tuple[dict[str, int], dict[str, Any]]:
+    """Lift existing organ scores when modalities lean near-healthy.
+
+    Never invents scores for organs with no sources. Real pathology stays low when
+    modalities do not lean near-healthy. Mild special diseases + menopause age band
+    + BMI fatty-liver risk cap related organs so a near-healthy 壯年／更年期 is
+    not painted all-9 / childlike healthy.
+    """
+    disease_caps = mild_disease_organ_ceilings(conditions)
+    profile_caps = dict((profile_ctx or {}).get("profile_ceilings") or {})
+    # Prefer pre-merged ceilings from assess_profile_tcm_context when present.
+    merged = dict((profile_ctx or {}).get("ceilings") or {})
+    disease_caps = _merge_organ_ceilings(disease_caps, profile_caps, merged)
+    meta: dict[str, Any] = {
+        "applied": False,
+        "lean_ratio": 0.0,
+        "blend": HEALTHY_PROXIMITY_BLEND,
+        "target": HEALTHY_PROXIMITY_TARGET,
+        "soft_floor": HEALTHY_PROXIMITY_SOFT_FLOOR,
+        "disease_ceilings": dict(disease_caps),
+        "profile_context": {
+            k: (profile_ctx or {}).get(k)
+            for k in (
+                "age",
+                "female",
+                "bmi",
+                "menopause_band",
+                "fatty_liver_risk",
+                "fatty_liver_high",
+                "fatty_liver_severe",
+                "fatty_liver_tier",
+                "reasons",
+            )
+        }
+        if profile_ctx
+        else None,
+        "boosted": [],
+        "capped_disease": [],
+        "skipped_pathology": [],
+    }
+    if not scores:
+        return {}, meta
+    lean_ratio = float((proximity or {}).get("lean_ratio") or 0.0)
+    near_healthy = bool((proximity or {}).get("near_healthy"))
+    meta["lean_ratio"] = round(lean_ratio, 3)
+    meta["near_healthy"] = near_healthy
+    if lean_ratio < 0.34 and not disease_caps:
+        # Less than roughly one healthy vote of three — leave scores unchanged.
+        return {k: int(v) for k, v in scores.items()}, meta
+
+    blend = HEALTHY_PROXIMITY_BLEND * max(lean_ratio, 0.0)
+    soft_floor = (
+        HEALTHY_PROXIMITY_SOFT_FLOOR
+        if lean_ratio >= (2.0 / 3.0)
+        else None
+    )
+    out: dict[str, int] = {}
+    boosted: list[str] = []
+    capped: list[str] = []
+    skipped: list[str] = []
+    for score_key, value in scores.items():
+        if value is None:
+            continue
+        organ_key = SCORE_KEY_TO_ORGAN.get(score_key, "")
+        curr = int(value)
+        if _organ_has_pathology_guard(
+            score_key,
+            organ_key,
+            source_maps,
+            pathologic_organs,
+            near_healthy=near_healthy,
+        ):
+            out[score_key] = curr
+            skipped.append(score_key)
+            continue
+
+        ceiling = disease_caps.get(organ_key) if near_healthy else None
+        if ceiling is not None:
+            # Mild disease: blend toward the ceiling (may pull down from over-boost).
+            pulled = curr + (float(ceiling) - curr) * max(blend, 0.55)
+            nxt = max(1, min(10, int(round(pulled))))
+            # Hard cap so proximity never leaves disease organs looking fully healthy.
+            nxt = min(nxt, int(ceiling))
+            # Keep a quiet floor unless raw was already below it.
+            if curr >= QUIET_HEALTH_FLOOR:
+                nxt = max(nxt, QUIET_HEALTH_FLOOR)
+            out[score_key] = nxt
+            if nxt != curr:
+                capped.append(score_key)
+            continue
+
+        if lean_ratio < 0.34:
+            out[score_key] = curr
+            continue
+        lifted = curr + (HEALTHY_PROXIMITY_TARGET - curr) * blend
+        if soft_floor is not None:
+            lifted = max(lifted, float(soft_floor))
+        # Unaffected organs: never lower; clamp 1–10.
+        nxt = max(curr, max(1, min(10, int(round(lifted)))))
+        out[score_key] = nxt
+        if nxt > curr:
+            boosted.append(score_key)
+    meta["applied"] = bool(boosted or capped)
+    meta["boosted"] = boosted
+    meta["capped_disease"] = capped
+    meta["skipped_pathology"] = skipped
+    meta["soft_floor_used"] = soft_floor
+    return out, meta
+
+
 def delta_e_ref_health_score(
     delta_e: float,
     ref: float = DELTA_E_REF,
@@ -1329,7 +2199,8 @@ def delta_e_ref_health_score(
 ) -> int:
     """Three bands from ΔE vs camera-gamut / tissue normal.
 
-    Face default: 8–10 when ΔE ≤ 6.5; 5–7 when 6.5 < ΔE ≤ 12; 1–4 when ΔE > 12.
+    Face default: 8–10 when ΔE ≤ 8; 5–7 when 8 < ΔE ≤ 15; 1–4 when ΔE > 15.
+    Cold/heat stickers (實寒／實熱／虛寒／虛熱) only in the extreme band.
     Without severe_gate the 1–3 band floors at QUIET_HEALTH_FLOOR (4) so stickers
     can still apply on extreme ΔE while gated 1–3 needs disease/wording.
     Tongue callers may still pass older ref/spec; tendency cut then falls back to
@@ -1378,8 +2249,8 @@ def apply_relative_color_scores(
             )
     return {
         "formula": (
-            "規格內（ΔE≤6.5）10→8；傾向帶（≤12）7→5 待觀察無寒熱貼圖；"
-            "ΔE>12 → 4→1 才掛證型；嚴重門關閉時地板 4；1 分須四模態同意。"
+            "規格內（ΔE≤8）10→8；傾向帶（≤15）7→5 待觀察無寒熱貼圖；"
+            "ΔE>15 → 4→1 才掛實寒／實熱／虛寒／虛熱；嚴重門關閉時地板 4；1 分須四模態同意。"
             if mode != "minmax"
             else "score=round(10-9*(ΔE-d_min)/(d_max-d_min)) clamp 1–10；近基準→10，最大ΔE→1。"
         ),
@@ -1535,7 +2406,8 @@ def classify_tongue_bianzheng(
     db_c = float(coat.get("b_star") or 0) - TONGUE_COAT_NORMAL["b_star"]
     dL_c = float(coat.get("L") or 0) - TONGUE_COAT_NORMAL["L"]
     heat = float(body.get("a_star") or 0) >= TONGUE_LAB_THRESHOLDS["body_heat_a_min"]
-    ischemic = da_b <= -6.0
+    # Wider ischemic bar: mild phone a* drift must not mint 虛寒／實寒.
+    ischemic = da_b <= -8.0
     mirror = coating_ratio < TONGUE_MIRROR_COAT_MAX
     yellow_thick = db_c >= 10.0 and dL_c <= -2.0
     pale_bright = dL_b >= 7.0
@@ -1562,10 +2434,9 @@ def classify_tongue_bianzheng(
         label, reason = "虛熱", "舌質偏紅、苔偏少"
     elif heat:
         label, reason = "實熱", "舌質偏紅"
-    elif ischemic and dL_b > 0:
-        label, reason = "虛寒", "舌質淡而偏亮"
-    elif ischemic:
-        label, reason = "實寒", "舌質暗淡缺血"
+    # Dropped former mild paths (ischemic + tiny positive dL / bare ischemic):
+    # those minted 虛寒／實寒 on near-healthy phone Lab drift. Keep only large
+    # pale_bright / dark_stasis hits above.
     elif damp_coat or (db_c >= 14 and greasy):
         label, reason = "濕症", "苔厚膩偏黃"
     meta = TONGUE_CLASS_META[label]
@@ -1573,22 +2444,30 @@ def classify_tongue_bianzheng(
     coat_health = delta_e_ref_health_score(
         coat_de, TONGUE_COAT_DELTA_E_REF, severe_gate=severe_gate
     )
-    overlay = (
-        meta["overlay"]
-        if min(body_health, coat_health) < HEALTHY_SCORE_MIN and label != "正常"
-        else None
-    )
+    # Judgment-first: near-normal bianzheng must not keep 1–3 from teaching-centroid ΔE
+    # (phone Lab offsets often show large ΔE while looking clinically normal).
+    # Soft to mid-high (7), not full healthy 8–10 — leaves room for mild-disease ceilings.
+    if label == "正常":
+        body_health = max(body_health, NEAR_NORMAL_MODALITY_FLOOR)
+        coat_health = max(coat_health, NEAR_NORMAL_MODALITY_FLOOR)
+    worst_health = min(body_health, coat_health)
+    if label == "正常" or worst_health >= HEALTHY_SCORE_MIN:
+        api_pattern = "健康"
+        overlay = None
+    elif worst_health > PATTERN_SCORE_MAX:
+        # Mid band: watch only — no 實寒／實熱／虛寒／虛熱 stickers.
+        api_pattern = "待觀察"
+        overlay = None
+    else:
+        api_pattern = meta["api_pattern"]
+        overlay = meta["overlay"]
     return {
         "label": label,
         "bias": meta["bias"],
         "meaning": reason,
-        "api_pattern": (
-            "健康"
-            if label == "正常" or min(body_health, coat_health) >= HEALTHY_SCORE_MIN
-            else meta["api_pattern"]
-        ),
+        "api_pattern": api_pattern,
         "overlay": overlay,
-        "patterns": meta["patterns"],
+        "patterns": meta["patterns"] if overlay else (),
         "targets": meta["targets"],
         "body_delta_e": round(body_de, 2),
         "coat_delta_e": round(coat_de, 2),
@@ -2055,15 +2934,16 @@ EYE_SUBREGION_MAP = {
 # Signed Δ vs Base_Lab / tissue normal (wired into classify_face_lab live path).
 FACE_LAB_THRESHOLDS = {
     "shi_re_dL": -8.0,
-    "shi_re_da": 6.0,
+    # Widened: mild cheek/lip redness must not mint 實熱 for near-healthy adults.
+    "shi_re_da": 7.5,
     "xu_re_dL_min": -1.0,
-    "xu_re_da_min": 4.5,
+    "xu_re_da_min": 5.5,
     "xu_re_da_max": 9.0,
     "shi_han_dL": -10.0,
     "shi_han_db": -6.0,
-    "shi_han_da": -4.5,
+    "shi_han_da": -6.0,
     "xu_han_dL": 5.0,
-    "xu_han_da": -4.0,
+    "xu_han_da": -5.5,
     "xu_han_db": -3.0,
     "path_db": -6.0,
     "path_L_max": 62.0,
@@ -2072,7 +2952,7 @@ FACE_LAB_THRESHOLDS = {
     "damp_db": 8.0,
     "damp_dS": -0.04,
     "damp_uneven": 6.0,
-    "sclera_heat_da": 6.0,
+    "sclera_heat_da": 7.5,
     "sclera_red_s": 0.32,
     "bloodshot_min": 0.025,
     "bloodshot_max": 0.42,
@@ -2112,7 +2992,7 @@ FACE_COLOR_CLASSES = (
         "look": "相機色域中性膚色",
         "hex": "#C4A8B0",
         "centroid": {"L": 70.0, "a_star": 7.5, "b_star": -8.0},
-        "delta_e_typical": (0.0, 6.5),
+        "delta_e_typical": (0.0, 8.0),
         "overlay": None,
         "patterns": (),
         "damp_family": None,
@@ -2125,7 +3005,7 @@ FACE_COLOR_CLASSES = (
         "look": "黃而鮮明如橘，油垢毛孔粗",
         "hex": "#C9A878",
         "centroid": {"L": 63.0, "a_star": 13.0, "b_star": 2.0},
-        "delta_e_typical": (8.0, 14.0),
+        "delta_e_typical": (10.0, 16.0),
         "overlay": DAMP_OVERLAY,
         "patterns": (("實證", 1.5), ("熱證", 1.2)),
         "damp_family": "濕熱",
@@ -5118,12 +5998,30 @@ def analyze_tongue_grid(
         float(20 - min(bianzheng["body_health"], bianzheng["coat_health"])),
         "coat" if bianzheng["label"] in ("濕症", "實熱") else "body",
     )
+    # When bianzheng is near-normal, don't let teaching-centroid ΔE + mild-disease
+    # severe_gate invent 1–3 organ scores (cowin.parts 562: 接近正常 but body hs=1).
+    tongue_gate = False if bianzheng.get("label") == "正常" else severe_gate
     body_color_health = apply_relative_color_scores(
-        body_blocks, ref=DELTA_E_REF, severe_gate=severe_gate
+        body_blocks, ref=DELTA_E_REF, severe_gate=tongue_gate
     )
     coat_color_health = apply_relative_color_scores(
-        coat_blocks, ref=TONGUE_COAT_DELTA_E_REF, severe_gate=severe_gate
+        coat_blocks, ref=TONGUE_COAT_DELTA_E_REF, severe_gate=tongue_gate
     )
+    if bianzheng.get("label") == "正常" or bianzheng.get("api_pattern") == "健康":
+        for block in body_blocks + coat_blocks:
+            # Uterus specialty blocks keep their own pathology; skip those.
+            if "uterus" in (block.get("organs") or []):
+                continue
+            block["health_score"] = max(
+                int(block.get("health_score") or 0), NEAR_NORMAL_MODALITY_FLOOR
+            )
+            # Keep api healthy so stickers stay off; numeric floor is mid-high only.
+            block["api_pattern"] = "健康"
+            block["class_label"] = "正常"
+        body_color_health["organ_scores"] = organ_scores_from_color_blocks(body_blocks)
+        body_color_health["organ_patterns"] = organ_patterns_from_color_blocks(body_blocks)
+        coat_color_health["organ_scores"] = organ_scores_from_color_blocks(coat_blocks)
+        coat_color_health["organ_patterns"] = organ_patterns_from_color_blocks(coat_blocks)
     body_by_label = {block["label"]: block for block in body_blocks}
     coat_by_label = {block["label"]: block for block in coat_blocks}
     for zone in zones:
@@ -5847,6 +6745,9 @@ def analyze_session(
     lighting_calib: dict[str, Any] | None = None,
     device_hint: str | None = None,
     user_id: str | None = None,
+    age: int | float | None = None,
+    height_cm: float | None = None,
+    weight_kg: float | None = None,
 ) -> dict[str, Any]:
     from .color_calib_online import load_compensation
     from .lighting_calib import device_key_from_hint, learn_from_session, parse_calib_blob
@@ -6019,11 +6920,38 @@ def analyze_session(
                 if not urine_bits and isinstance(prior_day.get("urine"), dict):
                     urine_bits = list(prior_day["urine"].get("findings") or [])
                 stool_urine_findings = list(stool_urine_findings) + list(urine_bits)
-    evidence = empty_evidence()
-    text_notes = apply_text(evidence, f"{symptoms} {discomfort}", include_uterus=female)
-    pattern_scores, pattern_notes = score_spleen_stomach_symptoms(f"{symptoms} {discomfort}")
-    apply_pattern_scores_to_evidence(evidence, pattern_scores)
-    text_notes.extend(pattern_notes)
+    # ------------------------------------------------------------------
+    # Phase 1 — special diseases + today feeling/discomfort + age + BMI
+    # (+ pulse). Preliminary organ priors/patterns *before* Lab color.
+    # ------------------------------------------------------------------
+    prelim = build_preliminary_organ_baseline(
+        conditions=conditions,
+        symptoms=symptoms,
+        discomfort=discomfort,
+        female=female,
+        age=age,
+        height_cm=height_cm,
+        weight_kg=weight_kg,
+        pulse=pulse,
+    )
+    profile_ctx = prelim["profile_ctx"]
+    text_notes = list(prelim["text_notes"] or [])
+    pulse_notes = list(prelim["pulse_notes"] or [])
+    pattern_scores = dict(prelim["pattern_scores"] or {})
+    prelim_scores = dict(prelim["scores"] or {})
+    patterns = dict(prelim["patterns"] or {})
+    overlays = dict(prelim["overlays"] or {})
+    evidence = prelim["evidence"]
+    if (
+        same_day
+        and not pulse_notes
+        and isinstance(prior_day.get("pulse"), dict)
+        and isinstance(prior_day["pulse"].get("findings"), list)
+    ):
+        # Pulse payload was carried; restore prior pulse narrative if apply_pulse was quiet.
+        pulse_notes = list(prior_day["pulse"]["findings"] or [])
+
+    # Color marks only bookkeep spleen/stomach pattern_scores — not primary patterns.
     pattern_baseline = {
         organ: dict(evidence[organ])
         for organ in ("spleen", "stomach")
@@ -6037,19 +6965,9 @@ def analyze_session(
         if not female and mark.get("organ") == "uterus":
             continue
         add(evidence, mark["organ"], mark["pattern"], mark["weight"])
-    pulse_notes = apply_pulse(evidence, pulse)
-    if (
-        same_day
-        and not pulse_notes
-        and isinstance(prior_day.get("pulse"), dict)
-        and isinstance(prior_day["pulse"].get("findings"), list)
-    ):
-        # Pulse payload was carried; restore prior pulse narrative if apply_pulse was quiet.
-        pulse_notes = list(prior_day["pulse"]["findings"] or [])
     for organ, name in (("spleen", "脾"), ("stomach", "胃")):
         for kind in pattern_kinds_gained(evidence[organ], pattern_baseline[organ]):
             pattern_scores[f"{name}{kind}"] += 1
-    _combined_scores, patterns, overlays = finalize(evidence, include_uterus=female)
 
     face_color = (face_grid or {}).get("color_health") or {}
     body_color = (tongue_grid or {}).get("body_color_health") or {}
@@ -6093,7 +7011,47 @@ def analyze_session(
     coat_scores = clamp_score_map_for_conditions(
         coat_scores, conditions, symptoms, discomfort
     )
-    # Denominator per organ = sources present this session (unshot modalities omitted).
+
+    # ------------------------------------------------------------------
+    # Phase 2 — face / tongue / coat Lab refine 健康 vs 實熱/實寒/虛熱/虛寒
+    # ------------------------------------------------------------------
+    face_patterns_raw = dict(face_color.get("organ_patterns") or {})
+    body_patterns_raw = dict(body_color.get("organ_patterns") or {})
+    coat_patterns_raw = dict(coat_color.get("organ_patterns") or {})
+    color_refine = refine_patterns_with_color_modalities(
+        patterns,
+        overlays,
+        face_patterns=face_patterns_raw,
+        body_patterns=body_patterns_raw,
+        coat_patterns=coat_patterns_raw,
+        face_scores=face_scores,
+        body_scores=body_scores,
+        coat_scores=coat_scores,
+        female=female,
+    )
+    patterns = color_refine["patterns"]
+    overlays = color_refine["overlays"]
+    for grid in (face_grid, tongue_grid):
+        for organ, filename in ((grid or {}).get("organ_overlays") or {}).items():
+            if not female and organ == "uterus":
+                continue
+            overlays[organ] = filename
+            if filename == DAMP_OVERLAY:
+                for key, _name, _score_key, pattern_key in ORGAN_META:
+                    if not female and key == "uterus":
+                        continue
+                    if key == organ and patterns.get(pattern_key) in (
+                        "待觀察",
+                        "未定",
+                        "健康",
+                        None,
+                        "",
+                    ):
+                        patterns[pattern_key] = "濕氣較重"
+
+    # ------------------------------------------------------------------
+    # Phase 3 — final numeric scores from modalities + proximity ceilings
+    # ------------------------------------------------------------------
     source_maps = {
         "face": face_scores,
         "tongue_body": body_scores,
@@ -6111,6 +7069,18 @@ def analyze_session(
         apply_one_consensus=True,
     ) or {}
     used_sources = [key for key, value in source_maps.items() if value is not None]
+
+    # Soft blend mid-band composites toward phase-1 priors (disease/age/BMI).
+    for key, _name, score_key, _pattern_key in ORGAN_META:
+        if not female and key == "uterus":
+            continue
+        if score_key not in scores or score_key not in prelim_scores:
+            continue
+        current = int(scores[score_key])
+        prior = int(prelim_scores[score_key])
+        if PATTERN_SCORE_MAX < current < HEALTHY_SCORE_MIN:
+            blended = int(round(0.65 * current + 0.35 * prior))
+            scores[score_key] = max(1, min(10, blended))
 
     # Aggregate lighting from this session's shots (mean CCT / brightness).
     ccts = [float(r["color_temperature_k"]) for r in color_reports if r.get("color_temperature_k") is not None]
@@ -6144,8 +7114,58 @@ def analyze_session(
         source_maps=source_maps,
         apply_one_consensus=True,
     ) or {}
+
+    # Near-healthy face / tongue / coat → lift composites (shared web+App scoring).
+    face_patterns_for_boost = dict(face_patterns_raw)
+    body_patterns_for_boost = dict(body_patterns_raw)
+    coat_patterns_for_boost = dict(coat_patterns_raw)
+    healthy_proximity = assess_healthy_proximity(
+        face_grid=face_grid,
+        tongue_grid=tongue_grid,
+        face_scores=face_scores,
+        body_scores=body_scores,
+        coat_scores=coat_scores,
+        face_patterns=face_patterns_for_boost,
+        body_patterns=body_patterns_for_boost,
+        coat_patterns=coat_patterns_for_boost,
+    )
+    pathologic_for_boost = pathologic_organs_from_patterns(
+        face_patterns_for_boost,
+        body_patterns_for_boost,
+        coat_patterns_for_boost,
+    )
+    scores, healthy_boost_meta = apply_healthy_proximity_boost(
+        scores,
+        healthy_proximity,
+        source_maps=source_maps,
+        pathologic_organs=pathologic_for_boost,
+        conditions=conditions,
+        profile_ctx=profile_ctx,
+    )
+    scores = clamp_score_map_for_conditions(
+        scores,
+        conditions,
+        symptoms,
+        discomfort,
+        source_maps=source_maps,
+        apply_one_consensus=True,
+    ) or {}
+
+    # Final pattern pass: healthy composite clears soft prelim; extreme Lab already set.
+    for key, _name, score_key, pattern_key in ORGAN_META:
+        if not female and key == "uterus":
+            continue
+        if score_key not in scores or scores.get(score_key) is None:
+            continue
+        if int(scores[score_key]) >= HEALTHY_SCORE_MIN:
+            patterns[pattern_key] = "健康"
+            overlays[key] = None
+
     stabilize_meta["disease_affected_organs"] = sorted(disease_affected_organs(conditions))
     stabilize_meta["symptom_severe"] = bool(severe_symptom_wording(symptoms, discomfort))
+    stabilize_meta["healthy_proximity"] = healthy_proximity
+    stabilize_meta["healthy_boost"] = healthy_boost_meta
+    stabilize_meta["profile_tcm"] = profile_ctx
     for key, info in breakdown.items():
         score_key = next((sk for k, _n, sk, _pk in ORGAN_META if k == key), None)
         if score_key and score_key in scores:
@@ -6196,8 +7216,26 @@ def analyze_session(
     organ_health["pattern_scores"] = pattern_scores
     organ_health["lighting"] = session_lighting
     organ_health["score_stabilize"] = stabilize_meta
+    organ_health["healthy_proximity"] = healthy_proximity
+    organ_health["healthy_boost"] = healthy_boost_meta
     organ_health["lighting_calib"] = updated_calib
     organ_health["device_key"] = device_key
+    organ_health["pipeline"] = {
+        "phase1_preliminary": {
+            "scores": dict(prelim_scores),
+            "patterns": dict(prelim["patterns"] or {}),
+            "ceilings": dict(prelim.get("ceilings") or {}),
+            "soft_patterns": dict((profile_ctx or {}).get("soft_patterns") or {}),
+        },
+        "phase2_color_refine": {
+            "refined_organs": list(color_refine.get("refined_organs") or []),
+            "patterns": dict(patterns),
+        },
+        "phase3_final": {
+            "scores": dict(scores),
+            "patterns": dict(patterns),
+        },
+    }
     # Text-only stool/urine notes (no image blobs) ride along existing composite JSON.
     if stool_note or urine_note or stool_urine_findings:
         organ_health["stool_urine"] = {
@@ -6299,69 +7337,10 @@ def analyze_session(
         if label_bits:
             color_label = "／".join(label_bits)
 
-    def merge_color_patterns(pattern_map: dict[str, str] | None) -> None:
-        for organ, label in (pattern_map or {}).items():
-            if not label or label in ("健康", "待觀察", "未定"):
-                continue
-            for key, _name, _score_key, pattern_key in ORGAN_META:
-                if not female and key == "uterus":
-                    continue
-                if key == organ:
-                    patterns[pattern_key] = label
-                    overlay = overlay_from_pattern_label(label)
-                    if overlay:
-                        overlays[organ] = overlay
-
-    merge_color_patterns(((face_grid or {}).get("color_health") or {}).get("organ_patterns"))
-    merge_color_patterns(((tongue_grid or {}).get("body_color_health") or {}).get("organ_patterns"))
-    merge_color_patterns(((tongue_grid or {}).get("coat_color_health") or {}).get("organ_patterns"))
-    for grid in (face_grid, tongue_grid):
-        for organ, filename in ((grid or {}).get("organ_overlays") or {}).items():
-            if not female and organ == "uterus":
-                continue
-            overlays[organ] = filename
-            if filename == DAMP_OVERLAY:
-                for key, _name, _score_key, pattern_key in ORGAN_META:
-                    if not female and key == "uterus":
-                        continue
-                    if key == organ and patterns.get(pattern_key) in ("待觀察", "未定", "健康", None, ""):
-                        patterns[pattern_key] = "濕氣較重"
-    healthy_labels = {"健康", "待觀察", "未定", "正常", "接近正常", "接近基本色", "", None}
-    color_sources = (
-        (face_scores, face_color.get("organ_patterns") or {}),
-        (body_scores, body_color.get("organ_patterns") or {}),
-        (coat_scores, coat_color.get("organ_patterns") or {}),
-    )
-    for key, _name, score_key, pattern_key in ORGAN_META:
-        if not female and key == "uterus":
-            continue
-        if score_key not in scores or scores.get(score_key) is None:
-            # No real source this session — leave pattern unset; UI shows shoot prompt.
-            continue
-        score = int(scores[score_key])
-        if score >= HEALTHY_SCORE_MIN:
-            patterns[pattern_key] = "健康"
-            overlays[key] = None
-            continue
-        ranked: list[tuple[int, str]] = []
-        for src_scores, src_patterns in color_sources:
-            if not src_scores or score_key not in src_scores:
-                continue
-            label = src_patterns.get(key) or ""
-            ranked.append((int(src_scores[score_key]), str(label)))
-        if not ranked:
-            continue
-        _worst_score, worst_label = min(ranked, key=lambda item: item[0])
-        if worst_label not in healthy_labels:
-            patterns[pattern_key] = worst_label
-            overlay = overlay_from_pattern_label(worst_label)
-            if overlay:
-                overlays[key] = overlay
-
     # Cross-check face × tongue body × coating; weigh 特殊疾病 + 今日感覺／不舒服.
-    face_organ_patterns = dict(face_color.get("organ_patterns") or {})
-    body_organ_patterns = dict(body_color.get("organ_patterns") or {})
-    coat_organ_patterns = dict(coat_color.get("organ_patterns") or {})
+    face_organ_patterns = dict(face_patterns_raw)
+    body_organ_patterns = dict(body_patterns_raw)
+    coat_organ_patterns = dict(coat_patterns_raw)
     consensus = apply_multi_source_organ_consensus(
         patterns,
         overlays,
@@ -6374,11 +7353,23 @@ def analyze_session(
         female=female,
         scores=scores,
     )
+    # Soft menopause / BMI patterns after consensus (do not override Lab extremes).
+    soft_meta = apply_profile_soft_patterns(
+        patterns,
+        overlays,
+        scores=scores,
+        profile_ctx=profile_ctx,
+        female=female,
+    )
+    organ_health["pipeline"]["phase3_final"]["patterns"] = dict(patterns)
+    organ_health["pipeline"]["phase3_final"]["scores"] = dict(scores)
     organ_health["multi_source_consensus"] = {
         "organs": consensus.get("organs") or {},
         "symptom_leans": consensus.get("symptom_leans") or {},
         "global_symptom_family": consensus.get("global_symptom_family"),
     }
+    organ_health["profile_tcm"] = profile_ctx
+    organ_health["profile_soft_patterns"] = soft_meta
 
     # Refresh user-facing face / tongue lines so they reflect the comparison.
     if isinstance(face_grid, dict):
