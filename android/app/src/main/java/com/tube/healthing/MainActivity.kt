@@ -4408,22 +4408,21 @@ class MainActivity : AppCompatActivity() {
             if (!recipeEnsureBusy) setRecipeStatus(recipeListLoadingMessage())
             clearAffiliatePanels()
             val country = selectedCountry()
+            val byBody = binding.recipeBodyAdvice.isChecked
             if (country.isNotBlank()) {
                 val token = recipeLoadToken
+                val scoresSnap = if (judgmentReady) lastScoresJson else ""
+                val patternsSnap = if (judgmentReady) lastPatternsJson else ""
                 Thread {
                     try {
                         rememberServer()
-                        val scores = if (judgmentReady) lastScoresJson else ""
-                        val patterns = if (judgmentReady) lastPatternsJson else ""
                         val fullRows = fetchRecipePages(
-                            country, token, scores, patterns,
-                            binding.recipeBodyAdvice.isChecked, fields = "full"
+                            country, token, scoresSnap, patternsSnap, byBody, fields = "full"
                         )
                         if (token != recipeLoadToken) return@Thread
                         val merged = mergeRecipeRowsById(recipeRows, fullRows)
                         synchronized(recipeCountryCache) {
-                            recipeCountryCache[recipeCacheKey(country, binding.recipeBodyAdvice.isChecked)] =
-                                ArrayList(merged)
+                            recipeCountryCache[recipeCacheKey(country, byBody)] = ArrayList(merged)
                         }
                         runOnUiThread {
                             if (token != recipeLoadToken) return@runOnUiThread
