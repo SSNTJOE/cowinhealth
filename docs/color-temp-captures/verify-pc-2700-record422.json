@@ -1,0 +1,272 @@
+{
+  "status": "ok",
+  "record_id": 422,
+  "camera": "pc",
+  "kelvin": 2700,
+  "device_key": "chrome:windows",
+  "batch_id": "verify-pc-2700-record422",
+  "appended": 3,
+  "face_color": "基本色",
+  "tongue_body_color": "接近正常／近淡紅舌、薄白苔",
+  "tongue_coat_color": "苔色中性／未見黃／黑灰／少白苔",
+  "complexion_hex": "#c18fad",
+  "lighting": {
+    "color_temperature_k": 3032,
+    "brightness": 0.3994,
+    "brightness_gain": 1.0447,
+    "per_shot": {
+      "tongue": {
+        "color_temperature_k": 3173,
+        "brightness": 0.4925,
+        "brightness_gain": 0.9659
+      },
+      "face": {
+        "color_temperature_k": 2892,
+        "brightness": 0.3064,
+        "brightness_gain": 1.1235
+      }
+    },
+    "device_key": "chrome:windows",
+    "calib": {
+      "tongue": {
+        "device_key": "chrome:windows",
+        "estimated_cct": 2887.0,
+        "compensated_cct": 3221.3,
+        "estimated_brightness": 0.4678,
+        "compensated_gain": 0.9348,
+        "n": 103,
+        "cct_bias_k": -352.5,
+        "brightness_gain_mul": 1.0215,
+        "mode": "learned",
+        "online": {
+          "online_cct_bias_k": -48.31,
+          "online_brightness_bias": 0.0333,
+          "online_n": 179,
+          "online_sources": [
+            "global",
+            "global_all",
+            "device",
+            "user",
+            "disease:高血壓"
+          ],
+          "compensated_cct": 3173.0,
+          "compensated_gain": 0.9659,
+          "ml_hook": {
+            "version": 1,
+            "ready": false,
+            "backend": null
+          }
+        }
+      },
+      "face": {
+        "device_key": "chrome:windows",
+        "estimated_cct": 2567.0,
+        "compensated_cct": 3029.3,
+        "estimated_brightness": 0.3752,
+        "compensated_gain": 1.1147,
+        "n": 103,
+        "cct_bias_k": -352.5,
+        "brightness_gain_mul": 1.0215,
+        "mode": "learned",
+        "online": {
+          "online_cct_bias_k": -137.38,
+          "online_brightness_bias": 0.0079,
+          "online_n": 179,
+          "online_sources": [
+            "global",
+            "global_all",
+            "device",
+            "user",
+            "disease:高血壓"
+          ],
+          "compensated_cct": 2891.9,
+          "compensated_gain": 1.1235,
+          "ml_hook": {
+            "version": 1,
+            "ready": false,
+            "backend": null
+          }
+        }
+      }
+    }
+  },
+  "compare": {
+    "camera_kind": "pc",
+    "kelvin": 2700,
+    "device_key": "chrome:windows",
+    "comparisons": [
+      {
+        "modality": "face",
+        "judgment_label": "基本色",
+        "rgb_hex": "#c18fad",
+        "raw_lab": {
+          "L": 66.1,
+          "a_star": 15.4,
+          "b_star": 1.4
+        },
+        "offset_applied": {
+          "L": 1.5999999999999943,
+          "a_star": -7.199999999999999,
+          "b_star": 6.0
+        },
+        "adjusted_lab": {
+          "L": 67.7,
+          "a_star": 8.2,
+          "b_star": 7.4
+        },
+        "baseline": {
+          "batch_id": "pc-2700-record398",
+          "judgment_label": "基本色",
+          "lab": {
+            "L": 71.5,
+            "a_star": 12.6,
+            "b_star": -18.5
+          }
+        },
+        "reference_pc_4200": {
+          "L": 73.1,
+          "a_star": 5.4,
+          "b_star": -12.5
+        },
+        "vs_baseline_raw": {
+          "dL": -5.4,
+          "da_star": 2.8,
+          "db_star": 19.9,
+          "delta_e": 20.81
+        },
+        "vs_reference_raw": {
+          "dL": -7.0,
+          "da_star": 10.0,
+          "db_star": 13.9,
+          "delta_e": 18.5
+        },
+        "vs_reference_adjusted": {
+          "dL": -5.4,
+          "da_star": 2.8,
+          "db_star": 19.9,
+          "delta_e": 20.81
+        },
+        "confounded": false,
+        "refit_hint": true
+      },
+      {
+        "modality": "tongue",
+        "judgment_label": "接近正常／近淡紅舌、薄白苔",
+        "rgb_hex": "#b9929f",
+        "raw_lab": {
+          "L": 62.2,
+          "a_star": 21.1,
+          "b_star": -4.3
+        },
+        "offset_applied": {
+          "L": -2.4000000000000057,
+          "a_star": 3.0,
+          "b_star": -2.9000000000000004
+        },
+        "adjusted_lab": {
+          "L": 59.8,
+          "a_star": 24.1,
+          "b_star": -7.2
+        },
+        "baseline": {
+          "batch_id": "pc-2700-record398",
+          "judgment_label": "虛寒／淡白晄白 → 陽虛血虛",
+          "lab": {
+            "L": 72.5,
+            "a_star": 12.3,
+            "b_star": -13.1
+          }
+        },
+        "reference_pc_4200": {
+          "L": 70.1,
+          "a_star": 15.3,
+          "b_star": -16.0
+        },
+        "vs_baseline_raw": {
+          "dL": -10.3,
+          "da_star": 8.8,
+          "db_star": 8.8,
+          "delta_e": 16.15
+        },
+        "vs_reference_raw": {
+          "dL": -7.9,
+          "da_star": 5.8,
+          "db_star": 11.7,
+          "delta_e": 15.26
+        },
+        "vs_reference_adjusted": {
+          "dL": -10.3,
+          "da_star": 8.8,
+          "db_star": 8.8,
+          "delta_e": 16.15
+        },
+        "confounded": false,
+        "refit_hint": true
+      },
+      {
+        "modality": "coating",
+        "judgment_label": "苔色中性／未見黃／黑灰／少白苔",
+        "rgb_hex": "#c7c1d5",
+        "raw_lab": {
+          "L": 72.4,
+          "a_star": 6.7,
+          "b_star": -7.8
+        },
+        "offset_applied": {
+          "L": -6.700000000000003,
+          "a_star": 1.700000000000001,
+          "b_star": 1.0
+        },
+        "adjusted_lab": {
+          "L": 65.7,
+          "a_star": 8.4,
+          "b_star": -6.8
+        },
+        "baseline": {
+          "batch_id": "pc-2700-record398",
+          "judgment_label": "苔色中性／未見黃／黑灰／少白苔",
+          "lab": {
+            "L": 81.9,
+            "a_star": 9.1,
+            "b_star": -17.0
+          }
+        },
+        "reference_pc_4200": {
+          "L": 75.2,
+          "a_star": 10.8,
+          "b_star": -16.0
+        },
+        "vs_baseline_raw": {
+          "dL": -9.5,
+          "da_star": -2.4,
+          "db_star": 9.2,
+          "delta_e": 13.44
+        },
+        "vs_reference_raw": {
+          "dL": -2.8,
+          "da_star": -4.1,
+          "db_star": 8.2,
+          "delta_e": 9.59
+        },
+        "vs_reference_adjusted": {
+          "dL": -9.5,
+          "da_star": -2.4,
+          "db_star": 9.2,
+          "delta_e": 13.44
+        },
+        "confounded": false,
+        "refit_hint": true
+      }
+    ],
+    "refit_suggested": true,
+    "refit_hint_modalities": [
+      "face",
+      "tongue",
+      "coating"
+    ],
+    "refit_hint_delta_e": 8.0,
+    "note": "No new coefficients written. Adjusted ΔE≥8.0 on face, tongue, coating — consider refit only if repeated."
+  },
+  "csv": "C:\\Tube\\Health-ing\\docs\\color-temp-verify-log.csv",
+  "jsonl": "C:\\Tube\\Health-ing\\docs\\color-temp-verify-log.jsonl"
+}

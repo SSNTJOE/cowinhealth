@@ -4,127 +4,385 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Health-ing</title>
-  <link rel="stylesheet" href="/static/styles.css" />
+  <link rel="stylesheet" href="/static/styles.css?v=organ-map-weight1" />
 </head>
 <body>
   <div class="wrap">
     <h1>Health-ing</h1>
-    <p class="sub">用 E-mail 和密碼登入後，畫面只顯示匿名 ID。可寫今日身體狀況、拍照看面色／唇色／舌象，並顯示臟腑虛實寒熱圖。</p>
-    <p id="mysql-status" class="status">正在檢查 MySQL…</p>
+    <p id="home-sub" class="sub" data-i18n="homeSub">用 E-mail 和密碼登入後，畫面只顯示匿名 ID。可寫今日身體狀況、拍照看面色／唇色／舌象，並顯示臟腑虛實寒熱圖。</p>
+    <p id="mysql-status" class="status" data-i18n="mysqlChecking">正在檢查 MySQL…</p>
 
     <section id="auth-card" class="card">
-      <h2>E-mail 登入</h2>
+      <h2 data-i18n="loginTitle">E-mail 登入</h2>
       <form id="auth-form">
-        <label>E-mail</label>
+        <label id="lang-label" class="js-lang-label" for="ui-lang" data-i18n="langLabel">語言</label>
+        <select id="ui-lang" class="js-ui-lang" aria-label="Language">
+          <option value="zh">中文</option>
+          <option value="en">English</option>
+          <option value="ja">日本語</option>
+          <option value="ko">한국어</option>
+        </select>
+        <div class="js-locale-suggest locale-suggest hidden" role="status">
+          <p class="locale-suggest-msg"></p>
+          <div class="locale-suggest-actions">
+            <button type="button" class="locale-suggest-switch secondary">切換</button>
+            <button type="button" class="locale-suggest-keep ghost">維持目前語言</button>
+          </div>
+        </div>
+        <label data-i18n="email">E-mail</label>
         <input type="email" id="email" required placeholder="you@example.com" autocomplete="email" />
-        <label>密碼</label>
+        <label data-i18n="password">密碼</label>
         <input type="password" id="password" required minlength="6" autocomplete="current-password" />
+        <label class="hp-field" aria-hidden="true">網站網址
+          <input type="text" id="website_url" name="website_url" tabindex="-1" autocomplete="off" />
+        </label>
+        <label for="captcha_answer" data-i18n="captcha">圖片驗證碼（非郵件）</label>
+        <div class="captcha-row">
+          <img id="captcha-img" data-i18n-alt="captchaAlt" alt="圖片驗證碼" width="160" height="56" />
+          <button type="button" id="captcha-refresh" class="ghost" data-i18n="captchaRefresh">換一張圖</button>
+        </div>
+        <input type="hidden" id="captcha_token" value="" />
+        <input type="text" id="captcha_answer" required maxlength="8" autocomplete="off" data-i18n-placeholder="captchaPlaceholder" placeholder="請輸入上方圖片字元（不會寄到信箱）" />
         <div class="actions">
-          <button type="submit">登入</button>
-          <a href="/register"><button type="button" id="register-btn" class="secondary">前往註冊</button></a>
+          <button type="submit" data-i18n="loginBtn">登入</button>
+          <a href="/register"><button type="button" id="register-btn" class="secondary" data-i18n="goRegister">前往註冊</button></a>
         </div>
       </form>
       <p id="auth-msg" class="status"></p>
     </section>
 
     <section id="app-card" class="card hidden">
-      <h2>目前帳號</h2>
-      <p>匿名 ID：<span id="anon-id" class="anon"></span></p>
-      <p class="note">網站與 App 畫面只顯示這個 ID，不會顯示 E-mail。</p>
+      <div class="lang-row">
+        <label class="js-lang-label" for="ui-lang-app" data-i18n="langLabel">語言</label>
+        <select id="ui-lang-app" class="js-ui-lang" aria-label="Language">
+          <option value="zh">中文</option>
+          <option value="en">English</option>
+          <option value="ja">日本語</option>
+          <option value="ko">한국어</option>
+        </select>
+      </div>
+      <div class="js-locale-suggest locale-suggest hidden" role="status">
+        <p class="locale-suggest-msg"></p>
+        <div class="locale-suggest-actions">
+          <button type="button" class="locale-suggest-switch secondary">切換</button>
+          <button type="button" class="locale-suggest-keep ghost">維持目前語言</button>
+        </div>
+      </div>
+      <h2 data-i18n="currentAccount">目前帳號</h2>
+      <p><span data-i18n="anonIdLabel">匿名 ID：</span><span id="anon-id" class="anon"></span></p>
+      <p class="note" data-i18n="anonNote">網站與 App 畫面只顯示這個 ID，不會顯示 E-mail。</p>
       <div class="actions">
-        <a href="/profile"><button type="button" class="ghost">編輯基本資料</button></a>
-        <button id="logout-btn" class="ghost">登出</button>
+        <a href="/profile"><button type="button" class="ghost" data-i18n="editProfile">編輯基本資料</button></a>
+        <button id="logout-btn" class="ghost" data-i18n="logout">登出</button>
       </div>
 
-      <h3>身高體重</h3>
+      <h3 data-i18n="heightWeight">身高體重</h3>
       <form id="profile-form">
         <div class="row">
           <div>
-            <label>身高 (cm)</label>
+            <label data-i18n="height">身高 (cm)</label>
             <input type="number" step="0.1" id="height" />
           </div>
           <div>
-            <label>體重 (kg)</label>
+            <label data-i18n="weight">體重 (kg)</label>
             <input type="number" step="0.1" id="weight" />
           </div>
         </div>
-        <label>病史</label>
-        <textarea id="medical_history" rows="2"></textarea>
+        <p id="bmi-live" class="bmi-live note"></p>
+        <h3 data-i18n="conditionsHeading">特殊疾病（可複選）</h3>
+        <p class="note" data-i18n="conditionsNote">教學示範用，用來篩選食療與穴道搜尋方向，不是診斷或用藥建議。</p>
+        <div id="conditions-group" class="check-grid"></div>
+        <h3 data-i18n="allergiesHeading">過敏（可複選）</h3>
+        <p class="note" data-i18n="allergiesNote">選項來自 Recipe.xls 過敏原欄，另保留常見分類。勾選後不會推薦含這些食材的食譜。</p>
+        <div id="allergies-group" class="check-grid allergies"></div>
         <div class="actions">
-          <button type="submit">儲存身體資料</button>
+          <button type="submit" data-i18n="saveBody">儲存身體資料</button>
         </div>
       </form>
       <p id="profile-msg" class="status"></p>
 
-      <h3>今日身體狀況</h3>
-      <label>今天感覺如何？</label>
-      <textarea id="symptoms" rows="3" placeholder="例如：容易疲倦、口乾、怕冷…"></textarea>
-      <label>不舒服的地方</label>
-      <textarea id="discomfort" rows="2" placeholder="例如：腰酸、胃脹、喉嚨痛…"></textarea>
+      <h3 data-i18n="todayStatus">今日身體狀況</h3>
+      <label data-i18n="howFeel">今天感覺如何？</label>
+      <textarea id="symptoms" rows="3" data-i18n-placeholder="howFeelPh" placeholder="例如：容易疲倦、口乾、怕冷…"></textarea>
+      <label data-i18n="discomfort">不舒服的地方</label>
+      <textarea id="discomfort" rows="2" data-i18n-placeholder="discomfortPh" placeholder="例如：腰酸、胃脹、喉嚨痛…"></textarea>
       <div class="actions">
-        <button type="button" id="open-dialog">再開今日狀況對話框</button>
+        <button type="button" id="open-dialog" data-i18n="openDialog">再開今日狀況對話框</button>
       </div>
 
-      <h3>相機擷取</h3>
-      <p class="note">請允許瀏覽器使用相機。按鈕會擷取當下那一幀，轉成圖片後用 fetch 送到 Python。</p>
-      <video id="camera" autoplay playsinline></video>
+      <h3 data-i18n="cameraHeading">相機擷取</h3>
+      <div class="camera-stage is-face" id="camera-stage">
+        <!-- Always-present clipPath (not under display:none) for tongue camera-clip. -->
+        <svg width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute">
+          <defs>
+            <clipPath id="tongue-guide-clip" clipPathUnits="objectBoundingBox">
+              <path d="M 0.04 0 L 0.96 0 Q 1 0 1 0.025 L 0.875 0.6 A 0.375 0.4 0 0 1 0.125 0.6 L 0 0.025 Q 0 0 0.04 0 Z"/>
+            </clipPath>
+          </defs>
+        </svg>
+        <div class="camera-clip" id="camera-clip">
+          <video id="camera" autoplay muted playsinline webkit-playsinline></video>
+        </div>
+        <div id="align-dim" class="align-dim is-face" aria-hidden="true"></div>
+        <div id="align-frame" class="align-frame is-face">
+          <svg class="face-guides" viewBox="0 0 300 400" width="100%" height="100%" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+            <defs>
+              <!-- Pupil at (50,50); placed on cell centers below. Outline centered on that pupil. -->
+              <g id="face-eye-guide" fill="none" stroke="#ffcc00" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M15 50Q33 36 57 38Q77 40 85 50Q77 60 57 62Q33 64 15 50Z"/>
+                <ellipse cx="50" cy="50" rx="8.5" ry="7.5"/>
+              </g>
+            </defs>
+            <!-- Cell 4 center (50,150) and cell 6 center (250,150). -->
+            <use href="#face-eye-guide" transform="translate(0 100)"/>
+            <use href="#face-eye-guide" transform="translate(300 100) scale(-1 1)"/>
+            <!-- Nose mark center half a cell above cell 8 midline (150,200). Path y is 6–88.90; local mid 47.45. -->
+            <g transform="translate(100 152.55)" fill="none" stroke="#ffcc00" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M50 6C46 24 44 42 42 56C40 68 36 74 28 78C22 81 20 86 26 88C34 91 44 86 50 80C56 86 66 91 74 88C80 86 78 81 72 78C64 74 60 68 58 56C56 42 54 24 50 6Z"/>
+            </g>
+            <!-- Lip mark center (50,57) on cell 12 center (150,350). -->
+            <g transform="translate(100 293)" fill="none" stroke="#ffcc00" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 50Q24 36 34 36Q44 36 50 44Q56 36 66 36Q76 36 88 50Q70 56 50 54Q30 56 12 50Z"/>
+              <path d="M16 54Q50 52 84 54Q72 74 50 78Q28 74 16 54Z"/>
+            </g>
+          </svg>
+          <svg class="tongue-guides" viewBox="0 0 100 160" width="100%" height="100%" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+            <!-- Trapezoid+U outline: top 0–100, body 12.5–87.5 (old 28% width). -->
+            <path d="M 4 0 L 96 0 Q 100 0 100 4 L 87.5 96 A 37.5 64 0 0 1 12.5 96 L 0 4 Q 0 0 4 0 Z"
+              fill="none" stroke="#ffcc00" stroke-width="2.4" stroke-linejoin="round"/>
+            <line x1="6" y1="12" x2="94" y2="12" stroke="#ffcc00" stroke-width="2.4" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <p id="align-hint" class="align-hint" data-i18n="alignHintFace">對準臉：髮際以下～下巴，兩耳以內</p>
+      </div>
       <canvas id="snap" class="hidden"></canvas>
       <div class="actions">
-        <button type="button" id="btn-face">拍臉 / 眼 / 唇</button>
-        <button type="button" id="btn-tongue" class="secondary">拍舌頭</button>
-        <button type="button" id="btn-save" class="ghost">儲存今日紀錄（含狀況文字）</button>
+        <button type="button" id="btn-face" data-i18n="btnFace">拍臉 / 眼 / 唇</button>
+        <button type="button" id="btn-tongue" class="secondary" data-i18n="btnTongue">拍舌頭</button>
+        <button type="button" id="btn-stool" class="secondary" data-i18n="btnStool">大便</button>
+        <button type="button" id="btn-urine" class="secondary" data-i18n="btnUrine">尿尿</button>
+        <button type="button" id="btn-save" class="ghost" data-i18n="btnSaveToday">儲存今日紀錄（含狀況文字）</button>
       </div>
       <p id="cam-msg" class="status"></p>
-      <p>
-        主要顏色：
-        <span id="color-chip" class="color-chip"></span>
-        <span id="color-hex"></span>
-        <span id="color-label"></span>
-      </p>
-      <ul id="findings"></ul>
-      <p id="advice" class="advice"></p>
-      <p id="links"></p>
-
-      <h3>臟腑圖（虛／實／熱／寒）</h3>
-      <p class="note">依性別顯示男生或女生身體圖。只有判定出證型的臟腑才會放上貼圖；沒有症狀則不擺。</p>
-      <div class="actions">
-        <button type="button" id="body-boy" class="ghost">男生圖</button>
-        <button type="button" id="body-girl" class="ghost">女生圖</button>
+      <div id="circle-result" class="circle-result hidden" aria-live="polite" title="今日臉／舌／大便／尿尿／脈累積結果（重拍該項才更新）"></div>
+      <div id="face-grid-wrap" class="hidden">
+        <h3 data-i18n="faceGridHeading">臉部分區（4×3，教學示範）</h3>
+        <div class="face-grid-stage" id="face-grid-stage">
+          <img id="face-preview" alt="臉部擷取" />
+          <div id="face-grid-overlay" class="face-grid-overlay"></div>
+        </div>
+        <details class="detail-fold" id="face-detail-fold">
+          <summary data-i18n="detailSummary">詳細資料</summary>
+          <p id="face-lab-flags" class="advice tongue-flag hidden"></p>
+          <p id="complexion-now" class="advice"></p>
+          <div id="face-cells-list" class="face-cells-list"></div>
+          <h4 data-i18n="complexionHistory">臉色歷史</h4>
+          <div id="complexion-history"></div>
+        </details>
       </div>
+      <div id="tongue-grid-wrap" class="hidden">
+        <h3 data-i18n="tongueGridHeading">舌部分區（上中下左右＋舌苔，教學示範）</h3>
+        <div class="face-grid-stage" id="tongue-grid-stage">
+          <img id="tongue-preview" alt="舌頭擷取" />
+          <div id="tongue-grid-overlay" class="tongue-grid-overlay"></div>
+        </div>
+      </div>
+      <details class="detail-fold hidden" id="tongue-detail-fold">
+        <summary data-i18n="tongueDetailSummary">細部說明</summary>
+        <p id="tongue-tip-flag" class="advice tongue-flag hidden"></p>
+        <p class="note">相片方向：舌尖朝下（近唇）、舌根朝上。五區：上＝腎（舌根）剝苔／厚白苔；中＝脾胃；下＝心肺（舌尖）；左／右＝肝膽（邊紅、邊淡白）。第六層為<strong>全舌舌苔</strong>：黃厚膩→濕熱，黃燥→實熱，白厚滑→虛寒，光剝→陰虛。教學示範，非診斷。</p>
+        <p id="tongue-coat-now" class="advice"></p>
+        <div id="tongue-cells-list" class="face-cells-list"></div>
+        <p id="color-summary">
+          主要顏色：
+          <span id="color-chip" class="color-chip"></span>
+          <span id="color-hex"></span>
+          <span id="color-label"></span>
+        </p>
+      </details>
+      <ul id="findings"></ul>
+      <details class="detail-fold hidden" id="findings-detail-fold">
+        <summary data-i18n="tongueDetailSummary">細部說明</summary>
+        <ul id="findings-detail"></ul>
+      </details>
+      <p id="advice" class="advice"></p>
+      <p id="diet-links"></p>
+      <div id="diet-safe-recipes" class="diet-safe-recipes note" hidden></div>
+      <div id="affiliate-carousel" class="affiliate-carousel" hidden>
+        <div class="affiliate-carousel-label" data-i18n="affiliateCarouselLabel">健康導購推薦</div>
+        <div id="affiliate-carousel-track" class="affiliate-carousel-track" role="list"></div>
+      </div>
+      <p id="acupoint-links"></p>
+      <p id="links" class="hidden" hidden></p>
+
+      <h3 id="recipe-heading">今日食譜（教學示範）</h3>
+      <p id="recipe-note" class="note hidden"></p>
+      <button type="button" id="recipe-body-advice" class="recipe-body-toggle" aria-pressed="false">依身體狀況建議</button>
+      <label id="recipe-country-label" for="recipe-country">國家</label>
+      <div class="combo">
+        <input id="recipe-country" type="text" autocomplete="off" placeholder="可選：輸入國家開頭" role="combobox" aria-expanded="false" aria-controls="recipe-country-list" />
+        <ul id="recipe-country-list" class="combo-list" role="listbox" hidden></ul>
+      </div>
+      <label id="recipe-name-label" for="recipe-name">食譜</label>
+      <div class="combo">
+        <input id="recipe-name" type="text" autocomplete="off" placeholder="輸入食譜搜尋" role="combobox" aria-expanded="false" aria-controls="recipe-name-list" />
+        <ul id="recipe-name-list" class="combo-list" role="listbox" hidden></ul>
+      </div>
+      <div id="recipe-detail-top" class="recipe-detail"></div>
+      <div id="recipe-affiliate" class="recipe-affiliate" hidden></div>
+      <div id="recipe-detail" class="recipe-detail"></div>
+      <div id="food-affiliate" class="food-affiliate" hidden></div>
+      <div class="actions meal-add-row">
+        <label id="meal-slot-label" for="meal-slot">餐次</label>
+        <select id="meal-slot">
+          <option value="早餐" data-i18n="mealBreakfast">早餐</option>
+          <option value="午餐" selected data-i18n="mealLunch">午餐</option>
+          <option value="晚餐" data-i18n="mealDinner">晚餐</option>
+          <option value="點心" data-i18n="mealSnack">點心</option>
+        </select>
+        <label id="meal-servings-label" for="meal-servings">份量</label>
+        <input type="number" id="meal-servings" min="0.25" max="20" step="0.25" value="1" />
+        <button type="button" id="meal-add-btn">加入今日飲食</button>
+      </div>
+      <p id="meal-msg" class="status"></p>
+
+      <h3 id="meal-calendar-heading">飲食日曆與營養對照</h3>
+      <p id="meal-calendar-note" class="note">依基本資料年齡／性別對照衛福部建議量（daily_nutrient.xlsx）。選定上方食譜後可加入當日飲食；長條圖以達成率（%）比較當日累計攝取與年齡／性別建議量；趨勢圖為各日各營養素的攝取−建議量（正＝超量、負＝不足）。教學示範，非營養處方。</p>
+      <div class="meal-cal-toolbar">
+        <button type="button" id="meal-month-prev" class="ghost">‹</button>
+        <span id="meal-month-label"></span>
+        <button type="button" id="meal-month-next" class="ghost">›</button>
+        <label id="meal-date-label" for="meal-date">日期</label>
+        <input type="date" id="meal-date" />
+      </div>
+      <div id="meal-calendar-grid" class="meal-calendar-grid" aria-label="飲食月曆"></div>
+      <p id="meal-day-meta" class="note"></p>
+      <div id="meal-list" class="meal-list"></div>
+      <div id="meal-nearby-affiliate-carousel" class="affiliate-carousel affiliate-carousel-restaurant" hidden>
+        <div class="affiliate-carousel-label" data-i18n="mealNearbyAffiliateLabel">附近健康餐廳推薦</div>
+        <div id="meal-nearby-affiliate-carousel-track" class="affiliate-carousel-track" role="list"></div>
+      </div>
+      <div id="meal-recipe-dest-affiliate-carousel" class="affiliate-carousel affiliate-carousel-recipe-dest" hidden>
+        <div class="affiliate-carousel-label" data-i18n="mealRecipeDestAffiliateLabel">相關料理體驗／景點推薦</div>
+        <div id="meal-recipe-dest-affiliate-carousel-track" class="affiliate-carousel-track" role="list"></div>
+      </div>
+      <div class="meal-charts">
+        <div class="trend-wrap meal-chart-wrap">
+          <canvas id="meal-intake-chart"></canvas>
+        </div>
+        <div class="trend-wrap meal-chart-wrap">
+          <canvas id="meal-nutrient-trend-chart"></canvas>
+        </div>
+      </div>
+      <p id="meal-chart-empty" class="note hidden">尚無當日飲食紀錄可畫圖。</p>
+      <div id="meal-steps-panel" class="meal-steps-panel" aria-live="polite">
+        <h4 id="meal-steps-heading">今日步數建議（教學示範）</h4>
+        <p id="meal-steps-kcal" class="note"></p>
+        <div id="meal-kcal-ruler" class="meal-kcal-ruler" aria-hidden="true">
+          <div class="meal-kcal-burn-above-wrap">
+            <span id="meal-kcal-burn-label-above" class="meal-kcal-burn-label-above" hidden></span>
+          </div>
+          <div class="meal-kcal-ruler-scale">
+            <div id="meal-kcal-intake-bar" class="meal-kcal-intake-bar">
+              <span id="meal-kcal-intake-label" class="meal-kcal-bar-label"></span>
+            </div>
+            <div id="meal-kcal-burn-bar" class="meal-kcal-burn-bar">
+              <span id="meal-kcal-burn-label" class="meal-kcal-bar-label"></span>
+            </div>
+            <div id="meal-kcal-need-mark" class="meal-kcal-need-mark" title="每日建議熱量"></div>
+          </div>
+          <div class="meal-kcal-ruler-labels">
+            <span>0</span>
+            <span id="meal-kcal-ruler-need" class="meal-kcal-ruler-need">— kcal</span>
+          </div>
+        </div>
+        <p id="meal-kcal-net" class="meal-kcal-net"></p>
+        <p id="meal-steps-summary" class="meal-steps-summary"></p>
+        <p id="meal-steps-remaining" class="meal-steps-remaining"></p>
+        <p id="meal-steps-burned" class="note"></p>
+        <p id="meal-steps-formula" class="note meal-steps-formula"></p>
+        <div class="meal-steps-manual">
+          <label id="meal-steps-manual-label" for="meal-steps-input">實際步數（可手動）</label>
+          <input type="number" id="meal-steps-input" min="0" max="500000" step="1" placeholder="0" />
+          <button type="button" id="meal-steps-save-btn">儲存步數</button>
+        </div>
+        <p id="meal-steps-msg" class="status"></p>
+        <div id="fitness-affiliate-carousel" class="affiliate-carousel affiliate-carousel-fitness" hidden>
+          <div class="affiliate-carousel-label" data-i18n="fitnessAffiliateCarouselLabel">健身／運動用品推薦</div>
+          <div id="fitness-affiliate-carousel-track" class="affiliate-carousel-track" role="list"></div>
+        </div>
+      </div>
+
+      <h3 data-i18n="organMapHeading">臟腑圖（虛／實／熱／寒）</h3>
+      <p class="note" data-i18n="organMapNote">依基本資料的性別顯示男生或女生身體圖。只有判定出證型的臟腑才會放上貼圖；沒有症狀則不擺。</p>
       <div class="legend">
-        <span class="legend-item"><img src="/media/strong-hot.png" alt="" />實證熱證</span>
-        <span class="legend-item"><img src="/media/strong-cold.png" alt="" />實證寒證</span>
-        <span class="legend-item"><img src="/media/weak-hot.png" alt="" />虛證熱證</span>
-        <span class="legend-item"><img src="/media/weak-cold.png" alt="" />虛證寒證</span>
+        <span class="legend-item"><img src="/media/strong-hot.png" alt="" /><span data-i18n="legendStrongHot">實證熱證</span></span>
+        <span class="legend-item"><img src="/media/strong-cold.png" alt="" /><span data-i18n="legendStrongCold">實證寒證</span></span>
+        <span class="legend-item"><img src="/media/weak-hot.png" alt="" /><span data-i18n="legendWeakHot">虛證熱證</span></span>
+        <span class="legend-item"><img src="/media/weak-cold.png" alt="" /><span data-i18n="legendWeakCold">虛證寒證</span></span>
+        <span class="legend-item"><img src="/media/mositure.png" alt="" /><span data-i18n="legendMoisture">濕氣較重</span></span>
       </div>
       <div class="body-map" id="body-map">
-        <img id="body-img" alt="五臟六腑圖" src="/media/boy-body.png" />
-        <div id="organ-pins"></div>
+        <div id="body-weight-overlay" class="body-weight-overlay" aria-live="polite"></div>
+        <div class="body-figure" id="body-figure">
+          <img id="body-img" alt="五臟六腑圖" src="/media/boy-body.png" />
+          <div id="organ-pins"></div>
+        </div>
+        <svg class="organ-leader-svg" id="organ-leaders" aria-hidden="true"></svg>
+        <div id="organ-side-labels" class="organ-side-labels"></div>
       </div>
       <div id="scores" class="scores"></div>
+      <details class="detail-fold" id="organ-score-detail-fold">
+        <summary data-i18n="organScoreDetail">細項說明</summary>
+        <p class="note">臉色、舌色、舌苔與有分數的大便／尿尿一併平均；只計<strong>本場有拍到</strong>的來源。8–10 不放證型圖；1–7 用實熱、實寒、虛熱、虛寒、濕氣貼圖。脾與胃分開計分。<span class="uterus-note hidden">子宮只在女生圖上。</span>臉色偏暗青白偏虛寒，發青烏偏實寒，顴紅斑偏虛熱；舌淡白偏虛寒，鮮紅／深紅偏實熱，少苔偏虛熱。教學示範，非診斷。<span class="uterus-note hidden">照片不能判斷肌瘤、肌腺症、內膜異位、盆腔炎、子宮內膜炎或多囊。</span></p>
+      </details>
       <p class="note" id="disclaimer"></p>
 
-      <h3>歷史紀錄</h3>
-      <div id="records"></div>
+      <h3 data-i18n="organTrendHeading">臟腑分數趨勢</h3>
+      <p class="note" data-i18n="organTrendNote">橫軸為檢測時間、縱軸為 1–10 分（近基本色 10，最大色差 1；8–10 健康）。每條線一種臟腑顏色，節點形狀也不同。教學參考，非診斷。</p>
+      <div class="trend-wrap">
+        <canvas id="trend-chart"></canvas>
+      </div>
+      <p id="trend-empty" class="note hidden" data-i18n="trendEmpty">尚無足夠紀錄可畫趨勢。</p>
+
+      <details class="detail-fold" id="backup-detail-fold">
+        <summary data-i18n="backupSummary">共用資料庫備存（Excel）</summary>
+        <p class="note" data-i18n="backupNote">食譜、食材、每日營養建議與檢測差異以 MySQL 即時同步給網站與 App。需要備存時可下載目前內容，或寫回本機 Excel。</p>
+        <p id="backup-status" class="status" data-i18n="backupLoading">登入後載入筆數…</p>
+        <div class="actions" id="backup-actions">
+          <a href="/api/backup/Recipe.xls"><button type="button" class="ghost">下載 Recipe.xls</button></a>
+          <a href="/api/backup/Foods.xls"><button type="button" class="ghost">下載 Foods.xls</button></a>
+          <a href="/api/backup/daily_nutrient.xlsx"><button type="button" class="ghost">下載 daily_nutrient.xlsx</button></a>
+          <a href="/api/backup/deviation.xls"><button type="button" class="ghost">下載 deviation.xls</button></a>
+          <button type="button" id="backup-export-all" class="secondary" data-i18n="backupExport">寫回本機 Excel 備存</button>
+        </div>
+        <p id="backup-msg" class="status"></p>
+      </details>
+
+      <details class="detail-fold" id="records-detail-fold">
+        <summary data-i18n="recordsSummary">歷史紀錄</summary>
+        <div id="records"></div>
+      </details>
     </section>
   </div>
 
   <dialog id="daily-dialog">
     <form method="dialog" id="daily-form">
-      <h2>今日身體狀況</h2>
-      <p class="note">登入後可先寫下今天的感覺；不確定也可以留空，稍後再補。</p>
-      <label>今天感覺如何？</label>
+      <h2 data-i18n="dialogTitle">今日身體狀況</h2>
+      <p class="note" data-i18n="dialogNote">登入後可先寫下今天的感覺；不確定也可以留空，稍後再補。</p>
+      <label data-i18n="howFeel">今天感覺如何？</label>
       <textarea id="dialog-symptoms" rows="3"></textarea>
-      <label>不舒服的地方</label>
+      <label data-i18n="discomfort">不舒服的地方</label>
       <textarea id="dialog-discomfort" rows="2"></textarea>
       <div class="actions">
-        <button value="ok">記下來</button>
-        <button value="skip" class="ghost">稍後再說</button>
+        <button value="ok" data-i18n="dialogOk">記下來</button>
+        <button value="skip" class="ghost" data-i18n="dialogSkip">稍後再說</button>
       </div>
     </form>
   </dialog>
 
-  <script src="/static/common.js"></script>
-  <script src="/static/app.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <script src="/static/common.js?v=recipe-backfill2"></script>
+  <script src="/static/app.js?v=recipe-backfill2"></script>
 </body>
 </html>

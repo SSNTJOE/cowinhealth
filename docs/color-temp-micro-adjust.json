@@ -1,0 +1,373 @@
+{
+  "version": 3,
+  "fitted_at": "2026-12-10T14:15:00+08:00",
+  "reference": {
+    "kind": "face_normal_lab",
+    "L": 70.0,
+    "a_star": 7.5,
+    "b_star": -8.0,
+    "note": "Phase 3 F: face micro-adjust targets locked FACE_NORMAL_LAB, not PC-4200 cold anchor. HIRE-76: tongue modality a* retuned for same-light phone↔PC (vivo vs chrome)."
+  },
+  "devices": {
+    "chrome:windows": {
+      "camera_kind": "pc",
+      "kelvin_lab_offset": {
+        "6500": {
+          "face": {
+            "L": 3.8999999999999915,
+            "a_star": -2.3000000000000007,
+            "b_star": 2.0999999999999996
+          },
+          "tongue": {
+            "L": -18.1,
+            "a_star": 3.1999999999999993,
+            "b_star": 3.4000000000000004
+          },
+          "coating": {
+            "L": 4.299999999999997,
+            "a_star": 5.200000000000001,
+            "b_star": -1.1000000000000014
+          }
+        },
+        "4200": {
+          "face": {
+            "L": 0.0,
+            "a_star": 0.0,
+            "b_star": 0.0
+          },
+          "tongue": {
+            "L": 0.0,
+            "a_star": 0.0,
+            "b_star": 0.0
+          },
+          "coating": {
+            "L": 0.0,
+            "a_star": 0.0,
+            "b_star": 0.0
+          }
+        },
+        "2700": {
+          "face": {
+            "L": 8.200000000000003,
+            "a_star": -8.9,
+            "b_star": -12.0
+          },
+          "tongue": {
+            "L": -3.3000000000000043,
+            "a_star": -7.500000000000002,
+            "b_star": -11.600000000000001
+          },
+          "coating": {
+            "L": 5.799999999999997,
+            "a_star": 4.6000000000000005,
+            "b_star": -11.3
+          }
+        }
+      },
+      "modality_lab_offset": {
+        "face": {
+          "L": -4.299999999999997,
+          "a_star": 1.0,
+          "b_star": 7.9
+        },
+        "tongue": {
+          "L": 0.0,
+          "a_star": 8.0,
+          "b_star": 0.0
+        }
+      }
+    },
+    "pc": {
+      "camera_kind": "pc",
+      "kelvin_lab_offset": {
+        "6500": {
+          "face": {
+            "L": 3.8999999999999915,
+            "a_star": -2.3000000000000007,
+            "b_star": 2.0999999999999996
+          },
+          "tongue": {
+            "L": -18.1,
+            "a_star": 3.1999999999999993,
+            "b_star": 3.4000000000000004
+          },
+          "coating": {
+            "L": 4.299999999999997,
+            "a_star": 5.200000000000001,
+            "b_star": -1.1000000000000014
+          }
+        },
+        "4200": {
+          "face": {
+            "L": 0.0,
+            "a_star": 0.0,
+            "b_star": 0.0
+          },
+          "tongue": {
+            "L": 0.0,
+            "a_star": 0.0,
+            "b_star": 0.0
+          },
+          "coating": {
+            "L": 0.0,
+            "a_star": 0.0,
+            "b_star": 0.0
+          }
+        },
+        "2700": {
+          "face": {
+            "L": 8.200000000000003,
+            "a_star": -8.9,
+            "b_star": -12.0
+          },
+          "tongue": {
+            "L": -3.3000000000000043,
+            "a_star": -7.500000000000002,
+            "b_star": -11.600000000000001
+          },
+          "coating": {
+            "L": 5.799999999999997,
+            "a_star": 4.6000000000000005,
+            "b_star": -11.3
+          }
+        }
+      },
+      "modality_lab_offset": {
+        "face": {
+          "L": -4.299999999999997,
+          "a_star": 1.0,
+          "b_star": 7.9
+        },
+        "tongue": {
+          "L": 0.0,
+          "a_star": 8.0,
+          "b_star": 0.0
+        }
+      }
+    },
+    "android:vivo-V2514": {
+      "camera_kind": "phone",
+      "kelvin_lab_offset": {
+        "6500": {
+          "face": {
+            "L": -1.4000000000000057,
+            "a_star": 0.29999999999999893,
+            "b_star": 1.3000000000000007
+          },
+          "tongue": {
+            "L": 4.1000000000000085,
+            "a_star": 1.0999999999999996,
+            "b_star": -2.0999999999999996
+          },
+          "coating": {
+            "L": 5.3999999999999915,
+            "a_star": -0.39999999999999947,
+            "b_star": -5.700000000000001
+          }
+        },
+        "4200": {
+          "face": {
+            "L": 0.0,
+            "a_star": 0.0,
+            "b_star": 0.0
+          },
+          "tongue": {
+            "L": 0.0,
+            "a_star": 0.0,
+            "b_star": 0.0
+          },
+          "coating": {
+            "L": 0.0,
+            "a_star": 0.0,
+            "b_star": 0.0
+          }
+        },
+        "2700": {
+          "face": {
+            "L": -0.9000000000000057,
+            "a_star": 0.6999999999999993,
+            "b_star": -5.1
+          },
+          "tongue": {
+            "L": -10.700000000000003,
+            "a_star": 6.9,
+            "b_star": -4.2
+          },
+          "coating": {
+            "L": 2.3999999999999915,
+            "a_star": 1.0,
+            "b_star": -12.0
+          }
+        }
+      },
+      "modality_lab_offset": {
+        "face": {
+          "L": -2.799999999999997,
+          "a_star": -3.5999999999999996,
+          "b_star": 2.6999999999999993
+        },
+        "tongue": {
+          "L": -9.36666666666666,
+          "a_star": 0.0,
+          "b_star": -8.266666666666666
+        },
+        "coating": {
+          "L": -10.166666666666671,
+          "a_star": 1.0333333333333332,
+          "b_star": -5.833333333333334
+        }
+      }
+    },
+    "phone": {
+      "camera_kind": "phone",
+      "kelvin_lab_offset": {
+        "6500": {
+          "face": {
+            "L": -1.4000000000000057,
+            "a_star": 0.29999999999999893,
+            "b_star": 1.3000000000000007
+          },
+          "tongue": {
+            "L": 4.1000000000000085,
+            "a_star": 1.0999999999999996,
+            "b_star": -2.0999999999999996
+          },
+          "coating": {
+            "L": 5.3999999999999915,
+            "a_star": -0.39999999999999947,
+            "b_star": -5.700000000000001
+          }
+        },
+        "4200": {
+          "face": {
+            "L": 0.0,
+            "a_star": 0.0,
+            "b_star": 0.0
+          },
+          "tongue": {
+            "L": 0.0,
+            "a_star": 0.0,
+            "b_star": 0.0
+          },
+          "coating": {
+            "L": 0.0,
+            "a_star": 0.0,
+            "b_star": 0.0
+          }
+        },
+        "2700": {
+          "face": {
+            "L": -0.9000000000000057,
+            "a_star": 0.6999999999999993,
+            "b_star": -5.1
+          },
+          "tongue": {
+            "L": -10.700000000000003,
+            "a_star": 6.9,
+            "b_star": -4.2
+          },
+          "coating": {
+            "L": 2.3999999999999915,
+            "a_star": 1.0,
+            "b_star": -12.0
+          }
+        }
+      },
+      "modality_lab_offset": {
+        "face": {
+          "L": -2.799999999999997,
+          "a_star": -3.5999999999999996,
+          "b_star": 2.6999999999999993
+        },
+        "tongue": {
+          "L": -9.36666666666666,
+          "a_star": 0.0,
+          "b_star": -8.266666666666666
+        },
+        "coating": {
+          "L": -10.166666666666671,
+          "a_star": 1.0333333333333332,
+          "b_star": -5.833333333333334
+        }
+      }
+    }
+  },
+  "phone_to_pc_modality_offset": {
+    "face": {
+      "L": -3.299999999999997,
+      "a_star": -0.5333333333333314,
+      "b_star": -1.4000000000000021
+    },
+    "tongue": {
+      "L": -9.36666666666666,
+      "a_star": 0.0,
+      "b_star": -8.266666666666666
+    },
+    "coating": {
+      "L": -10.166666666666671,
+      "a_star": 1.0333333333333332,
+      "b_star": -5.833333333333334
+    }
+  },
+  "face_to_normal_by_camera": {
+    "pc": {
+      "L": -4.299999999999997,
+      "a_star": 1.0,
+      "b_star": 7.9
+    },
+    "phone": {
+      "L": -2.799999999999997,
+      "a_star": -3.5999999999999996,
+      "b_star": 2.6999999999999993
+    }
+  },
+  "summary": {
+    "row_count": 18,
+    "cameras": {
+      "pc": [
+        2700,
+        4200,
+        6500
+      ],
+      "phone": [
+        2700,
+        4200,
+        6500
+      ]
+    },
+    "batches": {
+      "verify-pc-6500-record409": [
+        6500
+      ],
+      "verify-phone-6500-record410": [
+        6500
+      ],
+      "verify-pc-4200-record414": [
+        4200
+      ],
+      "verify-phone-4200-record417": [
+        4200
+      ],
+      "verify-pc-2700-record422": [
+        2700
+      ],
+      "verify-phone-2700-record424": [
+        2700
+      ]
+    },
+    "modalities": [
+      "coating",
+      "face",
+      "tongue"
+    ],
+    "pc_three_kelvins_ready": true,
+    "phone_three_kelvins_ready": true,
+    "pc_vs_phone_ready": true
+  },
+  "invented": false,
+  "excluded_confounders": [],
+  "chocolate_confounder": false,
+  "note": "Phase 3 F face offsets unchanged. HIRE-76 (2026-12-10 same-light vivo vs chrome): phone tongue modality a* +2.6→0 (drop red boost); PC/chrome tongue modality a* 0→+8 so stored body a* clears ischemic gate (da≤−6 vs TONGUE_BODY_NORMAL a*23). Face/coating modality offsets untouched. Chocolate confounder ignored — tongue included.",
+  "source": "verify_rounds+hire76_same_light_tongue_a",
+  "phase": "hire76_phone_pc_tongue_a"
+}
