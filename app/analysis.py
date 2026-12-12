@@ -1114,12 +1114,19 @@ HEALTHY_SCORE_MIN = 8
 PATTERN_SCORE_MAX = 4
 # Near-healthy face/tongue/coat → lift composite organ scores toward this target.
 HEALTHY_PROXIMITY_TARGET = 9
-# Blend weight at full lean (0–1); 0.6 means move 60% of the way toward target.
-HEALTHY_PROXIMITY_BLEND = 0.6
+# Blend weight at full lean (0–1); strengthened so mild HTN/GERD adults with
+# 基本色／接近正常／苔色中性 read healthier (was 0.6 → soft floor 7).
+HEALTHY_PROXIMITY_BLEND = 0.85
 # Soft floor when ≥2/3 modality votes lean healthy (does not invent missing organs).
-HEALTHY_PROXIMITY_SOFT_FLOOR = 7
+HEALTHY_PROXIMITY_SOFT_FLOOR = 8
 # Skip boost for an organ when its measured modality min is ≤ this AND a pathologic label exists.
+# Only used when face/tongue/coat are NOT near-healthy overall (sticker patterns alone
+# must not block the boost for mild 高血壓／胃病).
 HEALTHY_PROXIMITY_PATHOLOGY_MAX = 4
+# Lab ΔE within normal band counts as healthy-leaning even if a zone bias is noisy.
+HEALTHY_PROXIMITY_LAB_DE_MAX = NORMAL_DELTA_E
+# Mid-band health_score still counts as near-healthy Lab/judgment proximity.
+HEALTHY_PROXIMITY_LAB_SCORE_MIN = 7
 # Whole-face YCrCb 實寒 (tightened vs older Cb≥126/Cr≤158 which hit ~75% cold).
 YCRCB_SHI_HAN_CB_MIN = 138.0
 YCRCB_SHI_HAN_CR_MAX = 148.0
@@ -1371,6 +1378,65 @@ def _first_bias(*candidates: Any) -> str:
     return ""
 
 
+def _as_float(value: Any) -> float | None:
+    try:
+        if value is None or value == "":
+            return None
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _lab_band_lean(
+    *,
+    delta_e: Any = None,
+    health_score: Any = None,
+) -> bool | None:
+    """True/False when Lab/judgment band is decisive; None when unknown."""
+    de = _as_float(delta_e)
+    hs = _as_float(health_score)
+    if de is not None and de <= HEALTHY_PROXIMITY_LAB_DE_MAX:
+        return True
+    if hs is not None and hs >= HEALTHY_PROXIMITY_LAB_SCORE_MIN:
+        return True
+    if de is not None and de > TENDENCY_DELTA_E:
+        return False
+    if hs is not None and hs <= PATTERN_SCORE_MAX:
+        return False
+    return None
+
+
+def _mean_block_lab(
+    color_health: dict[str, Any] | None,
+) -> tuple[float | None, float | None]:
+    """Mean ΔE / health_score from color_health blocks when present."""
+    if not isinstance(color_health, dict):
+        return None, None
+    blocks = color_health.get("blocks")
+    if not isinstance(blocks, list) or not blocks:
+        # Some paths stash organ-level scores only.
+        scores = color_health.get("organ_scores")
+        if isinstance(scores, dict) and scores:
+            vals = [int(v) for v in scores.values() if v is not None]
+            if vals:
+                return None, round(sum(vals) / len(vals), 2)
+        return None, None
+    deltas: list[float] = []
+    healths: list[float] = []
+    for block in blocks:
+        if not isinstance(block, dict):
+            continue
+        de = _as_float(block.get("delta_e"))
+        hs = _as_float(block.get("health_score"))
+        if de is not None:
+            deltas.append(de)
+        if hs is not None:
+            healths.append(hs)
+    mean_de = round(sum(deltas) / len(deltas), 2) if deltas else None
+    mean_hs = round(sum(healths) / len(healths), 2) if healths else None
+    return mean_de, mean_hs
+
+
 def assess_healthy_proximity(
     *,
     face_grid: dict[str, Any] | None = None,
@@ -1384,33 +1450,40 @@ def assess_healthy_proximity(
 ) -> dict[str, Any]:
     """Score how strongly face / tongue body / coat lean near-normal.
 
-    Returns lean_ratio in 0..1 (votes that lean healthy / votes cast). Missing
-    modalities do not vote. Mild special disease is ignored here — proximity is
-    visual/modality only so 高血壓 alone cannot keep lean_ratio low.
+    Prefers Lab/judgment bands (基本色／接近正常／苔色中性, normal ΔE) over
+    per-organ cold/heat stickers. Mild 高血壓／胃病 are ignored here — proximity
+    is visual/modality only so they cannot keep lean_ratio low.
     """
     votes: list[dict[str, Any]] = []
 
     if face_grid:
         complexion = face_grid.get("complexion") if isinstance(face_grid.get("complexion"), dict) else {}
+        color_health = face_grid.get("color_health") if isinstance(face_grid.get("color_health"), dict) else {}
         face_bias = _first_bias(
             complexion.get("bias"),
             complexion.get("pattern"),
-            (face_grid.get("color_health") or {}).get("bias") if isinstance(face_grid.get("color_health"), dict) else "",
+            color_health.get("bias") if isinstance(color_health, dict) else "",
         )
         face_mean = None
         if face_scores:
             vals = [int(v) for v in face_scores.values() if v is not None]
             face_mean = round(sum(vals) / len(vals), 2) if vals else None
-        # Prefer explicit bias; fall back to mean organ score ≥ healthy min.
+        mean_de, mean_hs = _mean_block_lab(color_health if isinstance(color_health, dict) else None)
+        # Prefer judgment label, then Lab band, then mean organ score.
         lean = is_healthy_leaning_label(face_bias)
-        if not face_bias and face_mean is not None:
-            lean = face_mean >= HEALTHY_SCORE_MIN
-        if face_bias or face_mean is not None:
+        lab_lean = _lab_band_lean(delta_e=mean_de, health_score=mean_hs)
+        if not lean and lab_lean is True:
+            lean = True
+        if not face_bias and lab_lean is None and face_mean is not None:
+            lean = face_mean >= HEALTHY_PROXIMITY_LAB_SCORE_MIN
+        if face_bias or face_mean is not None or mean_de is not None or mean_hs is not None:
             votes.append(
                 {
                     "modality": "face",
                     "bias": face_bias or None,
                     "mean_score": face_mean,
+                    "mean_delta_e": mean_de,
+                    "mean_health_score": mean_hs,
                     "lean": bool(lean),
                 }
             )
@@ -1419,8 +1492,27 @@ def assess_healthy_proximity(
         body_obj = tongue_grid.get("body") if isinstance(tongue_grid.get("body"), dict) else {}
         coat_obj = tongue_grid.get("coating") if isinstance(tongue_grid.get("coating"), dict) else {}
         bian = tongue_grid.get("bianzheng") if isinstance(tongue_grid.get("bianzheng"), dict) else {}
-        body_bias = _first_bias(body_obj.get("bias"), bian.get("bias"))
-        coat_bias = _first_bias(coat_obj.get("bias"), bian.get("coat_bias"))
+        body_health_obj = (
+            tongue_grid.get("body_color_health")
+            if isinstance(tongue_grid.get("body_color_health"), dict)
+            else {}
+        )
+        coat_health_obj = (
+            tongue_grid.get("coat_color_health")
+            if isinstance(tongue_grid.get("coat_color_health"), dict)
+            else {}
+        )
+        # Prefer bianzheng / teaching judgment over noisy zone body bias (e.g. 偏白).
+        body_bias = _first_bias(
+            bian.get("bias"),
+            bian.get("label"),
+            body_obj.get("bias"),
+        )
+        coat_bias = _first_bias(
+            coat_obj.get("bias"),
+            bian.get("coat_bias"),
+            coat_obj.get("meaning"),
+        )
         body_mean = None
         coat_mean = None
         if body_scores:
@@ -1429,32 +1521,66 @@ def assess_healthy_proximity(
         if coat_scores:
             vals = [int(v) for v in coat_scores.values() if v is not None]
             coat_mean = round(sum(vals) / len(vals), 2) if vals else None
+        body_de = _as_float(bian.get("body_delta_e"))
+        coat_de = _as_float(coat_obj.get("delta_e"))
+        if coat_de is None:
+            coat_de = _as_float(bian.get("coat_delta_e"))
+        body_hs = _as_float(bian.get("body_health"))
+        coat_hs = _as_float(coat_obj.get("health_score"))
+        if coat_hs is None:
+            coat_hs = _as_float(bian.get("coat_health"))
+        # Fall back to body/coat color_health block means.
+        body_block_de, body_block_hs = _mean_block_lab(body_health_obj)
+        coat_block_de, coat_block_hs = _mean_block_lab(coat_health_obj)
+        if body_de is None:
+            body_de = body_block_de
+        if coat_de is None:
+            coat_de = coat_block_de
+        if body_hs is None:
+            body_hs = body_block_hs
+        if coat_hs is None:
+            coat_hs = coat_block_hs
+
         body_lean = is_healthy_leaning_label(body_bias)
-        if not body_bias and body_mean is not None:
-            body_lean = body_mean >= HEALTHY_SCORE_MIN
+        body_lab = _lab_band_lean(delta_e=body_de, health_score=body_hs)
+        if not body_lean and body_lab is True:
+            body_lean = True
+        if not body_bias and body_lab is None and body_mean is not None:
+            body_lean = body_mean >= HEALTHY_PROXIMITY_LAB_SCORE_MIN
+
         coat_lean = is_healthy_leaning_label(coat_bias)
-        if not coat_bias and coat_mean is not None:
-            coat_lean = coat_mean >= HEALTHY_SCORE_MIN
-        if body_bias or body_mean is not None:
+        coat_lab = _lab_band_lean(delta_e=coat_de, health_score=coat_hs)
+        # Coat meaning "未見黃／黑灰／少白苔" with 苔色中性 is already healthy via label.
+        if not coat_lean and coat_lab is True:
+            coat_lean = True
+        if not coat_bias and coat_lab is None and coat_mean is not None:
+            coat_lean = coat_mean >= HEALTHY_PROXIMITY_LAB_SCORE_MIN
+
+        if body_bias or body_mean is not None or body_de is not None or body_hs is not None:
             votes.append(
                 {
                     "modality": "tongue_body",
                     "bias": body_bias or None,
                     "mean_score": body_mean,
+                    "mean_delta_e": body_de,
+                    "mean_health_score": body_hs,
                     "lean": bool(body_lean),
                 }
             )
-        if coat_bias or coat_mean is not None:
+        if coat_bias or coat_mean is not None or coat_de is not None or coat_hs is not None:
             votes.append(
                 {
                     "modality": "tongue_coat",
                     "bias": coat_bias or None,
                     "mean_score": coat_mean,
+                    "mean_delta_e": coat_de,
+                    "mean_health_score": coat_hs,
                     "lean": bool(coat_lean),
                 }
             )
 
-    # Pattern maps: fraction of healthy labels among organs that have a label.
+    # Pattern maps are secondary: cold/heat stickers often fire because mild disease
+    # opened severe_gate — do not let them dominate face/tongue/coat judgment bands.
     pattern_votes: list[bool] = []
     for patterns in (face_patterns, body_patterns, coat_patterns):
         for label in (patterns or {}).values():
@@ -1467,9 +1593,9 @@ def assess_healthy_proximity(
 
     lean_count = sum(1 for v in votes if v.get("lean"))
     lean_ratio = (lean_count / len(votes)) if votes else 0.0
-    # Soft blend with pattern map when color biases are mixed but patterns mostly healthy.
+    # Prefer modality Lab/judgment votes; patterns only a light nudge when mixed.
     if pattern_healthy_frac is not None and votes:
-        lean_ratio = min(1.0, 0.75 * lean_ratio + 0.25 * pattern_healthy_frac)
+        lean_ratio = min(1.0, 0.9 * lean_ratio + 0.1 * pattern_healthy_frac)
     elif pattern_healthy_frac is not None and not votes:
         lean_ratio = float(pattern_healthy_frac)
 
@@ -1490,8 +1616,17 @@ def _organ_has_pathology_guard(
     organ_key: str,
     source_maps: dict[str, dict[str, int] | None] | None,
     pathologic_organs: set[str] | None,
+    *,
+    near_healthy: bool = False,
 ) -> bool:
-    """True when this organ shows real low modality scores + unhealthy label — skip boost."""
+    """True when this organ shows real low modality scores + unhealthy label — skip boost.
+
+    When face/tongue/coat already lean near-healthy, sticker patterns (虛證寒證 etc.)
+    alone must not block the lift — mild 高血壓／胃病 often open severe_gate and paint
+    those stickers even though complexion/tongue judgments look healthy.
+    """
+    if near_healthy:
+        return False
     if pathologic_organs and organ_key in pathologic_organs:
         mins: list[int] = []
         for scores in (source_maps or {}).values():
@@ -1527,8 +1662,8 @@ def apply_healthy_proximity_boost(
 ) -> tuple[dict[str, int], dict[str, Any]]:
     """Lift existing organ scores when modalities lean near-healthy.
 
-    Never invents scores for organs with no sources. Real pathology (low modality
-    min + unhealthy label) is left alone. Mild 高血壓 alone does not block the boost.
+    Never invents scores for organs with no sources. Real pathology stays low when
+    modalities do not lean near-healthy. Mild 高血壓／胃病 alone do not block the boost.
     """
     meta: dict[str, Any] = {
         "applied": False,
@@ -1542,8 +1677,9 @@ def apply_healthy_proximity_boost(
     if not scores:
         return {}, meta
     lean_ratio = float((proximity or {}).get("lean_ratio") or 0.0)
+    near_healthy = bool((proximity or {}).get("near_healthy"))
     meta["lean_ratio"] = round(lean_ratio, 3)
-    meta["near_healthy"] = bool((proximity or {}).get("near_healthy"))
+    meta["near_healthy"] = near_healthy
     if lean_ratio < 0.34:
         # Less than roughly one healthy vote of three — leave scores unchanged.
         return {k: int(v) for k, v in scores.items()}, meta
@@ -1562,7 +1698,13 @@ def apply_healthy_proximity_boost(
             continue
         organ_key = SCORE_KEY_TO_ORGAN.get(score_key, "")
         curr = int(value)
-        if _organ_has_pathology_guard(score_key, organ_key, source_maps, pathologic_organs):
+        if _organ_has_pathology_guard(
+            score_key,
+            organ_key,
+            source_maps,
+            pathologic_organs,
+            near_healthy=near_healthy,
+        ):
             out[score_key] = curr
             skipped.append(score_key)
             continue

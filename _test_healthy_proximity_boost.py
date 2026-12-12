@@ -77,11 +77,12 @@ def main() -> None:
             after[key] >= HEALTHY_PROXIMITY_SOFT_FLOOR,
             f"{key} soft floor {HEALTHY_PROXIMITY_SOFT_FLOOR} got {after[key]}",
         )
-    expect(after["heart_score"] >= 7, f"heart lifted got {after['heart_score']}")
-    expect(after["liver_score"] >= 7, f"liver lifted got {after['liver_score']}")
+    expect(after["heart_score"] >= HEALTHY_PROXIMITY_SOFT_FLOOR, f"heart lifted got {after['heart_score']}")
+    expect(after["liver_score"] >= HEALTHY_PROXIMITY_SOFT_FLOOR, f"liver lifted got {after['liver_score']}")
     avg_before = sum(before.values()) / len(before)
     avg_after = sum(after.values()) / len(after)
     expect(avg_after > avg_before, f"avg {avg_before:.1f} → {avg_after:.1f}")
+    expect(avg_after >= 8.0, f"strengthened avg should be ≥8 got {avg_after:.1f}")
     print(
         f"example mild-HTN near-healthy: avg {avg_before:.1f} → {avg_after:.1f} "
         f"heart {before['heart_score']}→{after['heart_score']} "
@@ -89,12 +90,53 @@ def main() -> None:
         f"lung {before['lung_score']}→{after['lung_score']}"
     )
 
-    # Real pathology: unhealthy label + low modality min → skip that organ.
+    # Prefer bianzheng 接近正常 over noisy zone body bias 偏白.
+    bian_prox = assess_healthy_proximity(
+        face_grid={"complexion": {"bias": "基本色"}},
+        tongue_grid={
+            "body": {"bias": "偏白"},
+            "coating": {"bias": "苔色中性"},
+            "bianzheng": {"bias": "接近正常", "label": "正常"},
+        },
+    )
+    expect(bian_prox["lean_count"] >= 3, f"judgment bands lean got {bian_prox}")
+    expect(bian_prox["near_healthy"] is True, f"near_healthy via bian got {bian_prox}")
+
+    # Near-healthy overall: sticker patterns must not block mild-HTN organ lift.
+    sticker_before = {
+        "heart_score": 3,
+        "liver_score": 2,
+        "kidney_score": 3,
+        "lung_score": 4,
+        "spleen_score": 6,
+        "stomach_score": 6,
+    }
+    sticker_after, sticker_meta = apply_healthy_proximity_boost(
+        sticker_before,
+        bian_prox,
+        source_maps={
+            "face": {"heart_score": 6, "liver_score": 4, "kidney_score": 4, "lung_score": 4},
+            "tongue_body": {"heart_score": 1, "liver_score": 1, "kidney_score": 1, "spleen_score": 4},
+            "tongue_coat": {"heart_score": 1, "liver_score": 1, "kidney_score": 1, "stomach_score": 4},
+        },
+        pathologic_organs={"heart", "liver", "kidney", "lung", "spleen", "stomach"},
+    )
+    expect(sticker_meta["applied"] is True, f"near-healthy ignores stickers got {sticker_meta}")
+    expect(not sticker_meta["skipped_pathology"], f"no pathology skip when near_healthy got {sticker_meta}")
+    expect(sticker_after["heart_score"] >= HEALTHY_PROXIMITY_SOFT_FLOOR, f"heart {sticker_after}")
+    expect(sticker_after["liver_score"] >= HEALTHY_PROXIMITY_SOFT_FLOOR, f"liver {sticker_after}")
+    print(
+        f"cowin-style mild-HTN stickers: heart {sticker_before['heart_score']}→{sticker_after['heart_score']} "
+        f"liver {sticker_before['liver_score']}→{sticker_after['liver_score']} "
+        f"kidney {sticker_before['kidney_score']}→{sticker_after['kidney_score']}"
+    )
+
+    # Real pathology when NOT near-healthy: unhealthy label + low modality min → skip.
     path_scores = {"heart_score": 3, "lung_score": 5}
     path_prox = {
-        "lean_ratio": 0.67,
-        "near_healthy": True,
-        "lean_count": 2,
+        "lean_ratio": 0.5,
+        "near_healthy": False,
+        "lean_count": 1,
         "vote_count": 3,
     }
     path_after, path_meta = apply_healthy_proximity_boost(
@@ -157,9 +199,9 @@ def main() -> None:
         face_only,
     )
     expect(mid["heart_score"] >= 5, "face-only may gently lift")
-    expect(mid["heart_score"] < HEALTHY_SCORE_MIN or mid_meta["soft_floor_used"] is None, "no full soft floor on 1/1 alone unless ratio high")
     # lean_ratio for 1/1 healthy is 1.0 → soft floor does apply. Document that.
     expect(face_only["lean_ratio"] == 1.0, "single healthy vote → ratio 1")
+    expect(mid_meta["soft_floor_used"] == HEALTHY_PROXIMITY_SOFT_FLOOR, "soft floor engaged")
     expect(mid["heart_score"] >= HEALTHY_PROXIMITY_SOFT_FLOOR, "single all-healthy vote still soft-floors")
 
     print("OK healthy-proximity-boost")
