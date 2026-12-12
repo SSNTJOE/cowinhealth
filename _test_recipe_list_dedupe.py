@@ -21,6 +21,8 @@ def test_name_base_strips_commentary() -> None:
     assert recipe_name_base("保加利亞烤盤(Albania2)") == "保加利亞烤盤"
     assert recipe_name_base("保加利亞烤盤·午膳") == "保加利亞烤盤"
     assert recipe_name_base("海顯炒麵.晚膳") == "海鮮炒麵"
+    # Create/ensure input must collapse to the same stem key.
+    assert recipe_name_base("海鮮炒麵.晚膳") == recipe_name_base("海鮮炒麵")
 
 
 def test_fixture_detection() -> None:
