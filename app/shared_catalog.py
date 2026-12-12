@@ -75,6 +75,7 @@ COLUMN_FIELDS = (
     ("ban", "禁忌"),
     ("nutrient", "元素"),
     ("allergens", "過敏原"),
+    ("category", "分類"),
 )
 NUTRIENT_FIELDS = (
     ("kcal", "熱量(大卡)"),
@@ -142,6 +143,7 @@ CATALOG_SCHEMA_SQL = [
       ban TEXT NULL,
       nutrient TEXT NULL,
       allergens TEXT NULL,
+      category VARCHAR(16) NULL DEFAULT '主食' COMMENT 'picker: 主食|甜點|飲料',
       kcal DOUBLE NULL,
       fiber_g DOUBLE NULL,
       calcium_g DOUBLE NULL,
@@ -813,16 +815,19 @@ def insert_recipe(fields: dict[str, Any]) -> dict[str, Any]:
     conn = _connect()
     try:
         with conn.cursor() as cur:
+            if "category" not in payload or not str(payload.get("category") or "").strip():
+                payload["category"] = "主食"
             cur.execute(
                 """
                 INSERT INTO catalog_recipes (
                   country, name_zh, name_en, name_ja, name_ko, recipe, method,
-                  benefit, ban, nutrient, allergens,
+                  benefit, ban, nutrient, allergens, category,
                   kcal, fiber_g, calcium_g, iron_g, zinc_g, iodine_g, selenium_g,
                   vitamin_b_g, vitamin_c_g, vitamin_d_g, carb_g, protein_g, fat_g, water_g
                 ) VALUES (
                   %(country)s, %(name_zh)s, %(name_en)s, %(name_ja)s, %(name_ko)s,
                   %(recipe)s, %(method)s, %(benefit)s, %(ban)s, %(nutrient)s, %(allergens)s,
+                  %(category)s,
                   %(kcal)s, %(fiber_g)s, %(calcium_g)s, %(iron_g)s, %(zinc_g)s,
                   %(iodine_g)s, %(selenium_g)s, %(vitamin_b_g)s, %(vitamin_c_g)s,
                   %(vitamin_d_g)s, %(carb_g)s, %(protein_g)s, %(fat_g)s, %(water_g)s

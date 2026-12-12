@@ -6,6 +6,9 @@ Prefs (2026-12-12):
 
 Do not use the older ~45 µg I/g (4500 µg/100 g) iodized-salt table value;
 it overstated daily cumulative iodine when recipes list 8–16 g salt per serving.
+
+Teaching salt portion: default / cap ~3 g per dish (was often 8–16 g in
+auto-filled recipes). Even at 26.5 µg I/g, 10–16 g salt alone exceeds RDA.
 """
 
 from __future__ import annotations

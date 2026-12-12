@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Health-ing</title>
-  <link rel="stylesheet" href="/static/styles.css?v=stem-dedupe2" />
+  <link rel="stylesheet" href="/static/styles.css?v=picker-cat2" />
 </head>
 <body>
   <div class="wrap">
@@ -397,6 +397,15 @@
         <p class="note" data-i18n="recipeGridMissingHint">沒有想要的食譜？在下方輸入名稱後建立。</p>
         <div class="recipe-grid-create-row">
           <input id="recipe-grid-new-name" type="text" autocomplete="off" data-i18n-placeholder="recipeGridCreateName" placeholder="新食譜名稱" />
+          <label class="recipe-grid-cat-label" for="recipe-grid-category">
+            <span data-i18n="recipeCatLabel">分類</span>
+            <select id="recipe-grid-category" aria-label="recipe category">
+              <option value="" data-i18n="recipeCatAuto">自動（預設主食）</option>
+              <option value="主食" data-i18n="recipeCatStaple">主食</option>
+              <option value="甜點" data-i18n="recipeCatDessert">甜點</option>
+              <option value="飲料" data-i18n="recipeCatDrink">飲料</option>
+            </select>
+          </label>
           <button type="button" id="recipe-grid-create-btn" data-i18n="recipeCreateAction">建立此食譜</button>
         </div>
       </div>
@@ -404,7 +413,7 @@
   </dialog>
 
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
-  <script src="/static/common.js?v=stem-dedupe2"></script>
-  <script src="/static/app.js?v=stem-dedupe2"></script>
+  <script src="/static/common.js?v=picker-cat2"></script>
+  <script src="/static/app.js?v=picker-cat2"></script>
 </body>
 </html>

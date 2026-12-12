@@ -35,6 +35,7 @@ import android.widget.Filter
 import android.widget.GridLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 // SearchLinks / BodyMap helpers used for labeled links + organ map UX
@@ -152,7 +153,12 @@ class MainActivity : AppCompatActivity() {
     private var mealViewYear: Int = LocalDate.now().year
     private var mealViewMonth: Int = LocalDate.now().monthValue
     private var mealMonthData: JSONObject? = null
+    private var mealTrendData: JSONObject? = null
     private var mealDayData: JSONObject? = null
+    private val recipePickerCategories = listOf("主食", "甜點", "飲料")
+    private val mealTrendDays = 90
+    /** Optional user pick from recipe-grid create; blank → server auto-classify. */
+    private var pendingRecipeCategory: String? = null
     private var mealEditId: Int? = null
     private var mealLoadToken = 0
     private var mealNearbyLat: Double? = null
@@ -1842,7 +1848,7 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
-    private fun bindMealCharts(day: JSONObject?, month: JSONObject?, emptyHint: String) {
+    private fun bindMealCharts(day: JSONObject?, trendOrMonth: JSONObject?, emptyHint: String) {
         MealNutrientCharts.bindIntakeBar(
             binding.mealIntakeChart,
             day,
@@ -1855,7 +1861,7 @@ class MainActivity : AppCompatActivity() {
         )
         MealNutrientCharts.bindSurplusTrend(
             binding.mealTrendChart,
-            month,
+            trendOrMonth,
             day,
             emptyHint,
             context = this,
@@ -1874,9 +1880,11 @@ class MainActivity : AppCompatActivity() {
         try {
             rememberServer()
             val month = api.mealsMonth(mealViewYear, mealViewMonth)
+            val trend = runCatching { api.mealsTrend(mealTrendDays) }.getOrNull()
             val day = api.mealsDay(mealSelectedDate.toString(), currentLang())
             if (token != mealLoadToken) return
             mealMonthData = month
+            if (trend != null) mealTrendData = trend
             mealDayData = day
             runOnUiThread {
                 if (token != mealLoadToken) return@runOnUiThread
@@ -1906,7 +1914,7 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread {
                 if (token != mealLoadToken) return@runOnUiThread
                 renderMealCalendarGrid()
-                bindMealCharts(mealDayData, mealMonthData, t("mealChartEmpty"))
+                bindMealCharts(mealDayData, mealTrendData ?: mealMonthData, t("mealChartEmpty"))
             }
         } catch (e: Exception) {
             if (token != mealLoadToken) return
@@ -2116,7 +2124,7 @@ class MainActivity : AppCompatActivity() {
         }
         if (hasTargets > 0 || hasMeals || monthHasMeals) {
             binding.mealNutrientEmpty.visibility = View.GONE
-            bindMealCharts(day, mealMonthData, t("mealChartEmpty"))
+            bindMealCharts(day, mealTrendData ?: mealMonthData, t("mealChartEmpty"))
         } else {
             binding.mealNutrientEmpty.text = t("mealChartEmpty")
             binding.mealNutrientEmpty.visibility = View.VISIBLE
@@ -2989,6 +2997,8 @@ class MainActivity : AppCompatActivity() {
         val emptyView = view.findViewById<TextView>(R.id.recipeGridEmpty)
         val missingHint = view.findViewById<TextView>(R.id.recipeGridMissingHint)
         val newName = view.findViewById<EditText>(R.id.recipeGridNewName)
+        val categoryLabel = view.findViewById<TextView>(R.id.recipeGridCategoryLabel)
+        val categorySpinner = view.findViewById<Spinner>(R.id.recipeGridCategory)
         val createBtn = view.findViewById<Button>(R.id.recipeGridCreate)
         titleView.text = t("recipeGridTitle").replace("{country}", country)
         closeBtn.text = t("recipeGridClose")
@@ -2998,6 +3008,20 @@ class MainActivity : AppCompatActivity() {
         emptyView.text = recipeGridStatusText()
         missingHint.text = t("recipeGridMissingHint")
         newName.hint = t("recipeGridCreateName")
+        categoryLabel?.text = t("recipeCatLabel")
+        val catLabels = listOf(
+            t("recipeCatAuto"),
+            t("recipeCatStaple"),
+            t("recipeCatDessert"),
+            t("recipeCatDrink"),
+        )
+        val catValues = listOf("", "主食", "甜點", "飲料")
+        categorySpinner?.adapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_dropdown_item,
+            catLabels,
+        )
+        categorySpinner?.setSelection(0)
         createBtn.text = t("recipeEnsure")
         val typed = recipeNamePlain(binding.recipePick.text?.toString().orEmpty())
         if (typed.isNotEmpty() && findRecipeByTypedName(typed) == null) {
@@ -3057,6 +3081,8 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this, "請先輸入要建立的食譜名稱", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
+            val catIdx = categorySpinner?.selectedItemPosition ?: 0
+            pendingRecipeCategory = catValues.getOrNull(catIdx)?.ifBlank { null }
             binding.recipePick.setText(name, false)
             dismissRecipeGridDialog()
             Thread { ensureTypedRecipe() }.start()
@@ -3096,27 +3122,56 @@ class MainActivity : AppCompatActivity() {
             recipeLabel(it).contains(q, ignoreCase = true)
         }
         grid.removeAllViews()
+        val columns = grid.columnCount.coerceAtLeast(2)
+        val buckets = linkedMapOf<String, MutableList<JSONObject>>()
+        recipePickerCategories.forEach { buckets[it] = mutableListOf() }
         matched.forEach { row ->
-            val label = recipeLabel(row)
-            val btn = Button(this).apply {
-                text = label
-                isAllCaps = false
-                textSize = 13f
-                minHeight = TypedValue.applyDimension(
-                    TypedValue.COMPLEX_UNIT_DIP, 48f, resources.displayMetrics
-                ).toInt()
-                setOnClickListener {
-                    applyRecipePickSelection(label)
-                    dismissRecipeGridDialog()
+            val cat = row.optString("category").ifBlank { "主食" }
+            val key = if (cat in recipePickerCategories) cat else "主食"
+            buckets.getOrPut(key) { mutableListOf() }.add(row)
+        }
+        recipePickerCategories.forEach { cat ->
+            val items = buckets[cat].orEmpty()
+            if (items.isEmpty()) return@forEach
+            val heading = TextView(this).apply {
+                text = when (cat) {
+                    "甜點" -> t("recipeCatDessert")
+                    "飲料" -> t("recipeCatDrink")
+                    else -> t("recipeCatStaple")
                 }
+                textSize = 14f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setPadding(8, 12, 8, 4)
             }
-            val lp = GridLayout.LayoutParams().apply {
-                width = 0
+            val headingLp = GridLayout.LayoutParams().apply {
+                width = ViewGroup.LayoutParams.MATCH_PARENT
                 height = ViewGroup.LayoutParams.WRAP_CONTENT
-                columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
-                setMargins(4, 4, 4, 4)
+                columnSpec = GridLayout.spec(0, columns)
+                setMargins(4, 8, 4, 2)
             }
-            grid.addView(btn, lp)
+            grid.addView(heading, headingLp)
+            items.forEach { row ->
+                val label = recipeLabel(row)
+                val btn = Button(this).apply {
+                    text = label
+                    isAllCaps = false
+                    textSize = 13f
+                    minHeight = TypedValue.applyDimension(
+                        TypedValue.COMPLEX_UNIT_DIP, 48f, resources.displayMetrics
+                    ).toInt()
+                    setOnClickListener {
+                        applyRecipePickSelection(label)
+                        dismissRecipeGridDialog()
+                    }
+                }
+                val lp = GridLayout.LayoutParams().apply {
+                    width = 0
+                    height = ViewGroup.LayoutParams.WRAP_CONTENT
+                    columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
+                    setMargins(4, 4, 4, 4)
+                }
+                grid.addView(btn, lp)
+            }
         }
         applyRecipeGridStatus(emptyView, matched.isEmpty())
     }
@@ -3831,7 +3886,9 @@ class MainActivity : AppCompatActivity() {
                     else -> country
                 }
             }
-            val data = api.ensureRecipe(ensureCountry, name, currentLang())
+            val category = pendingRecipeCategory
+            pendingRecipeCategory = null
+            val data = api.ensureRecipe(ensureCountry, name, currentLang(), category)
             if (token != recipeEnsureToken) return
             runOnUiThread {
                 if (token != recipeEnsureToken) return@runOnUiThread
