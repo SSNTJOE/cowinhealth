@@ -307,6 +307,10 @@ def _row_needs_fill(row: dict) -> bool:
             return True
         if not (row.get("nutrient") or "").strip():
             return True
+    # Thin ingredient lists (wiki overview pages) need a teaching fallback / re-research.
+    # Numeric nutrient blanks are filled by recipe_column_backfill BackgroundTasks.
+    if len(parse_ingredient_text(row.get("recipe") or "")) < 3:
+        return True
     return False
 
 
@@ -735,11 +739,12 @@ def research_dish(country: str, name: str, lang: str) -> dict:
     if len(pairs) < 3:
         pairs = extract_ingredients_from_text(_primary_research_blob(blob), food_index)
     pairs = _augment_cooking_fat(pairs, blob)
+    # Prefer curated teaching rows when wiki text is too thin (e.g. bubble tea).
+    fallback = _teaching_fallback(inferred_country, name, names)
+    if fallback and (not pairs or len(pairs) < 3):
+        fallback["country"] = inferred_country
+        return fallback
     if not pairs:
-        fallback = _teaching_fallback(inferred_country, name, names)
-        if fallback:
-            fallback["country"] = inferred_country
-            return fallback
         recipe_text = ""
         method = ""
         partial = True
@@ -1266,6 +1271,46 @@ def _teaching_fallback(country: str, name: str, titles: dict[str, str] | None = 
             "allergens": "、".join(n for n, _g in pairs if n in ALLERGEN_FOODS),
             "partial": False,
             "source": "教學備援（公開頁缺少可對應食材表之描述）",
+        }
+    # Bubble tea wiki pages rarely list gram-scaled milk/tapioca; seed a teaching row.
+    if dish in ("珍珠奶茶", "波霸奶茶") or dish.casefold() in {
+        "bubble tea",
+        "boba",
+        "boba milk tea",
+        "tapioca milk tea",
+    }:
+        pairs = _normalize_grams(
+            [
+                ("紅茶", 150),
+                ("牛奶", 200),
+                ("木薯", 100),
+                ("白糖", 30),
+                ("水", 20),
+            ],
+            total=500,
+        )
+        names = {
+            "name_zh": titles.get("name_zh") or titles.get("zh") or (
+                dish if any("\u4e00" <= ch <= "\u9fff" for ch in dish) else "珍珠奶茶"
+            ),
+            "name_en": titles.get("name_en") or titles.get("en") or "Bubble tea",
+            "name_ja": titles.get("name_ja") or titles.get("ja") or "タピオカミルクティー",
+            "name_ko": titles.get("name_ko") or titles.get("ko") or "버블티",
+        }
+        return {
+            **names,
+            "country": country or "Taiwan",
+            "ingredients": format_ingredients(pairs),
+            "method": (
+                "教學示範：粉圓煮至Q彈瀝乾；紅茶熱泡加糖溶解後兌牛奶，"
+                "加入粉圓即可。非醫療建議。"
+            ),
+            "benefit": "",
+            "ban": "",
+            "nutrient": "",
+            "allergens": "、".join(n for n, _g in pairs if n in ALLERGEN_FOODS),
+            "partial": False,
+            "source": "教學備援（公開頁缺少可對應食材克數）",
         }
     return None
 

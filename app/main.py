@@ -1037,14 +1037,19 @@ def _api_recipes_create_or_ensure(
 ):
     """Find or create a recipe row; country may be blank (lookup / infer / Global).
 
-    On create/update, enqueue non-blocking Gemini translation for the other
+    On create/update, enqueue non-blocking Qwen translation for the other
     three UI langs (name_* + recipe_translations). Missing API key → skip quietly.
+
+    Also enqueue full-column Recipe/Foods backfill (numeric nutrients, Foods
+    元素表, thin-ingredient repair). Queues on create/update, and whenever the
+    resolved row still has blank columns (covers prior partial creates).
 
     After resolve/create, hard-filter against the signed-in user's allergies and
     special diseases (same recipe_excluded rules as /api/recipes) so diet article
     / video candidates are never shown or used when unsafe.
     """
     from .locale import resolve_ui_lang
+    from .recipe_column_backfill import schedule_recipe_column_backfill
     from .recipe_translate import schedule_recipe_translate
     from .recipes import normalize_lang
 
@@ -1110,6 +1115,13 @@ def _api_recipes_create_or_ensure(
             lang,
             created=bool(result.get("created")),
             updated=bool(result.get("updated")),
+        )
+        schedule_recipe_column_backfill(
+            background_tasks,
+            recipe.get("id"),
+            created=bool(result.get("created")),
+            updated=bool(result.get("updated")),
+            lang=lang,
         )
     return result
 
