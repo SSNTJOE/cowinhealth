@@ -1222,11 +1222,13 @@ class MainActivity : AppCompatActivity() {
                 applyCircleShotResult(json, kind)
             }
         } catch (e: Exception) {
-            // Timeout/network: keep old text intentionally visible, but say so clearly.
+            // Must clear 「分析中…」 — toast-only left the spinner line forever.
+            val detail = friendlyNetworkError(e)
             runOnUiThread {
+                showCircleFailed(kind, detail)
                 Toast.makeText(
                     this,
-                    t("toastCircleTimeoutKeep") + "\n" + friendlyNetworkError(e),
+                    t("toastCircleTimeoutFail") + "\n" + detail,
                     Toast.LENGTH_LONG,
                 ).show()
             }
@@ -1235,11 +1237,31 @@ class MainActivity : AppCompatActivity() {
 
     /** Swap this modality line to 「分析中…」 immediately after capture (before network). */
     private fun showCircleAnalyzing(kind: String) {
+        replaceCircleModalityLine(
+            kind,
+            if (kind == CameraFacing.URINE || kind == "urine") {
+                t("circleAnalyzingUrine")
+            } else {
+                t("circleAnalyzingStool")
+            },
+        )
+        Toast.makeText(this, t("toastCircleBusy"), Toast.LENGTH_SHORT).show()
+    }
+
+    /** Replace stuck 「分析中…」 with a visible fail line after timeout/network error. */
+    private fun showCircleFailed(kind: String, detail: String) {
+        val focusUrine = kind == CameraFacing.URINE || kind == "urine"
+        val base = if (focusUrine) t("circleFailedUrine") else t("circleFailedStool")
+        val line = if (detail.isBlank()) base else "$base（$detail）"
+        replaceCircleModalityLine(kind, line)
+    }
+
+    /** Force-replace one stool/urine line in the day panel (analyzing or fail). */
+    private fun replaceCircleModalityLine(kind: String, lineText: String) {
         val focus = when (kind) {
             CameraFacing.URINE, "urine" -> "urine"
             else -> "stool"
         }
-        val analyzing = if (focus == "urine") t("circleAnalyzingUrine") else t("circleAnalyzingStool")
         val panel = circlePanelZh.ifBlank { binding.circleResult.text?.toString().orEmpty() }
         val merged = linkedMapOf<String, String>()
         panel.lineSequence().forEach { line ->
@@ -1252,14 +1274,13 @@ class MainActivity : AppCompatActivity() {
                 t.startsWith("脈") -> merged["pulse"] = t
             }
         }
-        merged[focus] = analyzing
+        merged[focus] = lineText
         setCirclePanelText(
             listOfNotNull(
                 merged["tongue_body"], merged["tongue_coat"],
                 merged["stool"], merged["urine"], merged["pulse"],
             ).joinToString("\n"),
         )
-        Toast.makeText(this, t("toastCircleBusy"), Toast.LENGTH_SHORT).show()
     }
 
     /** Force-replace this modality line from live /api/record (like web lastDayLines). */
