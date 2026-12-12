@@ -4,9 +4,9 @@ Titles live on catalog_recipes.name_zh/en/ja/ko.
 Long plain-text fields use recipe_translations (COALESCE fallback to zh baseline).
 
 Calls Qwen via DashScope OpenAI-compatible ``/chat/completions``.
-Default model: qwen3.7-plus (burns Free Quota Only ~1M tokens).
-On HTTP 403 (free quota exhausted): fail over to qwen3.7-flash.
-Do **not** disable Free Quota Only in the DashScope console — keep it on.
+Default model: qwen3.7-flash (user preference for en/ja/ko recipe translate).
+If env overrides to qwen3.7-plus and Free Quota Only returns HTTP 403,
+fail over sticky to qwen3.7-flash. Leave Free Quota Only enabled in console.
 Override primary with QWEN_MODEL / DASHSCOPE_MODEL.
 Passes ``service_tier="flex"`` (0.8× pricing on supporting gateways).
 Always sends ``extra_body``-equivalent ``enable_thinking=False`` (never omit).
@@ -40,8 +40,8 @@ _LANG_NAMES = {
 }
 
 # DashScope / Model Studio OpenAI-compatible ids (user Qwen settings).
-# Primary burns Free Quota Only (~1M); flash is paid/backup after HTTP 403.
-DEFAULT_QWEN_MODEL = "qwen3.7-plus"
+# Default is flash; failover still targets flash if env forces plus then 403s.
+DEFAULT_QWEN_MODEL = "qwen3.7-flash"
 FAILOVER_QWEN_MODEL = "qwen3.7-flash"
 DEFAULT_QWEN_BASE_URL = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"
 _QWEN_TIMEOUT_SEC = 660

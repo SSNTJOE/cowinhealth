@@ -15,7 +15,7 @@ Detail/list APIs: `COALESCE(NULLIF(tr.col,''), zh baseline)`.
 cd C:\Tube\Health-ing
 # Put key only in local .env (gitignored) — never commit
 # QWEN_API_KEY=...          # or DASHSCOPE_API_KEY=...
-# Optional: QWEN_MODEL=qwen3.7-plus
+# Optional: QWEN_MODEL=qwen3.7-flash   # default hardcode; plus only if you override
 # Optional: QWEN_API_BASE=https://dashscope-intl.aliyuncs.com/compatible-mode/v1
 #   China region: https://dashscope.aliyuncs.com/compatible-mode/v1
 
@@ -26,8 +26,8 @@ python scripts/translate_recipes.py --lang ko --batch-size 10 --limit 200
 ```
 
 - OpenAI-compatible `POST …/chat/completions` + `Authorization: Bearer`
-- Model: `QWEN_MODEL` / `DASHSCOPE_MODEL` or **`qwen3.7-plus`** (Free Quota Only ~1M)
-- On HTTP 403 (free exhausted): fail over to **`qwen3.7-flash`** — leave Free Quota Only **enabled** in console
+- Model: `QWEN_MODEL` / `DASHSCOPE_MODEL` or **`qwen3.7-flash`** (default)
+- If env overrides to plus and HTTP 403 (free exhausted): sticky fail over to **`qwen3.7-flash`** — leave Free Quota Only **enabled** in console
 - `temperature=0.2`, `response_format=json_object`
 - `service_tier=flex` (0.8× on supporting gateways); request timeout 660s
 - On HTTP 429: exponential backoff 5–10s then retry
