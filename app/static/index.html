@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Health-ing</title>
-  <link rel="stylesheet" href="/static/styles.css?v=recipe-grid3" />
+  <link rel="stylesheet" href="/static/styles.css?v=meal-custom1" />
 </head>
 <body>
   <div class="wrap">
@@ -239,10 +239,12 @@
           <option value="午餐" selected data-i18n="mealLunch">午餐</option>
           <option value="晚餐" data-i18n="mealDinner">晚餐</option>
           <option value="點心" data-i18n="mealSnack">點心</option>
+          <option value="餐點" data-i18n="mealCustom">餐點</option>
         </select>
         <label id="meal-servings-label" for="meal-servings">份量</label>
         <input type="number" id="meal-servings" min="0.25" max="20" step="0.25" value="1" />
         <button type="button" id="meal-add-btn">加入今日飲食</button>
+        <button type="button" id="meal-cancel-edit-btn" class="ghost" hidden>取消編輯</button>
       </div>
       <p id="meal-msg" class="status"></p>
 
@@ -402,7 +404,7 @@
   </dialog>
 
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
-  <script src="/static/common.js?v=recipe-grid3"></script>
-  <script src="/static/app.js?v=recipe-grid3"></script>
+  <script src="/static/common.js?v=meal-custom1"></script>
+  <script src="/static/app.js?v=meal-custom1"></script>
 </body>
 </html>

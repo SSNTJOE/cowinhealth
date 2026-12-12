@@ -1823,6 +1823,8 @@ function renderCombo(input, list, labels, onPick, mode, emptyText, options) {
 
 let recipeGridWanted = false;
 let recipeListLoading = false;
+/** Ignore focus→openGrid for a beat after close (modal focus restore would re-open). */
+let recipeGridSuppressFocusOpenUntil = 0;
 
 function recipeGridDialogEl() {
   return document.getElementById("recipe-grid-dialog");
@@ -1834,8 +1836,20 @@ function recipeGridTitleText(country) {
   return uiText("recipeGridTitle").replace("{country}", name);
 }
 
+function suppressRecipeGridFocusOpen(ms) {
+  const hold = typeof ms === "number" ? ms : 400;
+  recipeGridSuppressFocusOpenUntil = Date.now() + hold;
+}
+
+function shouldSuppressRecipeGridFocusOpen() {
+  return Date.now() < recipeGridSuppressFocusOpenUntil;
+}
+
 function closeRecipeGridDialog() {
   recipeGridWanted = false;
+  // Closing a modal restores focus to #recipe-name; without this, showAllRecipes
+  // immediately re-opens the grid and the dialog feels uncloseable.
+  suppressRecipeGridFocusOpen();
   const dialog = recipeGridDialogEl();
   if (dialog && typeof dialog.close === "function" && dialog.open) dialog.close();
 }
@@ -1961,8 +1975,13 @@ function bindRecipeGridDialog() {
     });
   }
   dialog.addEventListener("cancel", (event) => {
+    // Esc: close and suppress focus-restore reopen.
     event.preventDefault();
     closeRecipeGridDialog();
+  });
+  dialog.addEventListener("close", () => {
+    recipeGridWanted = false;
+    suppressRecipeGridFocusOpen();
   });
   dialog.addEventListener("click", (event) => {
     if (event.target === dialog) closeRecipeGridDialog();
@@ -1996,6 +2015,10 @@ function rememberRecipeChoice(label) {
     || findRecipeByTypedName(label);
   selectedRecipeId = row ? row.id : null;
   if (row) applyRecipeCountry(row);
+  // Selecting a dish finishes the picker — bump seq so in-flight name-search
+  // .then handlers do not reopen the combo or country grid.
+  recipeListSeq += 1;
+  suppressRecipeGridFocusOpen();
   return row || null;
 }
 
@@ -2868,8 +2891,19 @@ function bindRecipePickers() {
     // No country: show cross-country hits with country tags.
     return recipeRows.map(recipeLabelWithCountry);
   };
+  const pickRecipeFromCombo = (label) => {
+    const row = rememberRecipeChoice(label);
+    const pickEl = document.getElementById("recipe-name");
+    const listEl = document.getElementById("recipe-name-list");
+    if (pickEl) pickEl.value = row ? recipeLabel(row) : recipeNamePlain(label);
+    closeCombo(pickEl, listEl);
+    closeRecipeGridDialog();
+    showSelectedRecipe();
+  };
   const showAllRecipes = () => {
     if (hasCountry()) {
+      // Focus restore after closing the modal must not bounce the grid back open.
+      if (shouldSuppressRecipeGridFocusOpen()) return;
       // Country selected: open the multi-column grid popup (not a one-row dropdown).
       closeCombo(pick, pickList);
       if (!recipeRows.length) {
@@ -2888,10 +2922,7 @@ function bindRecipePickers() {
       closeCombo(pick, pickList);
       return;
     }
-    renderCombo(pick, pickList, labels, (label) => {
-      rememberRecipeChoice(label);
-      showSelectedRecipe();
-    }, "contains");
+    renderCombo(pick, pickList, labels, pickRecipeFromCombo, "contains");
   };
   const startCreateRecipe = (typedName) => {
     const plain = recipeNamePlain(typedName);
@@ -2912,6 +2943,8 @@ function bindRecipePickers() {
   const filterRecipes = () => {
     if (hasCountry()) {
       // Keep typing in the field while country is set — open/filter the grid.
+      // (No-country name-search .then must not reach here after a dish pick:
+      // rememberRecipeChoice bumps recipeListSeq and the callback bails on hasCountry.)
       const dialog = recipeGridDialogEl();
       const filterInput = document.getElementById("recipe-grid-filter");
       if (filterInput) filterInput.value = recipeNamePlain(pick.value);
@@ -2920,10 +2953,7 @@ function bindRecipePickers() {
       return;
     }
     const labels = usableRecipeLabels();
-    renderCombo(pick, pickList, labels, (label) => {
-      rememberRecipeChoice(label);
-      showSelectedRecipe();
-    }, "contains", uiText("searchEmpty"), {
+    renderCombo(pick, pickList, labels, pickRecipeFromCombo, "contains", uiText("searchEmpty"), {
       onEmptyCreate: startCreateRecipe,
     });
   };
@@ -2937,12 +2967,19 @@ function bindRecipePickers() {
       return;
     }
     recipeNameSearchTimer = window.setTimeout(() => {
+      // loadRecipesByName does ++recipeListSeq; rememberRecipeChoice also bumps it
+      // on pick so a later .then must not reopen combo/grid.
+      const expectedSeq = recipeListSeq + 1;
       loadRecipesByName(typed, { keepSelection: true })
         .then(() => {
+          if (expectedSeq !== recipeListSeq) return;
+          // Country filled by an exact pick while search was in flight — done.
+          if (hasCountry()) return;
           filterRecipes();
           showRecipeSearchStatus(pick.value);
         })
         .catch((err) => {
+          if (expectedSeq !== recipeListSeq) return;
           const box = document.getElementById("recipe-detail");
           if (box) box.textContent = formatApiError(err);
         });
@@ -3002,10 +3039,7 @@ function bindRecipePickers() {
     const exactBtn = optionButtons.find((btn) => btn.textContent === typed);
     const button = exactBtn || (optionButtons.length === 1 ? optionButtons[0] : null);
     if (button && findRecipeByTypedName(button.textContent)) {
-      rememberRecipeChoice(button.textContent);
-      pick.value = recipeLabel(findRecipeByTypedName(button.textContent) || { name: recipeNamePlain(button.textContent) });
-      closeCombo(pick, pickList);
-      showSelectedRecipe();
+      pickRecipeFromCombo(button.textContent);
       return;
     }
     closeCombo(pick, pickList);
@@ -3031,6 +3065,34 @@ function bindRecipePickers() {
     // No silent create on blur — user taps「建立此食譜」explicitly.
     showRecipeSearchStatus(typed);
   });
+  // Outside-click closes the small no-country combo list (and country combo).
+  if (!document.documentElement.dataset.recipeComboOutsideBound) {
+    document.documentElement.dataset.recipeComboOutsideBound = "1";
+    document.addEventListener("mousedown", (event) => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      const countryInput = document.getElementById("recipe-country");
+      const countryListEl = document.getElementById("recipe-country-list");
+      const pickInput = document.getElementById("recipe-name");
+      const pickListEl = document.getElementById("recipe-name-list");
+      if (
+        countryListEl
+        && !countryListEl.hidden
+        && !countryListEl.contains(target)
+        && target !== countryInput
+      ) {
+        closeCombo(countryInput, countryListEl);
+      }
+      if (
+        pickListEl
+        && !pickListEl.hidden
+        && !pickListEl.contains(target)
+        && target !== pickInput
+      ) {
+        closeCombo(pickInput, pickListEl);
+      }
+    });
+  }
 }
 
 async function loadRecords(opts = {}) {
