@@ -103,6 +103,8 @@ class MainActivity : AppCompatActivity() {
     private var recipeEnsureToken = 0
     @Volatile private var recipeEnsureBusy = false
     private var recipeEnsureFollowUpName: String? = null
+    /** Recipe ids already handed to schedule_recipe_column_backfill this session. */
+    private val recipeBackfillQueuedIds = mutableSetOf<Int>()
     private val recipeUiHandler = Handler(Looper.getMainLooper())
     private var recipeNameSearchRunnable: Runnable? = null
     private var recipeEnsureRunnable: Runnable? = null
@@ -3314,6 +3316,28 @@ class MainActivity : AppCompatActivity() {
             ?: recipeRows.firstOrNull { it.optString("name").trim().equals(plain, ignoreCase = true) }
     }
 
+    private fun recipeIngredientCount(text: String): Int {
+        return text.split("、")
+            .map { it.trim() }
+            .count { it.matches(Regex("^\\S.+\\s+\\d+(?:\\.\\d+)?\\s*克$")) }
+    }
+
+    /** True when any Recipe.xls fillable column is blank — must call /api/recipes/ensure. */
+    private fun recipeNeedsColumnBackfill(row: JSONObject?): Boolean {
+        if (row == null) return true
+        val textKeys = listOf("recipe", "method", "benefit", "ban", "nutrient")
+        if (textKeys.any { row.optString(it).trim().isEmpty() }) return true
+        if (row.optString("country").trim().isEmpty()) return true
+        if (row.has("has_nutrients") && !row.optBoolean("has_nutrients", true)) return true
+        val nutrientKeys = listOf(
+            "kcal", "fiber_g", "calcium_g", "iron_g", "zinc_g", "iodine_g", "selenium_g",
+            "vitamin_b_g", "vitamin_c_g", "vitamin_d_g", "carb_g", "protein_g", "fat_g", "water_g"
+        )
+        if (nutrientKeys.any { !row.has(it) || row.isNull(it) }) return true
+        if (recipeIngredientCount(row.optString("recipe")) < 3) return true
+        return false
+    }
+
     private fun recipeHasSubstringMatch(typed: String): Boolean {
         val q = recipeNamePlain(typed).lowercase()
         if (q.isEmpty()) return true
@@ -3391,11 +3415,14 @@ class MainActivity : AppCompatActivity() {
             return
         }
         val existing = findRecipeByTypedName(name)
-        val needsFill = existing != null && listOf("recipe", "method", "benefit", "nutrient")
-            .any { key -> existing.optString(key).trim().isEmpty() }
-        if (existing != null && !needsFill) {
+        // Full-column check — text-only rows (null kcal etc.) must still hit ensure
+        // so schedule_recipe_column_backfill re-queues.
+        val needsFill = recipeNeedsColumnBackfill(existing)
+        val existingId = existing?.optInt("id", -1) ?: -1
+        val alreadyQueued = existingId >= 0 && recipeBackfillQueuedIds.contains(existingId)
+        if (existing != null && (!needsFill || alreadyQueued)) {
             runOnUiThread {
-                selectedRecipeId = existing.optInt("id", -1)
+                selectedRecipeId = existingId
                 val label = recipeLabel(existing)
                 binding.recipePick.setText(label, false)
                 showRecipeDetail(label)
@@ -3465,6 +3492,15 @@ class MainActivity : AppCompatActivity() {
                 if (recipe != null) {
                     val id = recipe.optInt("id", -1)
                     if (id >= 0) selectedRecipeId = id
+                    if (id >= 0 && (
+                            data.optBoolean("column_backfill_queued", false)
+                                || data.optBoolean("created", false)
+                                || data.optBoolean("updated", false)
+                                || recipeNeedsColumnBackfill(recipe)
+                            )
+                    ) {
+                        recipeBackfillQueuedIds.add(id)
+                    }
                     // Prefer server localized name; fall back to the typed multilingual name.
                     val label = recipe.optString("name").ifBlank { name }.let { n ->
                         if (recipe.optBoolean("benefit_match")) "$n ★" else n
@@ -3940,6 +3976,16 @@ class MainActivity : AppCompatActivity() {
             return
         }
         selectedRecipeId = row.optInt("id", -1)
+        // Grid / free-text pick of incomplete row → ensure so backfill re-queues.
+        val rid = selectedRecipeId
+        if (
+            recipeNeedsColumnBackfill(row)
+            && rid >= 0
+            && !recipeBackfillQueuedIds.contains(rid)
+            && !recipeEnsureBusy
+        ) {
+            Thread { ensureTypedRecipe(quiet = true) }.start()
+        }
         val recipe = t("食譜", "Recipe", "レシピ", "레시피")
         val method = t("煮法", "Method", "作り方", "조리법")
         val benefit = t("益處", "Benefits", "益処", "유익")

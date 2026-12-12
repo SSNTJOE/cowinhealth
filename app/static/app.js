@@ -1869,6 +1869,8 @@ let recipeEnsureSeq = 0;
 let recipeListSeq = 0;
 let recipeEnsureBusy = false;
 let recipeEnsureFollowUp = null;
+/** Recipe ids already handed to schedule_recipe_column_backfill this session. */
+const recipeBackfillQueuedIds = new Set();
 
 function isRecipeStatusMessage(text) {
   const value = String(text || "").trim();
@@ -2207,6 +2209,15 @@ function showSelectedRecipe(extraNote) {
     return;
   }
   selectedRecipeId = row.id;
+  // Grid / free-text pick of an incomplete row → hit ensure so backfill re-queues.
+  if (
+    recipeNeedsColumnBackfill(row)
+    && row.id != null
+    && !recipeBackfillQueuedIds.has(String(row.id))
+    && !recipeEnsureBusy
+  ) {
+    ensureRecipeFromInput({ name: recipeLabel(row), forceCreate: false }).catch(() => {});
+  }
   const beforeAffiliate = [
     ["fieldRecipe", row.recipe],
     ["fieldMethod", row.method],
@@ -2288,6 +2299,29 @@ function showRecipeSearchStatus(typed) {
   if (!isRecipeStatusMessage(detail.textContent)) detail.textContent = "";
 }
 
+function recipeIngredientCount(text) {
+  return String(text || "")
+    .split("、")
+    .map((part) => part.trim())
+    .filter((part) => /^\S.+\s+\d+(?:\.\d+)?\s*克$/.test(part)).length;
+}
+
+/** True when any Recipe.xls fillable column is still blank (must hit ensure API). */
+function recipeNeedsColumnBackfill(row) {
+  if (!row) return true;
+  const textKeys = ["recipe", "method", "benefit", "ban", "nutrient"];
+  if (textKeys.some((key) => !String(row[key] || "").trim())) return true;
+  if (!String(row.country || "").trim()) return true;
+  const nutrientKeys = [
+    "kcal", "fiber_g", "calcium_g", "iron_g", "zinc_g", "iodine_g", "selenium_g",
+    "vitamin_b_g", "vitamin_c_g", "vitamin_d_g", "carb_g", "protein_g", "fat_g", "water_g",
+  ];
+  if (row.has_nutrients === false) return true;
+  if (nutrientKeys.some((key) => row[key] == null || row[key] === "")) return true;
+  if (recipeIngredientCount(row.recipe) < 3) return true;
+  return false;
+}
+
 async function ensureRecipeFromInput(options) {
   const countryInput = document.getElementById("recipe-country");
   const pick = document.getElementById("recipe-name");
@@ -2300,16 +2334,13 @@ async function ensureRecipeFromInput(options) {
   const plain = recipeNamePlain(typed);
   if (!plain) return null;
   const existing = findRecipeByTypedName(typed);
-  const needsFill = Boolean(
-    existing
-    && (
-      !(existing.recipe && String(existing.recipe).trim())
-      || !(existing.method && String(existing.method).trim())
-      || !(existing.benefit && String(existing.benefit).trim())
-      || !(existing.nutrient && String(existing.nutrient).trim())
-    )
+  // Full-column check — text-only "complete" rows (null kcal etc.) must still
+  // POST /api/recipes/create so schedule_recipe_column_backfill re-queues.
+  const needsFill = Boolean(existing && recipeNeedsColumnBackfill(existing));
+  const alreadyQueued = Boolean(
+    existing && existing.id != null && recipeBackfillQueuedIds.has(String(existing.id))
   );
-  if (existing && !needsFill) {
+  if (existing && (!needsFill || alreadyQueued) && !(options && options.forceCreate)) {
     selectedRecipeId = existing.id;
     applyRecipeCountry(existing);
     pick.value = recipeLabel(existing);
@@ -2341,6 +2372,12 @@ async function ensureRecipeFromInput(options) {
     }
     const created = data && data.recipe;
     if (created && created.id != null) selectedRecipeId = created.id;
+    if (created && created.id != null && data.column_backfill_queued) {
+      recipeBackfillQueuedIds.add(String(created.id));
+    } else if (created && created.id != null && (data.created || data.updated || recipeNeedsColumnBackfill(created))) {
+      // Server always schedules on create/update; mark even if flag missing.
+      recipeBackfillQueuedIds.add(String(created.id));
+    }
     if (created) applyRecipeCountry(created);
     const resolvedCountry = (created && created.country) || countryInput.value.trim();
     // Always reload that country's list when catalog corrected the country selector.

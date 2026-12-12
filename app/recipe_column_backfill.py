@@ -93,10 +93,15 @@ def _load_recipe_row(recipe_id: int) -> dict[str, Any] | None:
 
 
 def recipe_columns_incomplete(row: dict[str, Any] | None) -> bool:
-    """True when Recipe row still lacks core text or numeric nutrient columns."""
+    """True when any Recipe.xls / catalog_recipes fillable column is still blank.
+
+    Checks text columns (names, recipe, method, benefit, ban, nutrient) plus all
+    14 numeric nutrient fields. Allergens may legitimately stay empty.
+    affiliate_slug is optional commerce metadata and is not required.
+    """
     if not row:
         return True
-    if _is_blank(row.get("recipe")) or _is_blank(row.get("method")):
+    if _is_blank(row.get("country")):
         return True
     if _is_blank(row.get("name_zh")) and _is_blank(row.get("name_en")):
         return True
@@ -104,10 +109,14 @@ def recipe_columns_incomplete(row: dict[str, Any] | None) -> bool:
         (row.get(key) or "").strip() for key in ("name_en", "name_ja", "name_ko")
     ):
         return True
-    if _is_blank(row.get("benefit")) or _is_blank(row.get("nutrient")):
-        return True
-    if row.get("kcal") is None:
-        return True
+    for key in ("recipe", "method", "benefit", "ban", "nutrient"):
+        if _is_blank(row.get(key)):
+            return True
+    for field in NUTRIENT_FIELD_NAMES:
+        if row.get(field) is None or (
+            isinstance(row.get(field), str) and not str(row.get(field)).strip()
+        ):
+            return True
     from .recipe_ensure import parse_ingredient_text
 
     if len(parse_ingredient_text(row.get("recipe") or "")) < 3:
@@ -145,13 +154,15 @@ def _foods_mysql_incomplete(names: list[str]) -> bool:
         return False
     from .db import connect
 
+    nutrient_sql = ", ".join(NUTRIENT_FIELD_NAMES)
     conn = connect(ensure=False)
     try:
         with conn.cursor() as cur:
             for name in names:
                 cur.execute(
-                    """
-                    SELECT name_zh, name_en, name_ja, name_ko, benefit, ban, nutrient, kcal
+                    f"""
+                    SELECT name_zh, name_en, name_ja, name_ko, benefit, ban, nutrient,
+                           {nutrient_sql}
                     FROM catalog_foods WHERE name_zh=%s LIMIT 1
                     """,
                     (name,),
@@ -163,8 +174,9 @@ def _foods_mysql_incomplete(names: list[str]) -> bool:
                     return True
                 if _is_placeholder_element(row.get("nutrient")):
                     return True
-                if row.get("kcal") is None:
-                    return True
+                for field in NUTRIENT_FIELD_NAMES:
+                    if row.get(field) is None:
+                        return True
     except Exception:
         logger.exception("recipe_column_backfill: foods incomplete check failed")
         return True
@@ -490,11 +502,13 @@ def schedule_recipe_column_backfill(
     created: bool = False,
     updated: bool = False,
     lang: str | None = None,
+    force: bool = False,
 ) -> bool:
-    """Enqueue full-column backfill after ensure/create.
+    """Enqueue full-column Recipe+Foods backfill after ensure/create.
 
-    Always queues on create/update. Also queues when the returned row (or its
-    Foods) still has blank columns — covers prior partial creates (i18n-only).
+    Always queues on create/update (every new recipe path). Also re-queues when
+    any Recipe or Foods column is still incomplete — covers prior partial
+    creates (i18n-only / text-only). ``force=True`` queues regardless.
     """
     del lang  # reserved for future locale-aware research
     if recipe_id is None or recipe_id == "":
@@ -504,21 +518,29 @@ def schedule_recipe_column_backfill(
     except (TypeError, ValueError):
         return False
 
-    should_queue = bool(created or updated)
+    reason = "force" if force else ""
+    should_queue = bool(force or created or updated)
+    if created:
+        reason = reason or "created"
+    elif updated:
+        reason = reason or "updated"
     if not should_queue:
         row = _load_recipe_row(rid)
         if recipe_columns_incomplete(row):
             should_queue = True
+            reason = "recipe_incomplete"
         elif row and foods_for_recipe_incomplete(str(row.get("recipe") or "")):
             should_queue = True
+            reason = "foods_incomplete"
     if not should_queue:
         return False
 
     background_tasks.add_task(backfill_recipe_columns, rid)
     logger.info(
-        "recipe_column_backfill: queued recipe_id=%s created=%s updated=%s",
+        "recipe_column_backfill: queued recipe_id=%s created=%s updated=%s reason=%s",
         rid,
         created,
         updated,
+        reason or "unknown",
     )
     return True

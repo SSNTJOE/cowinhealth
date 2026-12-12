@@ -1116,13 +1116,18 @@ def _api_recipes_create_or_ensure(
             created=bool(result.get("created")),
             updated=bool(result.get("updated")),
         )
-        schedule_recipe_column_backfill(
+        # Always schedule on create/update; re-queue when any Recipe/Foods column
+        # is still incomplete (clients must not short-circuit past this API).
+        queued = schedule_recipe_column_backfill(
             background_tasks,
             recipe.get("id"),
             created=bool(result.get("created")),
             updated=bool(result.get("updated")),
             lang=lang,
         )
+        result["column_backfill_queued"] = bool(queued)
+    elif isinstance(result, dict):
+        result["column_backfill_queued"] = False
     return result
 
 
