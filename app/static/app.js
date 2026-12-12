@@ -99,6 +99,51 @@ let mealViewYear = 0;
 let mealViewMonth = 0;
 let mealMonthData = null;
 let mealDayData = null;
+/** When set, meal-add button PATCHes this meal_id instead of POSTing a new row. */
+let mealEditId = null;
+
+function mealSlotAllowsMultiple(slot) {
+  return String(slot || "").trim() === "餐點";
+}
+
+function syncMealEditChrome() {
+  const addBtn = document.getElementById("meal-add-btn");
+  const cancelBtn = document.getElementById("meal-cancel-edit-btn");
+  if (addBtn) {
+    addBtn.textContent = mealEditId != null ? uiText("mealSaveEdit") : uiText("mealAdd");
+  }
+  if (cancelBtn) {
+    cancelBtn.hidden = mealEditId == null;
+    cancelBtn.textContent = uiText("mealCancelEdit");
+  }
+}
+
+function clearMealEditMode() {
+  mealEditId = null;
+  syncMealEditChrome();
+}
+
+function beginMealEdit(meal) {
+  if (!meal || meal.meal_id == null) return;
+  mealEditId = meal.meal_id;
+  const slotEl = document.getElementById("meal-slot");
+  if (slotEl && meal.meal_slot) slotEl.value = meal.meal_slot;
+  const servingsEl = document.getElementById("meal-servings");
+  if (servingsEl && meal.servings != null) servingsEl.value = String(meal.servings);
+  if (meal.recipe_id != null && meal.recipe_id !== "") {
+    selectedRecipeId = meal.recipe_id;
+    const nameEl = document.getElementById("recipe-name");
+    if (nameEl) nameEl.value = meal.recipe_name || "";
+    const countryEl = document.getElementById("recipe-country");
+    if (countryEl && meal.country) countryEl.value = meal.country;
+  }
+  syncMealEditChrome();
+  const mealMsg = document.getElementById("meal-msg");
+  if (mealMsg) {
+    mealMsg.textContent = uiText("mealEdit");
+    mealMsg.className = "status";
+  }
+}
 
 const MEAL_TREND_COLORS = [
   "#2a6f97", "#c45a3c", "#2e8b57", "#8b5a2b", "#6a5acd",
@@ -3234,6 +3279,19 @@ function bindMealCalendarControls() {
     addBtn.dataset.bound = "1";
     addBtn.addEventListener("click", () => addSelectedRecipeMeal());
   }
+  const cancelEdit = document.getElementById("meal-cancel-edit-btn");
+  if (cancelEdit && !cancelEdit.dataset.bound) {
+    cancelEdit.dataset.bound = "1";
+    cancelEdit.addEventListener("click", () => {
+      clearMealEditMode();
+      const mealMsg = document.getElementById("meal-msg");
+      if (mealMsg) {
+        mealMsg.textContent = "";
+        mealMsg.className = "status";
+      }
+    });
+  }
+  syncMealEditChrome();
   const stepsSave = document.getElementById("meal-steps-save-btn");
   if (stepsSave && !stepsSave.dataset.bound) {
     stepsSave.dataset.bound = "1";
@@ -3403,6 +3461,13 @@ function renderMealDay() {
         main.appendChild(method);
       }
       row.appendChild(main);
+      const actions = document.createElement("div");
+      actions.className = "meal-item-actions";
+      const edit = document.createElement("button");
+      edit.type = "button";
+      edit.className = "ghost";
+      edit.textContent = uiText("mealEdit");
+      edit.addEventListener("click", () => beginMealEdit(meal));
       const remove = document.createElement("button");
       remove.type = "button";
       remove.className = "ghost";
@@ -3412,6 +3477,9 @@ function renderMealDay() {
           const data = await api(`/api/meals/${meal.meal_id}?date=${encodeURIComponent(mealSelectedDate)}`, {
             method: "DELETE",
           });
+          if (mealEditId != null && Number(mealEditId) === Number(meal.meal_id)) {
+            clearMealEditMode();
+          }
           mealDayData = data.day;
           const mealMsg = document.getElementById("meal-msg");
           if (mealMsg) {
@@ -3429,7 +3497,9 @@ function renderMealDay() {
           }
         }
       });
-      row.appendChild(remove);
+      actions.appendChild(edit);
+      actions.appendChild(remove);
+      row.appendChild(actions);
       frag.appendChild(row);
     });
     list.replaceChildren(frag);
@@ -3907,22 +3977,35 @@ async function addSelectedRecipeMeal() {
   const servings = (document.getElementById("meal-servings") || {}).value || "1";
   const dateInput = document.getElementById("meal-date");
   const mealDate = (dateInput && dateInput.value) || mealSelectedDate || todayIsoDate();
+  const editing = mealEditId != null;
   try {
-    const data = await api("/api/meals", {
-      method: "POST",
-      body: formBody({
-        recipe_id: String(row.id),
-        meal_date: mealDate,
-        meal_slot: slot,
-        servings: String(servings),
-        replace_slot: "1",
-        lang: getUiLang(),
-      }),
-    });
+    const data = editing
+      ? await api(`/api/meals/${mealEditId}`, {
+          method: "PATCH",
+          body: formBody({
+            recipe_id: String(row.id),
+            meal_date: mealDate,
+            meal_slot: slot,
+            servings: String(servings),
+            lang: getUiLang(),
+          }),
+        })
+      : await api("/api/meals", {
+          method: "POST",
+          body: formBody({
+            recipe_id: String(row.id),
+            meal_date: mealDate,
+            meal_slot: slot,
+            servings: String(servings),
+            replace_slot: mealSlotAllowsMultiple(slot) ? "0" : "1",
+            lang: getUiLang(),
+          }),
+        });
     mealSelectedDate = mealDate;
     mealDayData = data.day;
+    clearMealEditMode();
     if (mealMsg) {
-      mealMsg.textContent = uiText("mealAdded");
+      mealMsg.textContent = uiText(editing ? "mealUpdated" : "mealAdded");
       mealMsg.className = "status ok";
     }
     const parts = mealSelectedDate.split("-").map(Number);

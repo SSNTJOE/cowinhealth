@@ -23,7 +23,10 @@ from .nutrient_targets import (
 from .recipes import localized_name, recipe_by_id, recipe_nutrient_map
 
 
-MEAL_SLOTS = ("早餐", "午餐", "晚餐", "點心")
+MEAL_SLOTS = ("早餐", "午餐", "晚餐", "點心", "餐點")
+# 「餐點」可同日多筆；其餘固定餐次預設覆寫同 slot。
+MULTI_ENTRY_SLOTS = frozenset({"餐點"})
+MEAL_SLOT_ORDER = ("早餐", "午餐", "晚餐", "點心", "餐點")
 
 
 def _parse_day(value: str | date | None) -> date:
@@ -47,11 +50,20 @@ def _normalize_slot(slot: str | None) -> str:
         "lunch": "午餐",
         "dinner": "晚餐",
         "snack": "點心",
+        "meal": "餐點",
+        "custom": "餐點",
+        "extra": "餐點",
+        "other": "餐點",
         "morning": "早餐",
         "noon": "午餐",
         "night": "晚餐",
+        "中餐": "午餐",
     }
     return aliases.get(raw.lower(), "午餐")
+
+
+def slot_allows_multiple(slot: str | None) -> bool:
+    return _normalize_slot(slot) in MULTI_ENTRY_SLOTS
 
 
 def _parse_servings(value) -> float:
@@ -174,7 +186,7 @@ def list_meals(
                        servings, nutrients_json, created_at
                 FROM user_meals
                 WHERE user_id = %s AND meal_date = %s
-                ORDER BY FIELD(meal_slot, '早餐', '午餐', '晚餐', '點心'), meal_id
+                ORDER BY FIELD(meal_slot, '早餐', '午餐', '晚餐', '點心', '餐點'), meal_id
                 """,
                 (user_id, meal_day),
             )
@@ -197,11 +209,14 @@ def add_meal(
     lang: str = "zh",
     replace_slot: bool = True,
 ) -> dict:
-    """Log a meal. By default replaces any existing row for the same user/date/slot
-    so changing that slot's recipe redraws accumulated day totals cleanly.
+    """Log a meal. Fixed slots (早餐/午餐/晚餐/點心) default to replacing the
+    same user/date/slot so changing that slot redraws day totals cleanly.
+    「餐點」 always appends (multiple entries per day).
     """
     day = _parse_day(meal_date)
     slot = _normalize_slot(meal_slot)
+    if slot in MULTI_ENTRY_SLOTS:
+        replace_slot = False
     amount = _parse_servings(servings)
     row = recipe_by_id(recipe_id)
     if not row:
@@ -248,6 +263,119 @@ def add_meal(
                 FROM user_meals WHERE meal_id = %s
                 """,
                 (meal_id,),
+            )
+            saved = cur.fetchone()
+            cur.execute(
+                "SELECT conditions_json, allergies_json, medical_history FROM users WHERE user_id = %s",
+                (user_id,),
+            )
+            profile_row = cur.fetchone() or {}
+    finally:
+        conn.close()
+    return _serialize_meal(
+        saved,
+        conditions=user_conditions(profile_row),
+        allergies=user_allergies(profile_row),
+        lang=lang,
+    )
+
+
+def update_meal(
+    user_id: str,
+    meal_id: int,
+    *,
+    recipe_id: int | str | None = None,
+    meal_date: str | date | None = None,
+    meal_slot: str | None = None,
+    servings: float | str | None = None,
+    lang: str = "zh",
+) -> dict:
+    """Edit an existing meal row (recipe / date / slot / servings)."""
+    conn = connect()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT meal_id, meal_date, meal_slot, recipe_id, recipe_name, country,
+                       servings, nutrients_json, created_at
+                FROM user_meals
+                WHERE meal_id = %s AND user_id = %s
+                """,
+                (int(meal_id), user_id),
+            )
+            existing = cur.fetchone()
+            if not existing:
+                raise ValueError("找不到這筆飲食紀錄")
+
+            day = _parse_day(meal_date) if meal_date is not None else existing["meal_date"]
+            if isinstance(day, str):
+                day = _parse_day(day)
+            slot = (
+                _normalize_slot(meal_slot)
+                if meal_slot is not None and str(meal_slot).strip() != ""
+                else (existing.get("meal_slot") or "午餐")
+            )
+            amount = (
+                _parse_servings(servings)
+                if servings is not None and str(servings).strip() != ""
+                else float(existing["servings"] if existing.get("servings") is not None else 1.0)
+            )
+
+            use_recipe_id = existing.get("recipe_id")
+            if recipe_id is not None and str(recipe_id).strip() != "":
+                use_recipe_id = recipe_id
+            row = recipe_by_id(use_recipe_id) if use_recipe_id is not None else None
+            if not row:
+                raise ValueError("找不到食譜")
+            base = recipe_nutrient_map(row)
+            nutrients = _scale_nutrients(base, amount)
+            name = str(
+                row.get("name_zh") or localized_name(row, "zh") or localized_name(row, lang) or ""
+            ).strip()
+            country = row.get("country") or ""
+
+            # Fixed slots still keep a single row when editing into them.
+            if slot not in MULTI_ENTRY_SLOTS:
+                cur.execute(
+                    """
+                    DELETE FROM user_meals
+                    WHERE user_id = %s AND meal_date = %s AND meal_slot = %s
+                      AND meal_id <> %s
+                    """,
+                    (user_id, day, slot, int(meal_id)),
+                )
+
+            cur.execute(
+                """
+                UPDATE user_meals
+                SET meal_date = %s,
+                    meal_slot = %s,
+                    recipe_id = %s,
+                    recipe_name = %s,
+                    country = %s,
+                    servings = %s,
+                    nutrients_json = %s
+                WHERE meal_id = %s AND user_id = %s
+                """,
+                (
+                    day,
+                    slot,
+                    int(row["id"]),
+                    name,
+                    country,
+                    amount,
+                    json.dumps(nutrients, ensure_ascii=False),
+                    int(meal_id),
+                    user_id,
+                ),
+            )
+            cur.execute(
+                """
+                SELECT meal_id, meal_date, meal_slot, recipe_id, recipe_name, country,
+                       servings, nutrients_json, created_at
+                FROM user_meals WHERE meal_id = %s
+                """,
+                (int(meal_id),),
             )
             saved = cur.fetchone()
             cur.execute(
