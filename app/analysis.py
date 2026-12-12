@@ -1101,10 +1101,11 @@ def build_cross_checked_tongue_lines(
 COLOR_DELTA_TINY = 1.0
 DELTA_E_REF = 20.0
 TONGUE_COAT_DELTA_E_REF = 24.0
-# Face Lab health bands (camera-gamut normal, 2026-12-09 lock):
-# ΔE ≤ 6.5 → 8–10 healthy; 6.5–12 → 5–7 待觀察; >12 → 1–4 syndrome stickers.
-NORMAL_DELTA_E = 6.5
-TENDENCY_DELTA_E = 12.0
+# Face Lab health bands (widened 2026-12-12 for mild 壯年 near-healthy):
+# ΔE ≤ 8 → 8–10 healthy; 8–15 → 5–7 待觀察; >15 → 1–4 syndrome stickers.
+# 實寒／實熱／虛寒／虛熱 only when Lab/judgment deviation is large (extreme band).
+NORMAL_DELTA_E = 8.0
+TENDENCY_DELTA_E = 15.0
 # Legacy severe cut (~0.65·ΔE_ref) kept for tongue / older callers.
 SEVERE_DELTA_E_FRAC = 0.65
 # Quiet cohort (no special disease / severe wording): never show 1–3.
@@ -1732,7 +1733,8 @@ def delta_e_ref_health_score(
 ) -> int:
     """Three bands from ΔE vs camera-gamut / tissue normal.
 
-    Face default: 8–10 when ΔE ≤ 6.5; 5–7 when 6.5 < ΔE ≤ 12; 1–4 when ΔE > 12.
+    Face default: 8–10 when ΔE ≤ 8; 5–7 when 8 < ΔE ≤ 15; 1–4 when ΔE > 15.
+    Cold/heat stickers (實寒／實熱／虛寒／虛熱) only in the extreme band.
     Without severe_gate the 1–3 band floors at QUIET_HEALTH_FLOOR (4) so stickers
     can still apply on extreme ΔE while gated 1–3 needs disease/wording.
     Tongue callers may still pass older ref/spec; tendency cut then falls back to
@@ -1781,8 +1783,8 @@ def apply_relative_color_scores(
             )
     return {
         "formula": (
-            "規格內（ΔE≤6.5）10→8；傾向帶（≤12）7→5 待觀察無寒熱貼圖；"
-            "ΔE>12 → 4→1 才掛證型；嚴重門關閉時地板 4；1 分須四模態同意。"
+            "規格內（ΔE≤8）10→8；傾向帶（≤15）7→5 待觀察無寒熱貼圖；"
+            "ΔE>15 → 4→1 才掛實寒／實熱／虛寒／虛熱；嚴重門關閉時地板 4；1 分須四模態同意。"
             if mode != "minmax"
             else "score=round(10-9*(ΔE-d_min)/(d_max-d_min)) clamp 1–10；近基準→10，最大ΔE→1。"
         ),
@@ -1938,7 +1940,8 @@ def classify_tongue_bianzheng(
     db_c = float(coat.get("b_star") or 0) - TONGUE_COAT_NORMAL["b_star"]
     dL_c = float(coat.get("L") or 0) - TONGUE_COAT_NORMAL["L"]
     heat = float(body.get("a_star") or 0) >= TONGUE_LAB_THRESHOLDS["body_heat_a_min"]
-    ischemic = da_b <= -6.0
+    # Wider ischemic bar: mild phone a* drift must not mint 虛寒／實寒.
+    ischemic = da_b <= -8.0
     mirror = coating_ratio < TONGUE_MIRROR_COAT_MAX
     yellow_thick = db_c >= 10.0 and dL_c <= -2.0
     pale_bright = dL_b >= 7.0
@@ -1965,10 +1968,9 @@ def classify_tongue_bianzheng(
         label, reason = "虛熱", "舌質偏紅、苔偏少"
     elif heat:
         label, reason = "實熱", "舌質偏紅"
-    elif ischemic and dL_b > 0:
-        label, reason = "虛寒", "舌質淡而偏亮"
-    elif ischemic:
-        label, reason = "實寒", "舌質暗淡缺血"
+    # Dropped former mild paths (ischemic + tiny positive dL / bare ischemic):
+    # those minted 虛寒／實寒 on near-healthy phone Lab drift. Keep only large
+    # pale_bright / dark_stasis hits above.
     elif damp_coat or (db_c >= 14 and greasy):
         label, reason = "濕症", "苔厚膩偏黃"
     meta = TONGUE_CLASS_META[label]
@@ -1976,22 +1978,29 @@ def classify_tongue_bianzheng(
     coat_health = delta_e_ref_health_score(
         coat_de, TONGUE_COAT_DELTA_E_REF, severe_gate=severe_gate
     )
-    overlay = (
-        meta["overlay"]
-        if min(body_health, coat_health) < HEALTHY_SCORE_MIN and label != "正常"
-        else None
-    )
+    # Judgment-first: near-normal bianzheng must not keep 1–3 from teaching-centroid ΔE
+    # (phone Lab offsets often show large ΔE while looking clinically normal).
+    if label == "正常":
+        body_health = max(body_health, HEALTHY_SCORE_MIN)
+        coat_health = max(coat_health, HEALTHY_SCORE_MIN)
+    worst_health = min(body_health, coat_health)
+    if label == "正常" or worst_health >= HEALTHY_SCORE_MIN:
+        api_pattern = "健康"
+        overlay = None
+    elif worst_health > PATTERN_SCORE_MAX:
+        # Mid band: watch only — no 實寒／實熱／虛寒／虛熱 stickers.
+        api_pattern = "待觀察"
+        overlay = None
+    else:
+        api_pattern = meta["api_pattern"]
+        overlay = meta["overlay"]
     return {
         "label": label,
         "bias": meta["bias"],
         "meaning": reason,
-        "api_pattern": (
-            "健康"
-            if label == "正常" or min(body_health, coat_health) >= HEALTHY_SCORE_MIN
-            else meta["api_pattern"]
-        ),
+        "api_pattern": api_pattern,
         "overlay": overlay,
-        "patterns": meta["patterns"],
+        "patterns": meta["patterns"] if overlay else (),
         "targets": meta["targets"],
         "body_delta_e": round(body_de, 2),
         "coat_delta_e": round(coat_de, 2),
@@ -2458,15 +2467,16 @@ EYE_SUBREGION_MAP = {
 # Signed Δ vs Base_Lab / tissue normal (wired into classify_face_lab live path).
 FACE_LAB_THRESHOLDS = {
     "shi_re_dL": -8.0,
-    "shi_re_da": 6.0,
+    # Widened: mild cheek/lip redness must not mint 實熱 for near-healthy adults.
+    "shi_re_da": 7.5,
     "xu_re_dL_min": -1.0,
-    "xu_re_da_min": 4.5,
+    "xu_re_da_min": 5.5,
     "xu_re_da_max": 9.0,
     "shi_han_dL": -10.0,
     "shi_han_db": -6.0,
-    "shi_han_da": -4.5,
+    "shi_han_da": -6.0,
     "xu_han_dL": 5.0,
-    "xu_han_da": -4.0,
+    "xu_han_da": -5.5,
     "xu_han_db": -3.0,
     "path_db": -6.0,
     "path_L_max": 62.0,
@@ -2475,7 +2485,7 @@ FACE_LAB_THRESHOLDS = {
     "damp_db": 8.0,
     "damp_dS": -0.04,
     "damp_uneven": 6.0,
-    "sclera_heat_da": 6.0,
+    "sclera_heat_da": 7.5,
     "sclera_red_s": 0.32,
     "bloodshot_min": 0.025,
     "bloodshot_max": 0.42,
@@ -2515,7 +2525,7 @@ FACE_COLOR_CLASSES = (
         "look": "相機色域中性膚色",
         "hex": "#C4A8B0",
         "centroid": {"L": 70.0, "a_star": 7.5, "b_star": -8.0},
-        "delta_e_typical": (0.0, 6.5),
+        "delta_e_typical": (0.0, 8.0),
         "overlay": None,
         "patterns": (),
         "damp_family": None,
@@ -2528,7 +2538,7 @@ FACE_COLOR_CLASSES = (
         "look": "黃而鮮明如橘，油垢毛孔粗",
         "hex": "#C9A878",
         "centroid": {"L": 63.0, "a_star": 13.0, "b_star": 2.0},
-        "delta_e_typical": (8.0, 14.0),
+        "delta_e_typical": (10.0, 16.0),
         "overlay": DAMP_OVERLAY,
         "patterns": (("實證", 1.5), ("熱證", 1.2)),
         "damp_family": "濕熱",
@@ -5521,12 +5531,29 @@ def analyze_tongue_grid(
         float(20 - min(bianzheng["body_health"], bianzheng["coat_health"])),
         "coat" if bianzheng["label"] in ("濕症", "實熱") else "body",
     )
+    # When bianzheng is near-normal, don't let teaching-centroid ΔE + mild-disease
+    # severe_gate invent 1–3 organ scores (cowin.parts 562: 接近正常 but body hs=1).
+    tongue_gate = False if bianzheng.get("label") == "正常" else severe_gate
     body_color_health = apply_relative_color_scores(
-        body_blocks, ref=DELTA_E_REF, severe_gate=severe_gate
+        body_blocks, ref=DELTA_E_REF, severe_gate=tongue_gate
     )
     coat_color_health = apply_relative_color_scores(
-        coat_blocks, ref=TONGUE_COAT_DELTA_E_REF, severe_gate=severe_gate
+        coat_blocks, ref=TONGUE_COAT_DELTA_E_REF, severe_gate=tongue_gate
     )
+    if bianzheng.get("label") == "正常" or bianzheng.get("api_pattern") == "健康":
+        for block in body_blocks + coat_blocks:
+            # Uterus specialty blocks keep their own pathology; skip those.
+            if "uterus" in (block.get("organs") or []):
+                continue
+            block["health_score"] = max(
+                int(block.get("health_score") or 0), HEALTHY_SCORE_MIN
+            )
+            block["api_pattern"] = "健康"
+            block["class_label"] = "正常"
+        body_color_health["organ_scores"] = organ_scores_from_color_blocks(body_blocks)
+        body_color_health["organ_patterns"] = organ_patterns_from_color_blocks(body_blocks)
+        coat_color_health["organ_scores"] = organ_scores_from_color_blocks(coat_blocks)
+        coat_color_health["organ_patterns"] = organ_patterns_from_color_blocks(coat_blocks)
     body_by_label = {block["label"]: block for block in body_blocks}
     coat_by_label = {block["label"]: block for block in coat_blocks}
     for zone in zones:
