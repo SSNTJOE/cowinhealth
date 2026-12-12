@@ -2692,6 +2692,7 @@ function recipeQueryParams(country, options) {
   const offset = options && options.offset != null ? options.offset : 0;
   params.set("limit", String(limit));
   params.set("offset", String(Math.max(0, offset)));
+  if (options && options.fields) params.set("fields", String(options.fields));
   return params;
 }
 
@@ -2851,8 +2852,10 @@ async function loadRecipesForCountry(options) {
     }
   };
   try {
-    // First page fills the grid popup quickly; remaining pages append in the same call.
-    const first = await api("/api/recipes?" + recipeQueryParams(country, { limit: 80, offset: 0 }).toString());
+    // Slim list first (~20× smaller) so the grid paints while full detail hydrates.
+    const first = await api(
+      "/api/recipes?" + recipeQueryParams(country, { limit: 500, offset: 0, fields: "list" }).toString()
+    );
     if (seq !== recipeListSeq) return;
     recipeRows = first.recipes || [];
     syncCountryGrid();
@@ -2860,7 +2863,8 @@ async function loadRecipesForCountry(options) {
       let offset = (first.offset != null ? first.offset : 0) + recipeRows.length;
       while (true) {
         const more = await api(
-          "/api/recipes?" + recipeQueryParams(country, { limit: 80, offset }).toString()
+          "/api/recipes?" +
+            recipeQueryParams(country, { limit: 500, offset, fields: "list" }).toString()
         );
         if (seq !== recipeListSeq) return;
         const batch = more.recipes || [];
@@ -2870,6 +2874,38 @@ async function loadRecipesForCountry(options) {
         const next = (more.offset != null ? more.offset : offset) + batch.length;
         if (next <= offset || !batch.length) break;
         offset = next;
+      }
+    }
+    // Hydrate full rows (method/nutrients) using the filter-pick cache on the server.
+    const full = await api(
+      "/api/recipes?" + recipeQueryParams(country, { limit: 500, offset: 0, fields: "full" }).toString()
+    );
+    if (seq !== recipeListSeq) return;
+    const fullRows = full.recipes || [];
+    if (fullRows.length) {
+      const byId = new Map(fullRows.map((row) => [String(row.id), row]));
+      recipeRows = recipeRows.map((row) => byId.get(String(row.id)) || row);
+      if (full.has_more) {
+        let offset = (full.offset != null ? full.offset : 0) + fullRows.length;
+        while (true) {
+          const more = await api(
+            "/api/recipes?" +
+              recipeQueryParams(country, { limit: 500, offset, fields: "full" }).toString()
+          );
+          if (seq !== recipeListSeq) return;
+          const batch = more.recipes || [];
+          for (const row of batch) byId.set(String(row.id), row);
+          recipeRows = recipeRows.map((row) => byId.get(String(row.id)) || row);
+          if (!more.has_more) break;
+          const next = (more.offset != null ? more.offset : offset) + batch.length;
+          if (next <= offset || !batch.length) break;
+          offset = next;
+        }
+      }
+      // Append any full-only rows (should be rare).
+      const seen = new Set(recipeRows.map((row) => String(row.id)));
+      for (const row of byId.values()) {
+        if (!seen.has(String(row.id))) recipeRows.push(row);
       }
     }
   } finally {
