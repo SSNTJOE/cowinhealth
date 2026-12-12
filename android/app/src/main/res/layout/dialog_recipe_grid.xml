@@ -92,6 +92,22 @@
         android:imeOptions="actionDone"
         android:importantForAutofill="no" />
 
+    <TextView
+        android:id="@+id/recipeGridCategoryLabel"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:textSize="13sp"
+        android:textStyle="bold"
+        android:text="分類" />
+
+    <Spinner
+        android:id="@+id/recipeGridCategory"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:minHeight="44dp" />
+
     <Button
         android:id="@+id/recipeGridCreate"
         android:layout_width="match_parent"
