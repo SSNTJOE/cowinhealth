@@ -1113,13 +1113,13 @@ QUIET_HEALTH_FLOOR = 4
 HEALTHY_SCORE_MIN = 8
 # Cold/heat stickers only when health ≤ this (scores 5–7 stay 待觀察).
 PATTERN_SCORE_MAX = 4
-# Near-healthy face/tongue/coat → lift composite organ scores toward this target.
-HEALTHY_PROXIMITY_TARGET = 9
-# Blend weight at full lean (0–1); strengthened so mild HTN/GERD adults with
-# 基本色／接近正常／苔色中性 read healthier (was 0.6 → soft floor 7).
-HEALTHY_PROXIMITY_BLEND = 0.85
-# Soft floor when ≥2/3 modality votes lean healthy (does not invent missing organs).
-HEALTHY_PROXIMITY_SOFT_FLOOR = 8
+# Near-healthy face/tongue/coat → lift composites toward this target (not childlike 9–10).
+# Recalibrated 2026-12-12: all-9 was too high for mild 壯年 HTN/GERD/fatty liver.
+HEALTHY_PROXIMITY_TARGET = 8
+# Blend weight at full lean (0–1). Softer so mild disease ceilings still show.
+HEALTHY_PROXIMITY_BLEND = 0.45
+# Soft floor for organs NOT mapped by mild special disease (≥2/3 healthy votes).
+HEALTHY_PROXIMITY_SOFT_FLOOR = 7
 # Skip boost for an organ when its measured modality min is ≤ this AND a pathologic label exists.
 # Only used when face/tongue/coat are NOT near-healthy overall (sticker patterns alone
 # must not block the boost for mild 高血壓／胃病).
@@ -1128,6 +1128,21 @@ HEALTHY_PROXIMITY_PATHOLOGY_MAX = 4
 HEALTHY_PROXIMITY_LAB_DE_MAX = NORMAL_DELTA_E
 # Mid-band health_score still counts as near-healthy Lab/judgment proximity.
 HEALTHY_PROXIMITY_LAB_SCORE_MIN = 7
+# When bianzheng is 正常, soft modality health toward this (not full 8–10).
+NEAR_NORMAL_MODALITY_FLOOR = 7
+# Mild special-disease ceilings when modalities lean near-healthy (ballpark for
+# ~50yo 壯年: heart~7, kidney~6, liver~5, stomach~5). Min across conditions wins.
+MILD_DISEASE_ORGAN_CEILING: dict[str, dict[str, int]] = {
+    "高血壓": {"heart": 7, "kidney": 6, "liver": 6},
+    "心臟病": {"heart": 6, "lung": 7},
+    "胃病": {"stomach": 5, "spleen": 6},
+    "肝病": {"liver": 5, "gallbladder": 5, "spleen": 6},
+    "腎臟病": {"kidney": 5, "spleen": 6, "lung": 7, "heart": 6},
+    "糖尿病": {"spleen": 5, "lung": 6, "kidney": 5},
+    "肺病": {"lung": 5, "spleen": 6},
+    "痛風": {"spleen": 6, "kidney": 5},
+    "中風": {"liver": 5, "heart": 6, "kidney": 5},
+}
 # Whole-face YCrCb 實寒 (tightened vs older Cb≥126/Cr≤158 which hit ~75% cold).
 YCRCB_SHI_HAN_CB_MIN = 138.0
 YCRCB_SHI_HAN_CR_MAX = 148.0
@@ -1654,25 +1669,51 @@ def pathologic_organs_from_patterns(
     return out
 
 
+def mild_disease_organ_ceilings(
+    conditions: list[str] | tuple[str, ...] | None = None,
+) -> dict[str, int]:
+    """Per-organ mild ceilings from checked special diseases (min across labels)."""
+    ceilings: dict[str, int] = {}
+    for raw in conditions or ():
+        canon = canonicalize_condition_label(str(raw or ""))
+        if not canon:
+            text = str(raw or "").strip()
+            # Accept 脂肪肝 even when written as free text.
+            if "脂肪肝" in text or "fatty liver" in text.lower():
+                canon = "肝病"
+            else:
+                continue
+        for organ, cap in (MILD_DISEASE_ORGAN_CEILING.get(canon) or {}).items():
+            prev = ceilings.get(organ)
+            ceilings[organ] = int(cap) if prev is None else min(prev, int(cap))
+    return ceilings
+
+
 def apply_healthy_proximity_boost(
     scores: dict[str, int] | None,
     proximity: dict[str, Any] | None,
     *,
     source_maps: dict[str, dict[str, int] | None] | None = None,
     pathologic_organs: set[str] | None = None,
+    conditions: list[str] | tuple[str, ...] | None = None,
 ) -> tuple[dict[str, int], dict[str, Any]]:
     """Lift existing organ scores when modalities lean near-healthy.
 
     Never invents scores for organs with no sources. Real pathology stays low when
-    modalities do not lean near-healthy. Mild 高血壓／胃病 alone do not block the boost.
+    modalities do not lean near-healthy. Mild special diseases cap related organs
+    (e.g. 胃病→胃~5, 高血壓→心~7/腎~6, 肝病→肝~5) so a near-healthy 壯年 is
+    not painted all-9 / childlike healthy.
     """
+    disease_caps = mild_disease_organ_ceilings(conditions)
     meta: dict[str, Any] = {
         "applied": False,
         "lean_ratio": 0.0,
         "blend": HEALTHY_PROXIMITY_BLEND,
         "target": HEALTHY_PROXIMITY_TARGET,
         "soft_floor": HEALTHY_PROXIMITY_SOFT_FLOOR,
+        "disease_ceilings": dict(disease_caps),
         "boosted": [],
+        "capped_disease": [],
         "skipped_pathology": [],
     }
     if not scores:
@@ -1681,11 +1722,11 @@ def apply_healthy_proximity_boost(
     near_healthy = bool((proximity or {}).get("near_healthy"))
     meta["lean_ratio"] = round(lean_ratio, 3)
     meta["near_healthy"] = near_healthy
-    if lean_ratio < 0.34:
+    if lean_ratio < 0.34 and not disease_caps:
         # Less than roughly one healthy vote of three — leave scores unchanged.
         return {k: int(v) for k, v in scores.items()}, meta
 
-    blend = HEALTHY_PROXIMITY_BLEND * lean_ratio
+    blend = HEALTHY_PROXIMITY_BLEND * max(lean_ratio, 0.0)
     soft_floor = (
         HEALTHY_PROXIMITY_SOFT_FLOOR
         if lean_ratio >= (2.0 / 3.0)
@@ -1693,6 +1734,7 @@ def apply_healthy_proximity_boost(
     )
     out: dict[str, int] = {}
     boosted: list[str] = []
+    capped: list[str] = []
     skipped: list[str] = []
     for score_key, value in scores.items():
         if value is None:
@@ -1709,16 +1751,36 @@ def apply_healthy_proximity_boost(
             out[score_key] = curr
             skipped.append(score_key)
             continue
+
+        ceiling = disease_caps.get(organ_key) if near_healthy else None
+        if ceiling is not None:
+            # Mild disease: blend toward the ceiling (may pull down from over-boost).
+            pulled = curr + (float(ceiling) - curr) * max(blend, 0.55)
+            nxt = max(1, min(10, int(round(pulled))))
+            # Hard cap so proximity never leaves disease organs looking fully healthy.
+            nxt = min(nxt, int(ceiling))
+            # Keep a quiet floor unless raw was already below it.
+            if curr >= QUIET_HEALTH_FLOOR:
+                nxt = max(nxt, QUIET_HEALTH_FLOOR)
+            out[score_key] = nxt
+            if nxt != curr:
+                capped.append(score_key)
+            continue
+
+        if lean_ratio < 0.34:
+            out[score_key] = curr
+            continue
         lifted = curr + (HEALTHY_PROXIMITY_TARGET - curr) * blend
         if soft_floor is not None:
             lifted = max(lifted, float(soft_floor))
-        # Never lower; clamp 1–10. Disease floors re-applied by caller.
+        # Unaffected organs: never lower; clamp 1–10.
         nxt = max(curr, max(1, min(10, int(round(lifted)))))
         out[score_key] = nxt
         if nxt > curr:
             boosted.append(score_key)
-    meta["applied"] = bool(boosted)
+    meta["applied"] = bool(boosted or capped)
     meta["boosted"] = boosted
+    meta["capped_disease"] = capped
     meta["skipped_pathology"] = skipped
     meta["soft_floor_used"] = soft_floor
     return out, meta
@@ -1980,9 +2042,10 @@ def classify_tongue_bianzheng(
     )
     # Judgment-first: near-normal bianzheng must not keep 1–3 from teaching-centroid ΔE
     # (phone Lab offsets often show large ΔE while looking clinically normal).
+    # Soft to mid-high (7), not full healthy 8–10 — leaves room for mild-disease ceilings.
     if label == "正常":
-        body_health = max(body_health, HEALTHY_SCORE_MIN)
-        coat_health = max(coat_health, HEALTHY_SCORE_MIN)
+        body_health = max(body_health, NEAR_NORMAL_MODALITY_FLOOR)
+        coat_health = max(coat_health, NEAR_NORMAL_MODALITY_FLOOR)
     worst_health = min(body_health, coat_health)
     if label == "正常" or worst_health >= HEALTHY_SCORE_MIN:
         api_pattern = "健康"
@@ -5546,8 +5609,9 @@ def analyze_tongue_grid(
             if "uterus" in (block.get("organs") or []):
                 continue
             block["health_score"] = max(
-                int(block.get("health_score") or 0), HEALTHY_SCORE_MIN
+                int(block.get("health_score") or 0), NEAR_NORMAL_MODALITY_FLOOR
             )
+            # Keep api healthy so stickers stay off; numeric floor is mid-high only.
             block["api_pattern"] = "健康"
             block["class_label"] = "正常"
         body_color_health["organ_scores"] = organ_scores_from_color_blocks(body_blocks)
@@ -6600,6 +6664,7 @@ def analyze_session(
         healthy_proximity,
         source_maps=source_maps,
         pathologic_organs=pathologic_for_boost,
+        conditions=conditions,
     )
     scores = clamp_score_map_for_conditions(
         scores,

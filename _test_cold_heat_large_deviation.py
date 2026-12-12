@@ -67,8 +67,9 @@ def main() -> None:
     )
     expect(bz["label"] == "正常", f"near-pink tongue label got {bz}")
     expect(bz["api_pattern"] == "健康", f"api got {bz['api_pattern']}")
-    expect(bz["body_health"] >= HEALTHY_SCORE_MIN, f"body_health got {bz['body_health']}")
-    expect(bz["coat_health"] >= HEALTHY_SCORE_MIN, f"coat_health got {bz['coat_health']}")
+    # Soft mid-high floor (7), not full childlike 8–10.
+    expect(bz["body_health"] >= 7, f"body_health got {bz['body_health']}")
+    expect(bz["coat_health"] >= 7, f"coat_health got {bz['coat_health']}")
     expect(bz["overlay"] is None, "no cold/heat overlay on normal")
 
     # Mild ischemic (da≈-6) must NOT mint 虛寒 anymore.
