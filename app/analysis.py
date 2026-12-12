@@ -1158,16 +1158,27 @@ MENOPAUSE_SOFT_PATTERNS: dict[str, str] = {
     "liver": "實證熱證",  # 肝實熱 soft
     "lung": "虛證寒證",  # 肺虛寒 / dry skin
 }
-# Taiwan HPA BMI: ≥24 過重, ≥27 輕度肥胖 → fatty-liver teaching risk on liver.
-BMI_FATTY_LIVER_RISK = 24.0
-BMI_FATTY_LIVER_HIGH = 27.0
-BMI_FATTY_LIVER_CEILING: dict[str, int] = {
-    "liver": 5,
-    "gallbladder": 6,
+# Taiwan HPA BMI fatty-liver teaching risk — same cutoffs for male and female.
+# ≥24 過重 risk on; ≥27 obesity risk rises sharply; ≥30 ~80–85% fatty-liver probability.
+BMI_FATTY_LIVER_OVERWEIGHT = 24.0
+BMI_FATTY_LIVER_OBESE = 27.0
+BMI_FATTY_LIVER_SEVERE = 30.0
+# Soft-caps escalate by tier (liver primary; gallbladder tracks mildly).
+BMI_FATTY_LIVER_TIER_CAPS: dict[str, dict[str, int]] = {
+    "overweight": {"liver": 5, "gallbladder": 6},  # ≥24
+    "obese": {"liver": 4, "gallbladder": 5},  # ≥27
+    "severe": {"liver": 3, "gallbladder": 4},  # ≥30 ~80–85%
 }
-BMI_FATTY_LIVER_SOFT_PATTERNS: dict[str, str] = {
-    "liver": "濕熱證",
+BMI_FATTY_LIVER_TIER_SOFT: dict[str, dict[str, str]] = {
+    "overweight": {"liver": "濕熱證"},
+    "obese": {"liver": "濕熱證"},
+    "severe": {"liver": "濕熱證"},
 }
+# Back-compat aliases used by older tests / callers.
+BMI_FATTY_LIVER_RISK = BMI_FATTY_LIVER_OVERWEIGHT
+BMI_FATTY_LIVER_HIGH = BMI_FATTY_LIVER_OBESE
+BMI_FATTY_LIVER_CEILING = BMI_FATTY_LIVER_TIER_CAPS["overweight"]
+BMI_FATTY_LIVER_SOFT_PATTERNS = BMI_FATTY_LIVER_TIER_SOFT["overweight"]
 # Whole-face YCrCb 實寒 (tightened vs older Cb≥126/Cr≤158 which hit ~75% cold).
 YCRCB_SHI_HAN_CB_MIN = 138.0
 YCRCB_SHI_HAN_CR_MAX = 148.0
@@ -1762,13 +1773,23 @@ def assess_profile_tcm_context(
     """Age/BMI teaching context for soft ceilings + soft cold/heat patterns.
 
     Menopause band (女 45–55 / 男 40–55): 腎虛本位, soft 肝實熱 + 肺虛寒.
-    BMI ≥24 (Taiwan 過重): fatty-liver risk soft-caps liver (and gallbladder).
+    BMI (same M/F, Taiwan HPA): ≥24 過重 fatty-liver risk; ≥27 obesity risk
+    rises sharply; ≥30 ~80–85% fatty-liver probability — soft-cap liver/pattern.
     Merged with mild special-disease ceilings (min wins). Never forces all-9.
     """
     bmi = compute_bmi_value(height_cm, weight_kg)
     menopause = in_menopause_age_band(age, female=female)
-    fatty_risk = bmi is not None and bmi >= BMI_FATTY_LIVER_RISK
-    fatty_high = bmi is not None and bmi >= BMI_FATTY_LIVER_HIGH
+    fatty_tier: str | None = None
+    if bmi is not None:
+        if bmi >= BMI_FATTY_LIVER_SEVERE:
+            fatty_tier = "severe"
+        elif bmi >= BMI_FATTY_LIVER_OBESE:
+            fatty_tier = "obese"
+        elif bmi >= BMI_FATTY_LIVER_OVERWEIGHT:
+            fatty_tier = "overweight"
+    fatty_risk = fatty_tier is not None
+    fatty_high = fatty_tier in ("obese", "severe")
+    fatty_severe = fatty_tier == "severe"
 
     profile_caps: dict[str, int] = {}
     soft_patterns: dict[str, str] = {}
@@ -1781,14 +1802,17 @@ def assess_profile_tcm_context(
         lo, hi = MENOPAUSE_AGE_FEMALE if female else MENOPAUSE_AGE_MALE
         reasons.append(f"{sex_zh}{lo}–{hi}歲更年期帶→腎虛本位（可兼肝實熱／肺虛寒）")
 
-    if fatty_risk:
-        liver_caps = dict(BMI_FATTY_LIVER_CEILING)
-        if fatty_high:
-            liver_caps["liver"] = min(int(liver_caps.get("liver", 5)), 4)
+    if fatty_tier:
+        liver_caps = dict(BMI_FATTY_LIVER_TIER_CAPS[fatty_tier])
         profile_caps = _merge_organ_ceilings(profile_caps, liver_caps)
-        soft_patterns.update(BMI_FATTY_LIVER_SOFT_PATTERNS)
-        tag = "輕度肥胖+" if fatty_high else "過重"
-        reasons.append(f"BMI {bmi}（{tag}）→脂肪肝風險調肝")
+        soft_patterns.update(BMI_FATTY_LIVER_TIER_SOFT[fatty_tier])
+        if fatty_tier == "severe":
+            tag = "肥胖BMI≥30｜脂肪肝機率約80–85%"
+        elif fatty_tier == "obese":
+            tag = "輕度肥胖BMI≥27｜脂肪肝風險明顯升高"
+        else:
+            tag = "過重BMI≥24｜脂肪肝風險"
+        reasons.append(f"BMI {bmi}（{tag}）→調肝")
 
     disease_caps = mild_disease_organ_ceilings(conditions)
     ceilings = _merge_organ_ceilings(disease_caps, profile_caps)
@@ -1807,6 +1831,8 @@ def assess_profile_tcm_context(
         "menopause_band": menopause,
         "fatty_liver_risk": fatty_risk,
         "fatty_liver_high": fatty_high,
+        "fatty_liver_severe": fatty_severe,
+        "fatty_liver_tier": fatty_tier,
         "disease_ceilings": disease_caps,
         "profile_ceilings": profile_caps,
         "ceilings": ceilings,
@@ -1903,6 +1929,9 @@ def apply_healthy_proximity_boost(
                 "bmi",
                 "menopause_band",
                 "fatty_liver_risk",
+                "fatty_liver_high",
+                "fatty_liver_severe",
+                "fatty_liver_tier",
                 "reasons",
             )
         }

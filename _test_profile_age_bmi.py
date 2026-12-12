@@ -32,8 +32,9 @@ def main() -> None:
     )
     expect(ctx["menopause_band"] is True, f"menopause {ctx}")
     expect(ctx["fatty_liver_risk"] is True, f"fatty risk BMI24.5 {ctx}")
+    expect(ctx["fatty_liver_tier"] == "overweight", f"tier {ctx}")
     expect(ctx["bmi"] == 24.5, f"bmi {ctx}")
-    # Menopause kidney 5 + HTN kidney 6 → 5; BMI liver 5; HTN heart 7
+    # Menopause kidney 5 + HTN kidney 6 → 5; BMI≥24 liver 5; HTN heart 7
     expect(ctx["ceilings"].get("kidney") == 5, f"腎虛本位 ceiling {ctx['ceilings']}")
     expect(ctx["ceilings"].get("liver") == 5, f"liver BMI+meno {ctx['ceilings']}")
     expect(ctx["ceilings"].get("lung") == 6, f"肺虛寒 ceiling {ctx['ceilings']}")
@@ -41,6 +42,26 @@ def main() -> None:
     expect(ctx["soft_patterns"].get("kidney") == "虛證寒證", f"soft kidney {ctx}")
     expect(ctx["soft_patterns"].get("liver") in ("實證熱證", "濕熱證"), f"soft liver {ctx}")
     expect(ctx["soft_patterns"].get("lung") == "虛證寒證", f"soft lung {ctx}")
+
+    # BMI tiers same for M/F — escalating liver soft-caps.
+    t24 = assess_profile_tcm_context(age=30, female=True, height_cm=160, weight_kg=62)
+    # 62/(1.6^2)=24.2
+    expect(t24["fatty_liver_tier"] == "overweight", f"≥24 tier {t24}")
+    expect(t24["ceilings"].get("liver") == 5, f"≥24 liver≤5 {t24}")
+
+    t27 = assess_profile_tcm_context(age=30, female=False, height_cm=170, weight_kg=80)
+    # 80/(1.7^2)≈27.7
+    expect(t27["bmi"] is not None and t27["bmi"] >= 27, f"bmi27 {t27}")
+    expect(t27["fatty_liver_tier"] == "obese", f"≥27 tier {t27}")
+    expect(t27["ceilings"].get("liver") == 4, f"≥27 liver≤4 {t27}")
+    expect(t27["fatty_liver_high"] is True, "obese high flag")
+
+    t30 = assess_profile_tcm_context(age=30, female=True, height_cm=160, weight_kg=80)
+    # 80/(1.6^2)=31.25
+    expect(t30["fatty_liver_tier"] == "severe", f"≥30 tier {t30}")
+    expect(t30["ceilings"].get("liver") == 3, f"≥30 liver≤3 {t30}")
+    expect(t30["fatty_liver_severe"] is True, "severe flag")
+    expect("80–85%" in " ".join(t30["reasons"]), f"probability note {t30['reasons']}")
 
     prox = {
         "lean_ratio": 1.0,
