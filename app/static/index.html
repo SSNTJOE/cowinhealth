@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Health-ing</title>
-  <link rel="stylesheet" href="/static/styles.css?v=salt-kelp-cap1" />
+  <link rel="stylesheet" href="/static/styles.css?v=web-country-popup1" />
 </head>
 <body>
   <div class="wrap">
@@ -391,8 +391,11 @@
         <button type="button" id="recipe-grid-close" class="ghost" data-i18n="recipeGridClose">關閉</button>
       </div>
       <input id="recipe-grid-filter" type="search" autocomplete="off" data-i18n-placeholder="recipeGridFilter" placeholder="篩選食譜" />
-      <div id="recipe-grid" class="recipe-grid" role="listbox" aria-labelledby="recipe-grid-title"></div>
-      <p id="recipe-grid-empty" class="note" hidden data-i18n="recipeGridEmpty">沒有符合的食譜</p>
+      <!-- Frame + centered overlay: matches App so loading/empty is not a thin line under blank scroll space. -->
+      <div class="recipe-grid-frame">
+        <div id="recipe-grid" class="recipe-grid" role="listbox" aria-labelledby="recipe-grid-title"></div>
+        <p id="recipe-grid-empty" class="recipe-grid-status" hidden data-i18n="recipeGridEmpty">沒有符合的食譜</p>
+      </div>
       <div class="recipe-grid-create">
         <p class="note" data-i18n="recipeGridMissingHint">沒有想要的食譜？在下方輸入名稱後建立。</p>
         <div class="recipe-grid-create-row">
@@ -413,7 +416,7 @@
   </dialog>
 
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
-  <script src="/static/common.js?v=salt-kelp-cap1"></script>
-  <script src="/static/app.js?v=salt-kelp-cap1"></script>
+  <script src="/static/common.js?v=web-country-popup1"></script>
+  <script src="/static/app.js?v=web-country-popup1"></script>
 </body>
 </html>
