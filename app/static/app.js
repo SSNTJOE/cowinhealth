@@ -1984,6 +1984,8 @@ function applyRecipeCountry(row) {
   if (!countryInput) return;
   const country = String(row.country).trim();
   if (!country) return;
+  // Programmatic fill does not fire `input`, so onRecipeCountryChosen does not run —
+  // keep it that way: never open the recipe grid from recipe-match country fill.
   countryInput.value = country;
   if (!countryNames.includes(country)) countryNames = countryNames.concat([country]);
 }
@@ -2075,7 +2077,8 @@ function renderDietSafeRecipes(rows) {
         ensureRecipeFromInput({ forceCreate: false }).catch(() => {});
       }
       if (country) {
-        loadRecipesForCountry({ keepSelection: true, preserveTyped: name }).catch(() => {});
+        // Diet-safe chip pick fills country+dish; do not open the country grid.
+        loadRecipesForCountry({ keepSelection: true, preserveTyped: name, openGrid: false }).catch(() => {});
       }
     });
   });
@@ -2507,7 +2510,8 @@ async function ensureRecipeFromInput(options) {
       if (resolvedCountry && !countryNames.includes(resolvedCountry)) {
         countryNames = countryNames.concat([resolvedCountry]);
       }
-      await loadRecipesForCountry({ keepSelection: true, preserveTyped: plain });
+      // Catalog country fill/correction: reload quietly (no grid popup).
+      await loadRecipesForCountry({ keepSelection: true, preserveTyped: plain, openGrid: false });
     } else if (created) {
       recipeRows = [created].concat(recipeRows.filter((item) => String(item.id) !== String(created.id)));
     }
@@ -2633,10 +2637,12 @@ async function loadRecipeCountries() {
 
 async function refreshRecipeChoices(options) {
   const keepSelection = Boolean(options && options.keepSelection);
+  // Background refresh (camera/result/language/login) must never open the grid.
+  // If the dialog is already open, loadRecipesForCountry will refresh cells only.
   await loadRecipeCountries();
   const countryInput = document.getElementById("recipe-country");
   if (countryInput && countryNames.includes(countryInput.value.trim())) {
-    await loadRecipesForCountry({ keepSelection });
+    await loadRecipesForCountry({ keepSelection, openGrid: false });
     return;
   }
   const pick = document.getElementById("recipe-name");
@@ -2721,11 +2727,18 @@ async function loadRecipesForCountry(options) {
     }
     return;
   }
-  const openCountryGrid = () => {
+  // openGrid is opt-in for explicit country user select only.
+  // Never open solely because recipeGridWanted stuck true after a failed show /
+  // background refresh (camera, language, record load, programmatic country fill).
+  const wantOpenGrid = Boolean(options && options.openGrid);
+  const syncCountryGrid = () => {
     closeCombo(pick, list);
     const dialog = recipeGridDialogEl();
-    if (dialog && dialog.open) refreshRecipeGridDialog();
-    else if ((options && options.openGrid) || recipeGridWanted) {
+    if (dialog && dialog.open) {
+      refreshRecipeGridDialog();
+      return;
+    }
+    if (wantOpenGrid && recipeGridWanted) {
       openRecipeGridDialog({ keepFilter: true, keepCreateName: true });
     }
   };
@@ -2734,7 +2747,7 @@ async function loadRecipesForCountry(options) {
     const first = await api("/api/recipes?" + recipeQueryParams(country, { limit: 80, offset: 0 }).toString());
     if (seq !== recipeListSeq) return;
     recipeRows = first.recipes || [];
-    openCountryGrid();
+    syncCountryGrid();
     if (first.has_more) {
       let offset = (first.offset != null ? first.offset : 0) + recipeRows.length;
       while (true) {
@@ -2744,7 +2757,7 @@ async function loadRecipesForCountry(options) {
         if (seq !== recipeListSeq) return;
         const batch = more.recipes || [];
         recipeRows = recipeRows.concat(batch);
-        openCountryGrid();
+        syncCountryGrid();
         if (!more.has_more) break;
         const next = (more.offset != null ? more.offset : offset) + batch.length;
         if (next <= offset || !batch.length) break;
@@ -2754,7 +2767,7 @@ async function loadRecipesForCountry(options) {
   } finally {
     if (seq === recipeListSeq) {
       recipeListLoading = false;
-      if (recipeGridWanted) openCountryGrid();
+      syncCountryGrid();
     }
   }
   if (seq !== recipeListSeq) return;
@@ -2815,7 +2828,8 @@ function onRecipeCountryChosen() {
 async function reloadRecipesForLanguage() {
   const countryInput = document.getElementById("recipe-country");
   if (countryInput && countryNames.includes(countryInput.value.trim())) {
-    await loadRecipesForCountry({ keepSelection: true });
+    // Language switch reloads labels only — do not open the recipe grid.
+    await loadRecipesForCountry({ keepSelection: true, openGrid: false });
     return;
   }
   const pick = document.getElementById("recipe-name");

@@ -111,6 +111,11 @@ class MainActivity : AppCompatActivity() {
     /** Country recipe multi-column picker (replaces single-row dropdown after country select). */
     private var recipeGridDialog: AlertDialog? = null
     private var recipeGridFilterQuery = ""
+    /**
+     * When true, recipeCountry TextWatcher skips reload/grid open.
+     * Used for programmatic fills (recipe lookup, catalog country correction).
+     */
+    private var suppressCountryRecipeReload = false
     private var lastScoresJson = ""
     private var lastPatternsJson = ""
     private var judgmentReady = false
@@ -2572,13 +2577,14 @@ class MainActivity : AppCompatActivity() {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(s: Editable?) {
+                if (suppressCountryRecipeReload) return
                 val name = s?.toString()?.trim().orEmpty()
                 if (name.isEmpty()) {
                     (binding.recipeCountry.adapter as? ArrayAdapter<*>)?.filter?.filter("")
                 }
                 if (name == loadedCountry && name.isNotEmpty()) return
                 if (name in countryNames) {
-                    // Country changed: clear prior dish and reload this country's recipes.
+                    // Explicit user country pick: clear prior dish, reload, open grid.
                     cancelRecipeDebounce()
                     recipeNameSearchGen += 1
                     selectedRecipeId = -1
@@ -2661,6 +2667,28 @@ class MainActivity : AppCompatActivity() {
         binding.recipePick.isCursorVisible = true
     }
 
+    /**
+     * Programmatic country fill (recipe match / catalog correction).
+     * Never opens the recipe grid — only explicit user country edits do.
+     */
+    private fun setRecipeCountryProgrammatically(country: String) {
+        val name = country.trim()
+        if (name.isEmpty()) return
+        if (name !in countryNames) {
+            countryNames = listOf(name) + countryNames
+            bindSearch(binding.recipeCountry, countryNames, prefix = true)
+        }
+        suppressCountryRecipeReload = true
+        try {
+            loadedCountry = name
+            if (binding.recipeCountry.text?.toString()?.trim() != name) {
+                binding.recipeCountry.setText(name, false)
+            }
+        } finally {
+            suppressCountryRecipeReload = false
+        }
+    }
+
     /** User picked a dropdown row (possibly `name（country）` from global search). */
     private fun applyRecipePickSelection(label: String) {
         val row = recipeRows.firstOrNull { recipeLabelWithCountry(it) == label }
@@ -2673,14 +2701,9 @@ class MainActivity : AppCompatActivity() {
         selectedRecipeId = row.optInt("id", -1)
         val country = row.optString("country").trim()
         val base = recipeLabel(row)
-        // Explicit pick may fill country; set loadedCountry first so the watcher does not reload.
+        // Dish pick may fill country — do not treat that as a country-select grid open.
         if (country.isNotEmpty() && selectedCountry().isEmpty()) {
-            if (country !in countryNames) {
-                countryNames = listOf(country) + countryNames
-                bindSearch(binding.recipeCountry, countryNames, prefix = true)
-            }
-            loadedCountry = country
-            binding.recipeCountry.setText(country, false)
+            setRecipeCountryProgrammatically(country)
         }
         binding.recipePick.setText(base, false)
         showRecipeDetail(base)
@@ -3462,13 +3485,20 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread {
                 bindSearch(binding.recipeCountry, names, prefix = true)
                 if (currentCountry.isNotEmpty() && currentCountry !in names) {
-                    loadedCountry = ""
-                    selectedRecipeId = -1
-                    recipeRows = emptyList()
-                    binding.recipeCountry.setText("", false)
-                    binding.recipePick.setText("", false)
-                    bindSearch(binding.recipePick, emptyList(), revealAll = true)
-                    binding.recipeDetail.text = ""
+                    // Country list rebind dropped this value — clear quietly (no grid).
+                    suppressCountryRecipeReload = true
+                    try {
+                        loadedCountry = ""
+                        selectedRecipeId = -1
+                        recipeRows = emptyList()
+                        dismissRecipeGridDialog()
+                        binding.recipeCountry.setText("", false)
+                        binding.recipePick.setText("", false)
+                        bindSearch(binding.recipePick, emptyList(), revealAll = true)
+                        binding.recipeDetail.text = ""
+                    } finally {
+                        suppressCountryRecipeReload = false
+                    }
                 }
             }
             names
@@ -3663,15 +3693,16 @@ class MainActivity : AppCompatActivity() {
                         binding.recipeCountry.text?.toString()?.trim().orEmpty()
                     }
                     if (resolvedCountry.isNotEmpty()) {
-                        if (resolvedCountry !in countryNames) {
-                            countryNames = listOf(resolvedCountry) + countryNames
-                            bindSearch(binding.recipeCountry, countryNames, prefix = true)
-                        }
-                        binding.recipeCountry.setText(resolvedCountry, false)
-                        loadedCountry = resolvedCountry
-                        // Wrong-country → catalog hit: reload that country's full list.
+                        // Catalog may fill/correct country — never open the grid here.
+                        setRecipeCountryProgrammatically(resolvedCountry)
+                        // Wrong-country → catalog hit: reload list quietly (no grid popup).
                         if (countryCorrected) {
-                            requestRecipes(resolvedCountry, keepSelection = true, preserveTypedName = true)
+                            requestRecipes(
+                                resolvedCountry,
+                                keepSelection = true,
+                                preserveTypedName = true,
+                                openGrid = false,
+                            )
                         }
                     }
                     // Merge created row into local list so detail can render immediately.
@@ -3712,7 +3743,7 @@ class MainActivity : AppCompatActivity() {
         countryName: String,
         keepSelection: Boolean = false,
         preserveTypedName: Boolean = false,
-        openGrid: Boolean = true
+        openGrid: Boolean = false
     ) {
         if (countryName.isBlank()) return
         val keepId = if (keepSelection) selectedRecipeId else -1
@@ -3736,6 +3767,7 @@ class MainActivity : AppCompatActivity() {
         ensureRecipePickEditable()
         bindSearch(binding.recipePick, emptyList(), revealAll = true)
         showRecipeListLoadingStatus()
+        // openGrid only for explicit user country selection (watcher / revealRecipeList).
         if (openGrid) {
             showRecipeGridDialog()
             refreshRecipeGridDialog()
@@ -3753,7 +3785,7 @@ class MainActivity : AppCompatActivity() {
         byBody: Boolean,
         typedName: String = "",
         preserveTypedName: Boolean = false,
-        openGrid: Boolean = true
+        openGrid: Boolean = false
     ) {
         if (countryName.isBlank()) return
         try {
@@ -3959,12 +3991,7 @@ class MainActivity : AppCompatActivity() {
                     // Fill country when a typed dish resolves (without opening the country grid).
                     val hitCountry = exact.optString("country").trim()
                     if (hitCountry.isNotEmpty() && selectedCountry().isEmpty()) {
-                        if (hitCountry !in countryNames) {
-                            countryNames = listOf(hitCountry) + countryNames
-                            bindSearch(binding.recipeCountry, countryNames, prefix = true)
-                        }
-                        loadedCountry = hitCountry
-                        binding.recipeCountry.setText(hitCountry, false)
+                        setRecipeCountryProgrammatically(hitCountry)
                     }
                     showRecipeDetail(recipeLabel(exact))
                     if (rows.size > 1 && selectedCountry().isEmpty()) {
@@ -3978,6 +4005,7 @@ class MainActivity : AppCompatActivity() {
                 // Leave recipePick alone — setText(plain) fought delete/retype and stuck the field.
                 if (rows.isNotEmpty()) {
                     if (!recipeEnsureBusy) binding.recipeDetail.text = ""
+                    // No country yet: show name-search dropdown only (never the country grid).
                     binding.recipePick.post { revealRecipeList() }
                 } else if (!recipeEnsureBusy) {
                     showRecipeCreateHint()
