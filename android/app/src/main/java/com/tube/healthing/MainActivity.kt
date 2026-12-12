@@ -133,6 +133,8 @@ class MainActivity : AppCompatActivity() {
     private var cameraProvider: ProcessCameraProvider? = null
     private var startingCamera = false
     private var cameraBindGeneration = 0
+    /** True only while user armed a shoot preview; false after capture or when idle. */
+    private var cameraWanted = false
     private var flagAllergyOptions: List<String> = emptyList()
     private val stepsReader by lazy { StepsReader(this, prefs) }
     private var pendingStepsAction: String? = null
@@ -151,7 +153,14 @@ class MainActivity : AppCompatActivity() {
 
     private val permission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { granted -> if (granted) startCamera() }
+    ) { granted ->
+        if (granted) {
+            if (cameraWanted) startCamera()
+        } else {
+            cameraWanted = false
+            Toast.makeText(this, "需要相機權限才能拍攝", Toast.LENGTH_LONG).show()
+        }
+    }
 
     private val locationPermission = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -289,7 +298,9 @@ class MainActivity : AppCompatActivity() {
         binding.shotTongue.setOnClickListener { captureAligned("tongue") }
         binding.shotStool.setOnClickListener { captureAligned("stool") }
         binding.shotUrine.setOnClickListener { captureAligned("urine") }
-        showAlign("face")
+        // Guides only — do not open camera until a shoot button is pressed.
+        alignKind = CameraFacing.FACE
+        applyAlignGuides(alignKind)
         binding.faceDetailToggle.setOnClickListener {
             faceDetailExpanded = !faceDetailExpanded
             applyFaceTongueDetailVisibility()
@@ -312,17 +323,14 @@ class MainActivity : AppCompatActivity() {
         }
         // Show bundled 臟腑圖 immediately (server media is optional overlay source).
         loadBodyImage()
-
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
-            != PackageManager.PERMISSION_GRANTED
-        ) {
-            permission.launch(Manifest.permission.CAMERA)
-        }
+        // Camera permission is requested on first shoot press, not on enter.
     }
 
     override fun onResume() {
         super.onResume()
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
+        // Restore preview only if user already armed a shoot session.
+        if (cameraWanted &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
             == PackageManager.PERMISSION_GRANTED
         ) {
             startCamera()
@@ -335,6 +343,18 @@ class MainActivity : AppCompatActivity() {
         cameraProvider?.unbindAll()
         imageCapture = null
         super.onPause()
+    }
+
+    /** Release preview after a successful capture (or when user is idle). */
+    private fun stopCameraSession() {
+        cameraWanted = false
+        cameraBindGeneration += 1
+        startingCamera = false
+        try {
+            cameraProvider?.unbindAll()
+        } catch (_: Exception) {
+        }
+        imageCapture = null
     }
 
     private fun ensureLoginFieldsEditable() {
@@ -927,8 +947,8 @@ class MainActivity : AppCompatActivity() {
         applyAlignGuides(alignKind)
         val facingChanged = previousFacing != CameraFacing.facingString(this, alignKind)
         val kindChanged = previousKind != alignKind
-        // Always rebind when mode or lens changes, and when preview was never bound
-        // (first face/tongue after launch must open front without a prior rear bind).
+        cameraWanted = true
+        // Rebind when mode/lens changes, or when preview was never bound / was released.
         if (facingChanged || kindChanged || imageCapture == null) {
             startCamera()
         }
@@ -969,7 +989,18 @@ class MainActivity : AppCompatActivity() {
 
     private fun captureAligned(kind: String) {
         val mode = CameraFacing.normalize(kind)
-        if (alignKind != mode) {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            cameraWanted = true
+            alignKind = mode
+            applyAlignGuides(mode)
+            permission.launch(Manifest.permission.CAMERA)
+            Toast.makeText(this, t("alignReadyGeneric"), Toast.LENGTH_SHORT).show()
+            return
+        }
+        // First press (or after prior capture closed the session): open/align only.
+        if (alignKind != mode || imageCapture == null || !cameraWanted) {
             showAlign(mode)
             val message = when (mode) {
                 CameraFacing.FACE -> t("alignReadyFace")
@@ -987,6 +1018,7 @@ class MainActivity : AppCompatActivity() {
     private fun capture(kind: String) {
         val mode = CameraFacing.normalize(kind)
         val capture = imageCapture ?: run {
+            cameraWanted = true
             startCamera()
             val lens = if (CameraFacing.isFront(this, mode)) "前置" else "後置"
             Toast.makeText(this, "鏡頭啟動中（$mode 用${lens}鏡頭），請稍候再按一次", Toast.LENGTH_SHORT).show()
@@ -1034,6 +1066,8 @@ class MainActivity : AppCompatActivity() {
                             Thread { submitCircleShot(mode, file) }.start()
                         }
                     }
+                    // Close preview after capture; next shoot press re-opens.
+                    runOnUiThread { stopCameraSession() }
                 }
                 override fun onError(exception: ImageCaptureException) {
                     runOnUiThread { Toast.makeText(this@MainActivity, exception.message, Toast.LENGTH_LONG).show() }
