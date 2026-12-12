@@ -9,32 +9,50 @@ Detail/list APIs: `COALESCE(NULLIF(tr.col,''), zh baseline)`.
 - SQL: `sql/recipe_translations.sql`
 - Ensured at runtime by `ensure_label_tables()` / shared catalog bootstrap
 
-## Qwen backfill
+## Cost-saving Qwen pack (HIRE-95)
+
+Realtime path (preferred while free quota / flex pricing helps):
 
 ```powershell
-cd C:\Tube\Health-ing
-# Put key only in local .env (gitignored) — never commit
-# QWEN_API_KEY=...          # or DASHSCOPE_API_KEY=...
-# Optional: QWEN_MODEL=qwen3.7-flash   # default hardcode; plus only if you override
-# Optional: QWEN_API_BASE=https://dashscope-intl.aliyuncs.com/compatible-mode/v1
-#   China region: https://dashscope.aliyuncs.com/compatible-mode/v1
+cd C:\Tube\Health-ing-recipe-grid   # tip with .env
+# QWEN_API_KEY=...   QWEN_MODEL=qwen3.7-flash
 
-python scripts/translate_recipes.py --lang en --limit 20 --dry-run
-python scripts/translate_recipes.py --lang en --batch-size 10 --limit 200
-python scripts/translate_recipes.py --lang ja --batch-size 10 --limit 200
-python scripts/translate_recipes.py --lang ko --batch-size 10 --limit 200
+python scripts/translate_recipes.py --status
+python scripts/translate_recipes.py --dry-run --limit 16
+python scripts/translate_recipes.py --pack-size 8 --limit 80
+# Resume from last id:
+python scripts/translate_recipes.py --after-id 12345 --pack-size 8 --limit 80
+# Continual loop:
+python scripts/_backfill_loop.py
 ```
 
-- OpenAI-compatible `POST …/chat/completions` + `Authorization: Bearer`
-- Model: `QWEN_MODEL` / `DASHSCOPE_MODEL` or **`qwen3.7-flash`** (default)
-- If env overrides to plus and HTTP 403 (free exhausted): sticky fail over to **`qwen3.7-flash`** — leave Free Quota Only **enabled** in console
-- `temperature=0.2`, `response_format=json_object`
-- `service_tier=flex` (0.8× on supporting gateways); request timeout 660s
-- On HTTP 429: exponential backoff 5–10s then retry
-- `enable_thinking=false` (required for non-streaming Qwen3 on DashScope; always sent)
-- Resume-safe: `NOT EXISTS` on `(recipe_id, lang)`
-- BackgroundTasks on `POST /api/recipes/create|ensure` also fill empty langs when key present
+Rules implemented in `app/recipe_translate.py`:
+
+1. **Fixed identical `SYSTEM_PROMPT`** as `role=system` every call (DashScope prefix cache)
+2. **Pack 5–10 recipes** per request; short keys `id/t/r/m/b/x/a/n`; remap in Python
+3. **One call → en + ja + ko**
+4. **`enable_thinking=false`** + **`thinking_budget=0`**
+5. Realtime `chat/completions` + `service_tier=flex` first
+6. **Resume** by `recipe_id` (`--after-id`) + **per-item solo retry** when a pack item is missing/bad
+
+Also fills `name_en` when it looks like an expand placeholder (`generic …`, cuisine prefixes, etc.).
+
+### Optional Batch API (after free quota)
+
+Export JSONL (does not submit):
+
+```powershell
+python scripts/translate_recipes.py --export-jsonl logs/qwen-batch.jsonl --export-jsonl-only --limit 2000 --pack-size 8
+```
+
+Upload/process via DashScope Batch (OpenAI-compatible batch) console/API, then apply results offline. Keep ensure/create on realtime BackgroundTasks.
+
+## Legacy one-lang mode
+
+```powershell
+python scripts/translate_recipes.py --legacy-lang en --limit 20 --dry-run
+```
 
 ## Blocker (without key)
 
-If `QWEN_API_KEY` / `DASHSCOPE_API_KEY` is missing: create/ensure still succeed; batch script forces dry-run; `recipe_translations` stays empty → en/ja/ko detail bodies fall back to zh + `body_still_zh` note. Titles still follow `name_*`.
+If `QWEN_API_KEY` / `DASHSCOPE_API_KEY` is missing: create/ensure still succeed; pack script forces dry-run; bodies fall back to zh. Titles still follow `name_*`.
