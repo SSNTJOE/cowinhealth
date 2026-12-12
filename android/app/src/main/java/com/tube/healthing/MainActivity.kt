@@ -115,7 +115,11 @@ class MainActivity : AppCompatActivity() {
     private var recipeEnsureRunnable: Runnable? = null
     /** Country recipe multi-column picker (replaces single-row dropdown after country select). */
     private var recipeGridDialog: AlertDialog? = null
+    /** Custom dialog content — prefer over dialog.findViewById (can miss the setView root). */
+    private var recipeGridRoot: View? = null
     private var recipeGridFilterQuery = ""
+    /** Sticky grid status (error) when not loading and list is empty. */
+    private var recipeGridErrorMessage: String? = null
     /**
      * When true, recipeCountry TextWatcher skips reload/grid open.
      * Used for programmatic fills (recipe lookup, catalog country correction).
@@ -2914,7 +2918,7 @@ class MainActivity : AppCompatActivity() {
         if (country.isNotBlank()) {
             if (recipeListLoading || recipeRows.isEmpty()) {
                 if (recipeListLoading && loadedCountry == country) {
-                    showRecipeListLoadingStatus()
+                    showRecipeListLoadingStatus(openGrid = true)
                     return
                 }
                 requestRecipes(country, keepSelection = true, preserveTypedName = true, openGrid = true)
@@ -2939,18 +2943,38 @@ class MainActivity : AppCompatActivity() {
     private fun dismissRecipeGridDialog() {
         recipeGridDialog?.dismiss()
         recipeGridDialog = null
+        recipeGridRoot = null
         recipeGridFilterQuery = ""
+    }
+
+    /** Centered grid overlay: loading → sticky error → empty copy. */
+    private fun recipeGridStatusText(): String {
+        if (recipeListLoading) return recipeListLoadingMessage()
+        val err = recipeGridErrorMessage?.trim().orEmpty()
+        if (err.isNotEmpty()) return err
+        return t("recipeGridEmpty")
+    }
+
+    private fun applyRecipeGridStatus(emptyView: TextView?, matchedEmpty: Boolean) {
+        if (emptyView == null) return
+        if (matchedEmpty) {
+            emptyView.visibility = View.VISIBLE
+            emptyView.text = recipeGridStatusText()
+        } else {
+            emptyView.visibility = View.GONE
+        }
     }
 
     private fun showRecipeGridDialog() {
         val country = selectedCountry()
         if (country.isBlank()) return
         val existing = recipeGridDialog
-        if (existing != null && existing.isShowing) {
+        if (existing != null && existing.isShowing && recipeGridRoot != null) {
             refreshRecipeGridDialog()
             return
         }
         val view = layoutInflater.inflate(R.layout.dialog_recipe_grid, null)
+        recipeGridRoot = view
         val titleView = view.findViewById<TextView>(R.id.recipeGridTitle)
         val closeBtn = view.findViewById<Button>(R.id.recipeGridClose)
         val filterInput = view.findViewById<EditText>(R.id.recipeGridFilter)
@@ -2962,7 +2986,8 @@ class MainActivity : AppCompatActivity() {
         titleView.text = t("recipeGridTitle").replace("{country}", country)
         closeBtn.text = t("recipeGridClose")
         filterInput.hint = t("recipeGridFilter")
-        emptyView.text = t("recipeGridEmpty")
+        // Prefer loading copy immediately — dialog covers recipeDetail.
+        emptyView.text = recipeGridStatusText()
         missingHint.text = t("recipeGridMissingHint")
         newName.hint = t("recipeGridCreateName")
         createBtn.text = t("recipeEnsure")
@@ -3007,17 +3032,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 grid.addView(btn, lp)
             }
-            if (matched.isEmpty()) {
-                emptyView.visibility = View.VISIBLE
-                emptyView.text = if (recipeListLoading) {
-                    recipeListLoadingMessage()
-                } else {
-                    t("recipeGridEmpty")
-                }
-            } else {
-                emptyView.visibility = View.GONE
-                emptyView.text = t("recipeGridEmpty")
-            }
+            applyRecipeGridStatus(emptyView, matched.isEmpty())
         }
         filterInput.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -3036,7 +3051,10 @@ class MainActivity : AppCompatActivity() {
             Thread { ensureTypedRecipe() }.start()
         }
         dialog.setOnDismissListener {
-            if (recipeGridDialog === dialog) recipeGridDialog = null
+            if (recipeGridDialog === dialog) {
+                recipeGridDialog = null
+                recipeGridRoot = null
+            }
         }
         paintGrid()
         dialog.show()
@@ -3044,15 +3062,18 @@ class MainActivity : AppCompatActivity() {
             ViewGroup.LayoutParams.MATCH_PARENT,
             (resources.displayMetrics.heightPixels * 0.82).toInt()
         )
+        // Re-paint after window layout so the centered overlay is visible immediately.
+        refreshRecipeGridDialog()
     }
 
     private fun refreshRecipeGridDialog() {
+        val root = recipeGridRoot ?: return
         val dialog = recipeGridDialog ?: return
-        if (!dialog.isShowing) return
-        val grid = dialog.findViewById<GridLayout>(R.id.recipeGrid) ?: return
-        val emptyView = dialog.findViewById<TextView>(R.id.recipeGridEmpty)
-        val filterInput = dialog.findViewById<EditText>(R.id.recipeGridFilter)
-        val titleView = dialog.findViewById<TextView>(R.id.recipeGridTitle)
+        if (!dialog.isShowing && root.parent == null) return
+        val grid = root.findViewById<GridLayout>(R.id.recipeGrid) ?: return
+        val emptyView = root.findViewById<TextView>(R.id.recipeGridEmpty)
+        val filterInput = root.findViewById<EditText>(R.id.recipeGridFilter)
+        val titleView = root.findViewById<TextView>(R.id.recipeGridTitle)
         val country = selectedCountry()
         if (titleView != null && country.isNotEmpty()) {
             titleView.text = t("recipeGridTitle").replace("{country}", country)
@@ -3084,28 +3105,21 @@ class MainActivity : AppCompatActivity() {
             }
             grid.addView(btn, lp)
         }
-        if (emptyView != null) {
-            if (matched.isEmpty()) {
-                emptyView.visibility = View.VISIBLE
-                emptyView.text = if (recipeListLoading) {
-                    recipeListLoadingMessage()
-                } else {
-                    t("recipeGridEmpty")
-                }
-            } else {
-                emptyView.visibility = View.GONE
-                emptyView.text = t("recipeGridEmpty")
-            }
-        }
+        applyRecipeGridStatus(emptyView, matched.isEmpty())
     }
 
     private fun recipeListLoadingMessage(): String = t("recipeListLoading")
 
-    private fun showRecipeListLoadingStatus() {
+    private fun showRecipeListLoadingStatus(openGrid: Boolean = false) {
         recipeListLoading = true
+        recipeGridErrorMessage = null
         if (!recipeEnsureBusy) setRecipeStatus(recipeListLoadingMessage())
-        // Grid empty label must also show loading (dialog covers recipeDetail).
-        refreshRecipeGridDialog()
+        // Show centered overlay in the picker while DB/API is in flight.
+        if (openGrid || recipeGridDialog?.isShowing == true) {
+            showRecipeGridDialog()
+        } else {
+            refreshRecipeGridDialog()
+        }
     }
 
     private fun recipeCacheKey(countryName: String, byBody: Boolean): String {
@@ -3930,11 +3944,8 @@ class MainActivity : AppCompatActivity() {
             recipeRows = emptyList()
             ensureRecipePickEditable()
             bindSearch(binding.recipePick, emptyList(), revealAll = true)
-            showRecipeListLoadingStatus()
-            if (openGrid) {
-                showRecipeGridDialog()
-                refreshRecipeGridDialog()
-            }
+            // Open dialog first with centered 「讀取食譜資料庫」 before the network call.
+            showRecipeListLoadingStatus(openGrid = openGrid)
         }
         Thread {
             loadRecipes(countryName, token, keepId, byBody, typedName, preserveTypedName, openGrid)
@@ -4020,17 +4031,18 @@ class MainActivity : AppCompatActivity() {
         recipeRows = ArrayList(rows)
         ensureRecipePickEditable()
         bindSearch(binding.recipePick, labels, revealAll = true)
-        if (clearLoading) recipeListLoading = false
+        if (clearLoading) {
+            recipeListLoading = false
+            recipeGridErrorMessage = null
+        }
         applyCountryRecipeSelection(
             rows = rows,
             keepId = keepId,
             typedName = if (preserveTypedName || keepId >= 0) typedName else "",
             byBody = byBody,
         )
-        if (openGrid) {
+        if (openGrid || recipeGridDialog?.isShowing == true) {
             showRecipeGridDialog()
-        } else if (recipeGridDialog?.isShowing == true) {
-            refreshRecipeGridDialog()
         } else {
             refreshRecipeGridDialog()
         }
@@ -4090,9 +4102,21 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread {
                 if (token == recipeLoadToken) {
                     recipeListLoading = false
-                    refreshRecipeGridDialog()
+                    recipeGridErrorMessage = e.message?.trim().orEmpty().ifBlank {
+                        t(
+                            "讀取食譜失敗，請檢查伺服器位址後重試",
+                            "Could not load recipes — check the server URL and retry",
+                            "レシピの読み込みに失敗しました。サーバーURLを確認して再試行してください",
+                            "레시피를 불러오지 못했습니다. 서버 주소를 확인한 뒤 다시 시도하세요"
+                        )
+                    }
+                    if (openGrid || recipeGridDialog?.isShowing == true) {
+                        showRecipeGridDialog()
+                    } else {
+                        refreshRecipeGridDialog()
+                    }
                     if (!recipeEnsureBusy) {
-                        setRecipeStatus(e.message ?: recipeListLoadingMessage())
+                        setRecipeStatus(recipeGridErrorMessage ?: "")
                     }
                 }
                 Toast.makeText(this, e.message, Toast.LENGTH_LONG).show()
