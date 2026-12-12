@@ -136,12 +136,13 @@ class MainActivity : AppCompatActivity() {
     private var flagAllergyOptions: List<String> = emptyList()
     private val stepsReader by lazy { StepsReader(this, prefs) }
     private var pendingStepsAction: String? = null
-    private val mealSlotValues = listOf("早餐", "午餐", "晚餐", "點心")
+    private val mealSlotValues = listOf("早餐", "午餐", "晚餐", "點心", "餐點")
     private var mealSelectedDate: LocalDate = LocalDate.now()
     private var mealViewYear: Int = LocalDate.now().year
     private var mealViewMonth: Int = LocalDate.now().monthValue
     private var mealMonthData: JSONObject? = null
     private var mealDayData: JSONObject? = null
+    private var mealEditId: Int? = null
     private var mealLoadToken = 0
     private var mealNearbyLat: Double? = null
     private var mealNearbyLng: Double? = null
@@ -1715,6 +1716,7 @@ class MainActivity : AppCompatActivity() {
             t("mealLunch"),
             t("mealDinner"),
             t("mealSnack"),
+            t("mealCustom"),
         )
         val selected = binding.mealSlot.selectedItemPosition.coerceIn(0, mealSlotValues.lastIndex)
         binding.mealSlot.adapter = ArrayAdapter(
@@ -1723,6 +1725,42 @@ class MainActivity : AppCompatActivity() {
             labels,
         )
         binding.mealSlot.setSelection(selected)
+        syncMealEditChrome()
+    }
+
+    private fun mealSlotAllowsMultiple(slot: String): Boolean = slot.trim() == "餐點"
+
+    private fun syncMealEditChrome() {
+        binding.mealAdd.text = if (mealEditId != null) t("mealSaveEdit") else t("mealAdd")
+    }
+
+    private fun clearMealEditMode() {
+        mealEditId = null
+        syncMealEditChrome()
+    }
+
+    private fun beginMealEdit(meal: JSONObject) {
+        val mealId = meal.optInt("meal_id", -1)
+        if (mealId < 0) return
+        mealEditId = mealId
+        val slot = meal.optString("meal_slot")
+        val slotIndex = mealSlotValues.indexOf(slot).coerceAtLeast(0)
+        binding.mealSlot.setSelection(slotIndex.coerceIn(0, mealSlotValues.lastIndex))
+        val servings = meal.optDouble("servings", 1.0)
+        binding.mealServings.setText(
+            if (servings == servings.toInt().toDouble()) servings.toInt().toString() else servings.toString(),
+        )
+        val recipeId = meal.optInt("recipe_id", -1)
+        if (recipeId >= 0) {
+            selectedRecipeId = recipeId
+            binding.recipePick.setText(meal.optString("recipe_name"))
+            val country = meal.optString("country")
+            if (country.isNotBlank()) {
+                setRecipeCountryProgrammatically(country)
+            }
+        }
+        syncMealEditChrome()
+        Toast.makeText(this, t("mealEdit"), Toast.LENGTH_SHORT).show()
     }
 
     private fun showMealIdleState() {
@@ -2003,6 +2041,14 @@ class MainActivity : AppCompatActivity() {
                     }
                     mainCol.addView(methodLink)
                 }
+                val actions = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                val edit = Button(this).apply {
+                    text = t("mealEdit")
+                    setOnClickListener { beginMealEdit(meal) }
+                }
                 val remove = Button(this).apply {
                     text = t("mealRemove")
                     setOnClickListener {
@@ -2010,8 +2056,10 @@ class MainActivity : AppCompatActivity() {
                         if (mealId >= 0) Thread { deleteMealById(mealId) }.start()
                     }
                 }
+                actions.addView(edit)
+                actions.addView(remove)
                 row.addView(mainCol)
-                row.addView(remove)
+                row.addView(actions)
                 binding.mealList.addView(row)
             }
         }
@@ -2196,20 +2244,38 @@ class MainActivity : AppCompatActivity() {
             val slotIndex = binding.mealSlot.selectedItemPosition.coerceIn(0, mealSlotValues.lastIndex)
             val slot = mealSlotValues[slotIndex]
             val servings = binding.mealServings.text?.toString()?.trim()?.toDoubleOrNull() ?: 1.0
-            val posted = api.addMeal(
-                selectedRecipeId,
-                mealSelectedDate.toString(),
-                slot,
-                servings,
-                currentLang(),
-            )
+            val editingId = mealEditId
+            val posted = if (editingId != null) {
+                api.updateMeal(
+                    editingId,
+                    selectedRecipeId,
+                    mealSelectedDate.toString(),
+                    slot,
+                    servings,
+                    currentLang(),
+                )
+            } else {
+                api.addMeal(
+                    selectedRecipeId,
+                    mealSelectedDate.toString(),
+                    slot,
+                    servings,
+                    currentLang(),
+                    replaceSlot = !mealSlotAllowsMultiple(slot),
+                )
+            }
             mealDayData = unwrapDay(posted) ?: posted.optJSONObject("day") ?: mealDayData
             val month = runCatching { api.mealsMonth(mealViewYear, mealViewMonth) }.getOrNull()
             if (month != null) mealMonthData = month
             runOnUiThread {
+                clearMealEditMode()
                 renderMealCalendarGrid()
                 renderMealDay()
-                Toast.makeText(this, t("mealAdded"), Toast.LENGTH_SHORT).show()
+                Toast.makeText(
+                    this,
+                    if (editingId != null) t("mealUpdated") else t("mealAdded"),
+                    Toast.LENGTH_SHORT,
+                ).show()
             }
             refreshStepsSummaryOnly()
         } catch (e: Exception) {
@@ -2225,6 +2291,7 @@ class MainActivity : AppCompatActivity() {
             val month = runCatching { api.mealsMonth(mealViewYear, mealViewMonth) }.getOrNull()
             if (month != null) mealMonthData = month
             runOnUiThread {
+                if (mealEditId == mealId) clearMealEditMode()
                 renderMealCalendarGrid()
                 renderMealDay()
                 Toast.makeText(this, t("mealDeleted"), Toast.LENGTH_SHORT).show()

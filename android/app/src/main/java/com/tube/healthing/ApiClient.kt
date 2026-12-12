@@ -512,6 +512,31 @@ class ApiClient(
         mealSlot: String,
         servings: Double = 1.0,
         lang: String = "zh",
+        replaceSlot: Boolean = true,
+    ): JSONObject {
+        val body = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("recipe_id", recipeId.toString())
+            .addFormDataPart("meal_date", mealDate)
+            .addFormDataPart("meal_slot", mealSlot)
+            .addFormDataPart("servings", servings.toString())
+            .addFormDataPart("lang", lang)
+            .addFormDataPart("replace_slot", if (replaceSlot) "1" else "0")
+            .build()
+        val req = Request.Builder().url("$baseUrl/api/meals").auth().post(body).build()
+        client.newCall(req).execute().use { resp ->
+            val json = JSONObject(resp.body?.string().orEmpty().ifBlank { "{}" })
+            if (!resp.isSuccessful) throw RuntimeException(errorDetail(json, "加入飲食失敗"))
+            return json
+        }
+    }
+
+    fun updateMeal(
+        mealId: Int,
+        recipeId: Int,
+        mealDate: String,
+        mealSlot: String,
+        servings: Double = 1.0,
+        lang: String = "zh",
     ): JSONObject {
         val body = MultipartBody.Builder().setType(MultipartBody.FORM)
             .addFormDataPart("recipe_id", recipeId.toString())
@@ -520,10 +545,10 @@ class ApiClient(
             .addFormDataPart("servings", servings.toString())
             .addFormDataPart("lang", lang)
             .build()
-        val req = Request.Builder().url("$baseUrl/api/meals").auth().post(body).build()
+        val req = Request.Builder().url("$baseUrl/api/meals/$mealId").auth().patch(body).build()
         client.newCall(req).execute().use { resp ->
             val json = JSONObject(resp.body?.string().orEmpty().ifBlank { "{}" })
-            if (!resp.isSuccessful) throw RuntimeException(errorDetail(json, "加入飲食失敗"))
+            if (!resp.isSuccessful) throw RuntimeException(errorDetail(json, "更新飲食失敗"))
             return json
         }
     }

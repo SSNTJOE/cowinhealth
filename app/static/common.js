@@ -227,6 +227,7 @@ const MEAL_SLOT_I18N_KEYS = {
   "午餐": "mealLunch",
   "晚餐": "mealDinner",
   "點心": "mealSnack",
+  "餐點": "mealCustom",
 };
 
 function shortNutrientKey(key) {
@@ -788,6 +789,10 @@ const UI_I18N = {
     mealSlot: "餐次",
     mealServings: "份量",
     mealAdd: "加入今日飲食",
+    mealSaveEdit: "儲存變更",
+    mealCancelEdit: "取消編輯",
+    mealEdit: "編輯",
+    mealUpdated: "已更新飲食紀錄。",
     mealCalendarHeading: "飲食日曆與營養對照",
     mealCalendarNote: "依基本資料年齡／性別對照衛福部建議量（daily_nutrient.xlsx）。選定上方食譜後可加入當日飲食；長條圖以達成率（%）比較當日累計攝取與建議量；趨勢圖為各日各營養素的攝取−建議量（正＝超量、負＝不足）。教學示範，非營養處方。",
     mealDate: "日期",
@@ -893,8 +898,12 @@ const UI_I18N = {
     mealSlot: "Meal",
     mealServings: "Servings",
     mealAdd: "Add to today’s meals",
+    mealSaveEdit: "Save changes",
+    mealCancelEdit: "Cancel edit",
+    mealEdit: "Edit",
+    mealUpdated: "Meal updated.",
     mealCalendarHeading: "Meal calendar & nutrients",
-    mealCalendarNote: "Compares daily intake with age/gender targets from daily_nutrient.xlsx. Add breakfast/lunch/dinner/snack to accumulate on the bar chart; the trend chart plots intake − target per nutrient per day. Teaching demo only.",
+    mealCalendarNote: "Compares daily intake with age/gender targets from daily_nutrient.xlsx. Add breakfast/lunch/dinner/snack/extra meals to accumulate on the bar chart; the trend chart plots intake − target per nutrient per day. Teaching demo only.",
     mealDate: "Date",
     mealPickRecipeFirst: "Select a recipe above first.",
     mealAdded: "Meal added.",
@@ -998,6 +1007,10 @@ const UI_I18N = {
     mealSlot: "食事",
     mealServings: "分量",
     mealAdd: "今日の食事に追加",
+    mealSaveEdit: "変更を保存",
+    mealCancelEdit: "編集を取消",
+    mealEdit: "編集",
+    mealUpdated: "食事を更新しました。",
     mealCalendarHeading: "食事カレンダーと栄養",
     mealCalendarNote: "年齢・性別の目安（daily_nutrient.xlsx）と比較します。上のレシピを選んで当日に追加。棒グラフは達成率（%）、差額グラフは目安に対する不足（負）／超過（正）。教材デモです。",
     mealDate: "日付",
@@ -1103,6 +1116,10 @@ const UI_I18N = {
     mealSlot: "끼니",
     mealServings: "분량",
     mealAdd: "오늘 식단에 추가",
+    mealSaveEdit: "변경 저장",
+    mealCancelEdit: "편집 취소",
+    mealEdit: "편집",
+    mealUpdated: "식단을 수정했습니다.",
     mealCalendarHeading: "식단 달력과 영양 대조",
     mealCalendarNote: "나이/성별 권장량(daily_nutrient.xlsx)과 비교합니다. 위 레시피를 고른 뒤 당일에 추가하세요. 막대는 달성률(%), 차액 그래프는 권장 대비 부족(음)/초과(양). 교육용 시연입니다.",
     mealDate: "날짜",
@@ -1271,6 +1288,7 @@ const UI_I18N_EXTRA = {
     "mealLunch": "午餐",
     "mealDinner": "晚餐",
     "mealSnack": "點心",
+    "mealCustom": "餐點",
     "teachingDemo": "教學示範，非診斷。",
     "dayCumulativeDisclaimer": "以下為今日累積檢測（同一天內換拍只更新該項）。教學示範，非診斷。",
     "fallbackZhNote": "（部分內容僅有中文，教學示範）",
@@ -1392,6 +1410,7 @@ const UI_I18N_EXTRA = {
     "mealLunch": "Lunch",
     "mealDinner": "Dinner",
     "mealSnack": "Snack",
+    "mealCustom": "Meal",
     "teachingDemo": "Teaching demo, not a diagnosis.",
     "dayCumulativeDisclaimer": "Below is today’s cumulative session (retakes on the same day update only that item). Teaching demo, not a diagnosis.",
     "fallbackZhNote": "(Some content is Chinese-only; teaching demo)",
@@ -1514,6 +1533,7 @@ const UI_I18N_EXTRA = {
     "mealLunch": "昼食",
     "mealDinner": "夕食",
     "mealSnack": "間食",
+    "mealCustom": "食事",
     "teachingDemo": "教材デモであり診断ではありません。",
     "dayCumulativeDisclaimer": "以下は本日の累積検査です（同日内の撮り直しはその項目のみ更新）。教材デモであり診断ではありません。",
     "fallbackZhNote": "（一部は中国語のみ・教材デモ）",
@@ -1636,6 +1656,7 @@ const UI_I18N_EXTRA = {
     "mealLunch": "점심",
     "mealDinner": "저녁",
     "mealSnack": "간식",
+    "mealCustom": "식사",
     "teachingDemo": "교육 시연이며 진단이 아닙니다.",
     "dayCumulativeDisclaimer": "아래는 오늘 누적 검사입니다(같은 날 재촬영은 해당 항목만 갱신). 교육 시연이며 진단이 아닙니다.",
     "fallbackZhNote": "(일부 내용은 중국어만 있음 · 교육 시연)",
@@ -2048,7 +2069,13 @@ function applyUiLangChrome() {
   const mealServingsLabel = document.getElementById("meal-servings-label");
   if (mealServingsLabel) mealServingsLabel.textContent = uiText("mealServings");
   const mealAddBtn = document.getElementById("meal-add-btn");
-  if (mealAddBtn) mealAddBtn.textContent = uiText("mealAdd");
+  if (mealAddBtn) {
+    mealAddBtn.textContent = (typeof mealEditId !== "undefined" && mealEditId != null)
+      ? uiText("mealSaveEdit")
+      : uiText("mealAdd");
+  }
+  const mealCancelEditBtn = document.getElementById("meal-cancel-edit-btn");
+  if (mealCancelEditBtn) mealCancelEditBtn.textContent = uiText("mealCancelEdit");
   const mealDateLabel = document.getElementById("meal-date-label");
   if (mealDateLabel) mealDateLabel.textContent = uiText("mealDate");
   const mealChartEmpty = document.getElementById("meal-chart-empty");
@@ -2066,6 +2093,7 @@ function applyUiLangChrome() {
       "午餐": "mealLunch",
       "晚餐": "mealDinner",
       "點心": "mealSnack",
+      "餐點": "mealCustom",
     };
     Array.from(mealSlot.options).forEach((opt) => {
       const key = map[opt.value];
