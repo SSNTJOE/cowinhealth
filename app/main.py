@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import base64
 import logging
 import json
@@ -1780,11 +1781,12 @@ async def analyze(
     images = await collect_images(
         face, tongue, face_base64, tongue_base64, image, image_base64, shot_type
     )
-    # App circle re-shot: skip week-advice + deviation xls (keep same-day modality merge).
-    circle_fast_flag = str(circle_fast or "").strip().lower() in {"1", "true", "yes"}
+    # Stool/urine-only: always skip week-advice + deviation xls (keep same-day merge).
+    # circle_fast form kept for older App clients; missing flag used to re-run heavy advice.
+    _ = str(circle_fast or "").strip().lower() in {"1", "true", "yes"}
     shot_kinds = {s for s, _ in images}
     circle_only = bool(shot_kinds) and shot_kinds.issubset({"stool", "urine"})
-    use_circle_fast = circle_fast_flag and circle_only
+    use_circle_fast = circle_only
     pulse = None
     if pulse_json:
         try:
@@ -1825,23 +1827,41 @@ async def analyze(
             pulse_json = json.dumps(pulse, ensure_ascii=False)
     condition_list = user_conditions(profile)
     allergy_list = user_allergies(profile)
-    result = analyze_session(
-        images,
-        symptoms or "",
-        discomfort or "",
-        pulse,
-        personal_lab=personal_lab,
-        confirm_with_pulse=confirm_with_pulse or carried_pulse,
-        female=(profile or {}).get("gender") == "female",
-        color_temperature_k=color_temperature_k,
-        prior_session=prior_session,
-        conditions=condition_list,
-        allergies=allergy_list,
-        confounders=confounders,
-        lighting_calib=lighting_calib,
-        device_hint=hint,
-        user_id=user_id,
-    )
+    # Bound Lab+merge so a hung worker cannot leave the App on 「分析中…」 forever.
+    analyze_timeout_s = 40.0 if use_circle_fast else 120.0
+    try:
+        result = await asyncio.wait_for(
+            asyncio.to_thread(
+                analyze_session,
+                images,
+                symptoms or "",
+                discomfort or "",
+                pulse,
+                personal_lab=personal_lab,
+                confirm_with_pulse=confirm_with_pulse or carried_pulse,
+                female=(profile or {}).get("gender") == "female",
+                color_temperature_k=color_temperature_k,
+                prior_session=prior_session,
+                conditions=condition_list,
+                allergies=allergy_list,
+                confounders=confounders,
+                lighting_calib=lighting_calib,
+                device_hint=hint,
+                user_id=user_id,
+            ),
+            timeout=analyze_timeout_s,
+        )
+    except TimeoutError as exc:
+        logger.exception(
+            "analyze_session timed out after %.0fs (circle_fast=%s kinds=%s)",
+            analyze_timeout_s,
+            use_circle_fast,
+            sorted(shot_kinds),
+        )
+        raise HTTPException(
+            status_code=504,
+            detail="分析逾時，請重拍（尿尿／大便）或稍後再試",
+        ) from exc
     # Persist learned lighting compensation for this user+device.
     updated_calib = result.get("lighting_calib_json")
     if updated_calib is not None:

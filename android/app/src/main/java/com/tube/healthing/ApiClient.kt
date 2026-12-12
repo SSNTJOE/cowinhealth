@@ -90,12 +90,15 @@ class ApiClient(
         callSec = 120,
     )
 
-    /** Circle-only: small JPEG + server fast path; tighter than full face/tongue record. */
+    /**
+     * Circle-only: small JPEG + server fast path.
+     * Hard callTimeout so urine/stool never leave 「分析中…」 waiting on a hung socket.
+     */
     private val circleClient = buildClient(
-        connectSec = 12,
-        readSec = 45,
-        writeSec = 30,
-        callSec = 60,
+        connectSec = 10,
+        readSec = 40,
+        writeSec = 25,
+        callSec = 45,
     )
 
     /** Recipe research/create can take minutes; keep a longer client for ensure only. */
