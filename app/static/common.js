@@ -227,6 +227,7 @@ const MEAL_SLOT_I18N_KEYS = {
   "午餐": "mealLunch",
   "晚餐": "mealDinner",
   "點心": "mealSnack",
+  "餐點": "mealCustom",
 };
 
 function shortNutrientKey(key) {
@@ -1239,6 +1240,7 @@ const UI_I18N_EXTRA = {
     "mealLunch": "午餐",
     "mealDinner": "晚餐",
     "mealSnack": "點心",
+    "mealCustom": "餐點",
     "teachingDemo": "教學示範，非診斷。",
     "dayCumulativeDisclaimer": "以下為今日累積檢測（同一天內換拍只更新該項）。教學示範，非診斷。",
     "fallbackZhNote": "（部分內容僅有中文，教學示範）",
@@ -1360,6 +1362,7 @@ const UI_I18N_EXTRA = {
     "mealLunch": "Lunch",
     "mealDinner": "Dinner",
     "mealSnack": "Snack",
+    "mealCustom": "Meal",
     "teachingDemo": "Teaching demo, not a diagnosis.",
     "dayCumulativeDisclaimer": "Below is today’s cumulative session (retakes on the same day update only that item). Teaching demo, not a diagnosis.",
     "fallbackZhNote": "(Some content is Chinese-only; teaching demo)",
@@ -1482,6 +1485,7 @@ const UI_I18N_EXTRA = {
     "mealLunch": "昼食",
     "mealDinner": "夕食",
     "mealSnack": "間食",
+    "mealCustom": "食事",
     "teachingDemo": "教材デモであり診断ではありません。",
     "dayCumulativeDisclaimer": "以下は本日の累積検査です（同日内の撮り直しはその項目のみ更新）。教材デモであり診断ではありません。",
     "fallbackZhNote": "（一部は中国語のみ・教材デモ）",
@@ -1604,6 +1608,7 @@ const UI_I18N_EXTRA = {
     "mealLunch": "점심",
     "mealDinner": "저녁",
     "mealSnack": "간식",
+    "mealCustom": "식사",
     "teachingDemo": "교육 시연이며 진단이 아닙니다.",
     "dayCumulativeDisclaimer": "아래는 오늘 누적 검사입니다(같은 날 재촬영은 해당 항목만 갱신). 교육 시연이며 진단이 아닙니다.",
     "fallbackZhNote": "(일부 내용은 중국어만 있음 · 교육 시연)",
@@ -2034,6 +2039,7 @@ function applyUiLangChrome() {
       "午餐": "mealLunch",
       "晚餐": "mealDinner",
       "點心": "mealSnack",
+      "餐點": "mealCustom",
     };
     Array.from(mealSlot.options).forEach((opt) => {
       const key = map[opt.value];

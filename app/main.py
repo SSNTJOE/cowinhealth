@@ -1214,9 +1214,24 @@ def api_meals_month(request: Request, year: int | None = None, month: int | None
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
 
+@app.get("/api/meals/trend")
+def api_meals_trend(request: Request, days: int = 90):
+    """Nutrient-gap trend history (default 90 days). Calendar month stays on /month."""
+    user_id = require_user(request)
+    user = fetch_user(user_id) or {}
+    try:
+        return user_meals.trend_overview(user_id, user, days=days)
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail="找不到 daily_nutrient.xlsx")
+    except RuntimeError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
 @app.post("/api/meals")
 async def api_meals_add(request: Request):
-    """Add or replace a meal for a slot. Accepts multipart/form or JSON body."""
+    """Add or replace a meal for a slot. Accepts multipart/form or JSON body.
+    「餐點」 appends multiple entries; fixed slots replace by default.
+    """
     user_id = require_user(request)
     content_type = (request.headers.get("content-type") or "").lower()
     payload: dict = {}

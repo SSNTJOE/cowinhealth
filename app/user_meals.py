@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from calendar import monthrange
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from .advice import google_recipe_method_url, recipe_method_search_query
 from .db import connect
@@ -23,7 +23,10 @@ from .nutrient_targets import (
 from .recipes import localized_name, recipe_by_id, recipe_nutrient_map
 
 
-MEAL_SLOTS = ("早餐", "午餐", "晚餐", "點心")
+MEAL_SLOTS = ("早餐", "午餐", "晚餐", "點心", "餐點")
+# 「餐點」可同日多筆；其餘固定餐次預設覆寫同 slot。
+MULTI_ENTRY_SLOTS = frozenset({"餐點"})
+MEAL_SLOT_ORDER = ("早餐", "午餐", "晚餐", "點心", "餐點")
 
 
 def _parse_day(value: str | date | None) -> date:
@@ -47,11 +50,23 @@ def _normalize_slot(slot: str | None) -> str:
         "lunch": "午餐",
         "dinner": "晚餐",
         "snack": "點心",
+        "meal": "餐點",
+        "custom": "餐點",
+        "extra": "餐點",
+        "other": "餐點",
         "morning": "早餐",
         "noon": "午餐",
         "night": "晚餐",
+        "中餐": "午餐",
     }
+    # Chinese aliases are exact; English aliases are lowercased keys.
+    if raw in aliases:
+        return aliases[raw]
     return aliases.get(raw.lower(), "午餐")
+
+
+def slot_allows_multiple(slot: str | None) -> bool:
+    return _normalize_slot(slot) in MULTI_ENTRY_SLOTS
 
 
 def _parse_servings(value) -> float:
@@ -174,7 +189,7 @@ def list_meals(
                        servings, nutrients_json, created_at
                 FROM user_meals
                 WHERE user_id = %s AND meal_date = %s
-                ORDER BY FIELD(meal_slot, '早餐', '午餐', '晚餐', '點心'), meal_id
+                ORDER BY FIELD(meal_slot, '早餐', '午餐', '晚餐', '點心', '餐點'), meal_id
                 """,
                 (user_id, meal_day),
             )
@@ -197,11 +212,14 @@ def add_meal(
     lang: str = "zh",
     replace_slot: bool = True,
 ) -> dict:
-    """Log a meal. By default replaces any existing row for the same user/date/slot
-    so changing that slot's recipe redraws accumulated day totals cleanly.
+    """Log a meal. Fixed slots (早餐/午餐/晚餐/點心) default to replacing the
+    same user/date/slot so changing that slot redraws day totals cleanly.
+    「餐點」 always appends (multiple entries per day).
     """
     day = _parse_day(meal_date)
     slot = _normalize_slot(meal_slot)
+    if slot in MULTI_ENTRY_SLOTS:
+        replace_slot = False
     amount = _parse_servings(servings)
     row = recipe_by_id(recipe_id)
     if not row:
@@ -377,6 +395,86 @@ def month_overview(user_id: str, user: dict, year: int, month: int) -> dict:
         "year": year,
         "month": month,
         "days": days,
+        "kcal_target": kcal_target,
+        "targets": dict(targets),
+        "nutrient_keys": list(NUTRIENT_KEYS),
+        "chart_labels": chart_labels(),
+        "age_band": targets_payload["age_band"],
+        "gender": targets_payload["gender"],
+        "disclaimer": targets_payload["disclaimer"],
+    }
+
+
+def trend_overview(user_id: str, user: dict, days: int = 90) -> dict:
+    """Nutrient-gap trend window (default 90 days), not limited to calendar month.
+
+    Returns the same day-shaped payload the chart already consumes, but only for
+    days that have meals inside the lookback window (plus empty padding skipped
+    by the client ``has_meals`` filter).
+    """
+    window = max(1, min(int(days or 90), 365))
+    end = date.today()
+    start = end - timedelta(days=window - 1)
+    age = user.get("age")
+    if age is None and user.get("birth_year"):
+        age = datetime.now().year - int(user["birth_year"])
+    targets_payload = lookup_targets(age, user.get("gender"))
+    kcal_key = "每日熱量(大卡)"
+    kcal_target = float(targets_payload["targets"].get(kcal_key) or 0.0)
+    targets = targets_payload["targets"]
+
+    conn = connect()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT meal_date, nutrients_json
+                FROM user_meals
+                WHERE user_id = %s AND meal_date BETWEEN %s AND %s
+                ORDER BY meal_date, meal_id
+                """,
+                (user_id, start, end),
+            )
+            rows = cur.fetchall() or []
+    finally:
+        conn.close()
+
+    by_day: dict[str, list[dict[str, float]]] = {}
+    for row in rows:
+        day_key = (
+            row["meal_date"].strftime("%Y-%m-%d")
+            if hasattr(row["meal_date"], "strftime")
+            else str(row["meal_date"])[:10]
+        )
+        by_day.setdefault(day_key, []).append(_loads_nutrients(row.get("nutrients_json")))
+
+    days_out = []
+    cursor = start
+    while cursor <= end:
+        day_key = cursor.strftime("%Y-%m-%d")
+        parts = by_day.get(day_key) or []
+        totals = sum_nutrient_maps(parts)
+        surplus = surplus_map(totals, targets)
+        kcal = float(totals.get(kcal_key) or 0.0)
+        pct = round(100.0 * kcal / kcal_target, 1) if kcal_target > 0 else None
+        days_out.append(
+            {
+                "date": day_key,
+                "meal_count": len(parts),
+                "kcal": kcal,
+                "kcal_pct": pct,
+                "has_meals": bool(parts),
+                "totals": totals,
+                "surplus": surplus,
+            }
+        )
+        cursor += timedelta(days=1)
+
+    return {
+        "days_window": window,
+        "start": start.strftime("%Y-%m-%d"),
+        "end": end.strftime("%Y-%m-%d"),
+        "days": days_out,
         "kcal_target": kcal_target,
         "targets": dict(targets),
         "nutrient_keys": list(NUTRIENT_KEYS),
