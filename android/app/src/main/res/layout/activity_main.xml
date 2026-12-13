@@ -19,6 +19,7 @@
             android:layout_height="wrap_content"
             android:paddingTop="4dp"
             android:textSize="@dimen/body_text"
+            android:visibility="gone"
             android:text="與網站共用同一 MySQL：帳號、檢測、食譜皆同步。教學示範，非診斷。"/>
         <TextView
             android:id="@+id/langLabel"
@@ -71,6 +72,7 @@
             android:layout_height="wrap_content"
             android:paddingTop="8dp"
             android:textSize="13sp"
+            android:visibility="gone"
             android:text="手機請填電腦 Wi‑Fi 的真實 IPv4（在 PC 執行 ipconfig 查看，勿照抄範例數字）。格式 http://你的IPv4:8000。不要用 192.168.x.x。模擬器用 http://10.0.2.2:8000。須同一 Wi‑Fi；uvicorn 須綁 0.0.0.0:8000；防火牆放行 TCP 8000。"/>
         <LinearLayout
             android:orientation="horizontal"

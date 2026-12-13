@@ -1639,11 +1639,11 @@ class MainActivity : AppCompatActivity() {
 
     private fun applyLangChrome() {
         val lang = currentLang()
-        binding.appSub.text = t("appSub")
+        binding.appSub.visibility = android.view.View.GONE
         binding.langLabel.text = t("langLabel")
         maybeShowLocaleSuggest()
         binding.server.hint = t("serverHint")
-        binding.serverNote.text = t("serverNote")
+        binding.serverNote.visibility = android.view.View.GONE
         binding.serverApply.text = t("serverApply")
         binding.password.hint = t("password")
         binding.captchaNote.text = t("captchaNote")
