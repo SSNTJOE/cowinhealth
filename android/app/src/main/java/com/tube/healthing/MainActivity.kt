@@ -2673,6 +2673,7 @@ class MainActivity : AppCompatActivity() {
                 val country = selectedCountry()
                 if (country.isNotBlank()) requestRecipes(country, keepSelection = true)
                 else refreshRecipeChoices(keepSelection = true)
+                refreshOpenRecipeGridChrome()
                 if (apiTokenMissing()) showMealIdleState()
                 refreshTrend()
             }
@@ -4430,9 +4431,54 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun recipeLocalizedName(row: JSONObject): String {
+        val key = when (currentLang()) {
+            "en" -> "name_en"
+            "ja" -> "name_ja"
+            "ko" -> "name_ko"
+            else -> "name_zh"
+        }
+        return row.optString(key).ifBlank { row.optString("name") }
+            .ifBlank { row.optString("name_zh") }
+            .ifBlank { row.optString("name_en") }
+            .ifBlank { row.optString("name_ja") }
+            .ifBlank { row.optString("name_ko") }
+            .trim()
+    }
+
     private fun recipeLabel(row: JSONObject): String {
         val star = if (row.optBoolean("benefit_match")) " ★" else ""
-        return row.optString("name") + star
+        return recipeLocalizedName(row) + star
+    }
+
+    private fun refreshOpenRecipeGridChrome() {
+        val root = recipeGridRoot ?: return
+        val dialog = recipeGridDialog ?: return
+        if (!dialog.isShowing) return
+        val country = selectedCountry()
+        root.findViewById<TextView>(R.id.recipeGridTitle)?.text =
+            if (country.isNotBlank()) t("recipeGridTitle").replace("{country}", country)
+            else t("recipeGridTitleGeneric")
+        root.findViewById<Button>(R.id.recipeGridClose)?.text = t("recipeGridClose")
+        root.findViewById<EditText>(R.id.recipeGridFilter)?.hint = t("recipeGridFilter")
+        root.findViewById<TextView>(R.id.recipeGridMissingHint)?.text = t("recipeGridMissingHint")
+        root.findViewById<EditText>(R.id.recipeGridNewName)?.hint = t("recipeGridCreateName")
+        root.findViewById<TextView>(R.id.recipeGridCategoryLabel)?.text = t("recipeCatLabel")
+        root.findViewById<Button>(R.id.recipeGridCreate)?.text = t("recipeEnsure")
+        val spinner = root.findViewById<Spinner>(R.id.recipeGridCategory)
+        val keep = spinner?.selectedItemPosition ?: 0
+        val catLabels = listOf(
+            t("recipeCatStaple"),
+            t("recipeCatDessert"),
+            t("recipeCatDrink"),
+        )
+        spinner?.adapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_dropdown_item,
+            catLabels,
+        )
+        spinner?.setSelection(keep.coerceIn(0, catLabels.lastIndex))
+        refreshRecipeGridDialog()
     }
 
     private fun clearAffiliatePanels() {

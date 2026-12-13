@@ -1829,8 +1829,34 @@ let recipeRows = [];
 let selectedRecipeId = null;
 let recipeByBody = false;
 
+function recipeLocalizedName(row) {
+  if (!row) return "";
+  const lang = typeof getUiLang === "function" ? getUiLang() : "zh";
+  const byLang = {
+    zh: row.name_zh,
+    en: row.name_en,
+    ja: row.name_ja,
+    ko: row.name_ko,
+  };
+  const preferred = String(byLang[lang] || "").trim();
+  if (preferred) return preferred;
+  // API list/full already localizes `name` for the request lang.
+  return String(row.name || row.name_zh || row.name_en || row.name_ja || row.name_ko || "").trim();
+}
+
 function recipeLabel(row) {
-  return row.name + (row.benefit_match ? " ★" : "");
+  return recipeLocalizedName(row) + (row && row.benefit_match ? " ★" : "");
+}
+
+function syncRecipeGridCategoryLabels() {
+  const catSel = document.getElementById("recipe-grid-category");
+  if (!catSel) return;
+  const keep = normalizeRecipePickerCategory(catSel.value || "食品");
+  Array.from(catSel.options).forEach((opt) => {
+    const key = opt.getAttribute("data-i18n");
+    if (key && typeof uiText === "function") opt.textContent = uiText(key);
+  });
+  catSel.value = keep;
 }
 
 function countryPrefixMatch(label, query) {
@@ -1961,7 +1987,18 @@ function refreshRecipeGridDialog() {
   if (!dialog || !grid) return;
   const countryInput = document.getElementById("recipe-country");
   const country = countryInput ? countryInput.value.trim() : "";
+  syncRecipeGridCategoryLabels();
   if (title) title.textContent = recipeGridTitleText(country);
+  const closeBtn = document.getElementById("recipe-grid-close");
+  if (closeBtn) closeBtn.textContent = uiText("recipeGridClose");
+  if (filterInput) filterInput.placeholder = uiText("recipeGridFilter");
+  const missingHint = dialog.querySelector(".recipe-grid-create .note");
+  if (missingHint) missingHint.textContent = uiText("recipeGridMissingHint");
+  if (createName) createName.placeholder = uiText("recipeGridCreateName");
+  const createBtn = document.getElementById("recipe-grid-create-btn");
+  if (createBtn) createBtn.textContent = uiText("recipeCreateAction");
+  const catLabel = dialog.querySelector(".recipe-grid-cat-filter > span");
+  if (catLabel) catLabel.textContent = uiText("recipeCatLabel");
   const query = filterInput ? filterInput.value.trim() : "";
   const selectedCat = normalizeRecipePickerCategory(catSel ? catSel.value : "食品");
   const matched = recipeRows.filter((row) => {
@@ -3062,11 +3099,13 @@ async function reloadRecipesForLanguage() {
   if (countryInput && countryNames.includes(countryInput.value.trim())) {
     // Language switch reloads labels only — do not open the recipe grid.
     await loadRecipesForCountry({ keepSelection: true, openGrid: false });
+    if (recipeGridDialogEl()?.open) refreshRecipeGridDialog();
     return;
   }
   const pick = document.getElementById("recipe-name");
   const typed = pick ? recipeNamePlain(pick.value) : "";
   if (typed) await loadRecipesByName(typed, { keepSelection: true });
+  if (recipeGridDialogEl()?.open) refreshRecipeGridDialog();
 }
 
 function bindRecipePickers() {
