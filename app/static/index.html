@@ -390,6 +390,15 @@
         <h2 id="recipe-grid-title">該國食譜</h2>
         <button type="button" id="recipe-grid-close" class="ghost" data-i18n="recipeGridClose">關閉</button>
       </div>
+      <!-- Order matches App intent: category → filter → list → create -->
+      <label class="recipe-grid-cat-filter" for="recipe-grid-category">
+        <span data-i18n="recipeCatLabel">分類</span>
+        <select id="recipe-grid-category" aria-label="recipe category">
+          <option value="食品" data-i18n="recipeCatStaple" selected>食品</option>
+          <option value="點心" data-i18n="recipeCatDessert">點心</option>
+          <option value="飲料" data-i18n="recipeCatDrink">飲料</option>
+        </select>
+      </label>
       <input id="recipe-grid-filter" type="search" autocomplete="off" data-i18n-placeholder="recipeGridFilter" placeholder="篩選食譜" />
       <!-- Frame + centered overlay: matches App so loading/empty is not a thin line under blank scroll space. -->
       <div class="recipe-grid-frame">
@@ -400,15 +409,6 @@
         <p class="note" data-i18n="recipeGridMissingHint">沒有想要的食譜？在下方輸入名稱後建立。</p>
         <div class="recipe-grid-create-row">
           <input id="recipe-grid-new-name" type="text" autocomplete="off" data-i18n-placeholder="recipeGridCreateName" placeholder="新食譜名稱" />
-          <label class="recipe-grid-cat-label" for="recipe-grid-category">
-            <span data-i18n="recipeCatLabel">分類</span>
-            <select id="recipe-grid-category" aria-label="recipe category">
-              <option value="" data-i18n="recipeCatAuto">自動（預設主食）</option>
-              <option value="主食" data-i18n="recipeCatStaple">主食</option>
-              <option value="甜點" data-i18n="recipeCatDessert">甜點</option>
-              <option value="飲料" data-i18n="recipeCatDrink">飲料</option>
-            </select>
-          </label>
           <button type="button" id="recipe-grid-create-btn" data-i18n="recipeCreateAction">建立此食譜</button>
         </div>
       </div>

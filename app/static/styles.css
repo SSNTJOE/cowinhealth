@@ -992,9 +992,21 @@ dialog.recipe-grid-dialog::backdrop {
   font-size: 1.1rem;
 }
 #recipe-grid-filter,
-#recipe-grid-new-name {
+#recipe-grid-new-name,
+.recipe-grid-cat-filter select {
   width: 100%;
   box-sizing: border-box;
+}
+.recipe-grid-cat-filter {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.recipe-grid-cat-filter select {
+  min-height: 40px;
+  padding: 6px 8px;
 }
 .recipe-grid-frame {
   position: relative;

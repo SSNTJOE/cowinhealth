@@ -143,7 +143,7 @@ CATALOG_SCHEMA_SQL = [
       ban TEXT NULL,
       nutrient TEXT NULL,
       allergens TEXT NULL,
-      category VARCHAR(16) NULL DEFAULT '主食' COMMENT 'picker: 主食|甜點|飲料',
+      category VARCHAR(16) NULL DEFAULT '食品' COMMENT 'picker: 食品|點心|飲料',
       kcal DOUBLE NULL,
       fiber_g DOUBLE NULL,
       calcium_g DOUBLE NULL,
@@ -816,7 +816,7 @@ def insert_recipe(fields: dict[str, Any]) -> dict[str, Any]:
     try:
         with conn.cursor() as cur:
             if "category" not in payload or not str(payload.get("category") or "").strip():
-                payload["category"] = "主食"
+                payload["category"] = "食品"
             cur.execute(
                 """
                 INSERT INTO catalog_recipes (
