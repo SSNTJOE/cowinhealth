@@ -962,9 +962,10 @@ dialog {
   width: min(480px, 92vw);
 }
 dialog.recipe-grid-dialog {
-  /* Compact country recipe popup (App-parity grid + filter + create). */
+  /* Compact country recipe popup: header/filters/create fixed; list scrolls. */
   width: min(560px, 94vw);
-  max-height: min(82vh, 720px);
+  height: min(78vh, 640px);
+  max-height: min(78vh, 640px);
   padding: 0;
   overflow: hidden;
   border: 1px solid var(--line);
@@ -976,20 +977,23 @@ dialog.recipe-grid-dialog::backdrop {
 .recipe-grid-shell {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  max-height: min(82vh, 720px);
-  padding: 14px 14px 12px;
+  gap: 6px;
+  height: 100%;
+  max-height: 100%;
+  padding: 8px 12px 10px;
   box-sizing: border-box;
+  overflow: hidden;
 }
 .recipe-grid-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px;
+  flex: 0 0 auto;
 }
 .recipe-grid-header h2 {
   margin: 0;
-  font-size: 1.1rem;
+  font-size: 1.05rem;
 }
 #recipe-grid-filter,
 #recipe-grid-new-name,
@@ -997,22 +1001,27 @@ dialog.recipe-grid-dialog::backdrop {
   width: 100%;
   box-sizing: border-box;
 }
+#recipe-grid-filter {
+  flex: 0 0 auto;
+}
 .recipe-grid-cat-filter {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  font-size: 0.9rem;
+  gap: 2px;
+  font-size: 0.88rem;
   font-weight: 600;
+  flex: 0 0 auto;
 }
 .recipe-grid-cat-filter select {
-  min-height: 40px;
-  padding: 6px 8px;
+  min-height: 36px;
+  padding: 4px 8px;
 }
 .recipe-grid-frame {
+  /* Middle flex child: takes remaining height; only this region scrolls. */
   position: relative;
   flex: 1 1 auto;
-  min-height: 180px;
-  max-height: min(48vh, 420px);
+  min-height: 0;
+  overflow: hidden;
 }
 .recipe-grid {
   display: grid;
@@ -1020,9 +1029,9 @@ dialog.recipe-grid-dialog::backdrop {
   gap: 8px;
   overflow: auto;
   height: 100%;
-  min-height: 180px;
-  max-height: inherit;
-  padding: 4px 2px 8px;
+  min-height: 0;
+  max-height: 100%;
+  padding: 2px 2px 6px;
   box-sizing: border-box;
 }
 .recipe-grid-status {
@@ -1075,8 +1084,15 @@ dialog.recipe-grid-dialog::backdrop {
   border-color: var(--accent);
 }
 .recipe-grid-create {
+  flex: 0 0 auto;
   border-top: 1px solid var(--line);
-  padding-top: 10px;
+  padding-top: 8px;
+  margin-top: 2px;
+  background: #fffdf8;
+  z-index: 2;
+}
+.recipe-grid-create .note {
+  margin: 0 0 6px;
 }
 .recipe-grid-create-row {
   display: flex;
@@ -1099,12 +1115,13 @@ dialog.recipe-grid-dialog::backdrop {
   min-width: 140px;
 }
 .recipe-grid-cat-label select {
-  min-height: 40px;
-  padding: 6px 8px;
+  min-height: 36px;
+  padding: 4px 8px;
 }
 @media (max-width: 560px) {
-  .recipe-grid-frame {
-    max-height: min(44vh, 360px);
+  dialog.recipe-grid-dialog {
+    height: min(82vh, 640px);
+    max-height: min(82vh, 640px);
   }
   .recipe-grid {
     grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
