@@ -1057,8 +1057,12 @@ def _api_recipes_create_or_ensure(
 ):
     """Find or create a recipe row; country may be blank (lookup / infer / Global).
 
-    On create/update, enqueue non-blocking Gemini translation for the other
+    On create/update, enqueue non-blocking Qwen translation for the other
     three UI langs (name_* + recipe_translations). Missing API key → skip quietly.
+
+    Also enqueue full-column Recipe/Foods backfill (numeric nutrients, Foods
+    元素表, thin-ingredient repair). Queues on create/update, and whenever the
+    resolved row still has blank columns (covers prior partial creates).
 
     After resolve/create, hard-filter against the signed-in user's allergies and
     special diseases (same recipe_excluded rules as /api/recipes) so diet article
@@ -1068,6 +1072,7 @@ def _api_recipes_create_or_ensure(
     when blank, ensure auto-classifies (default 主食).
     """
     from .locale import resolve_ui_lang
+    from .recipe_column_backfill import schedule_recipe_column_backfill
     from .recipe_translate import schedule_recipe_translate
     from .recipes import normalize_lang
 
@@ -1139,6 +1144,18 @@ def _api_recipes_create_or_ensure(
             created=bool(result.get("created")),
             updated=bool(result.get("updated")),
         )
+        # Always schedule on create/update; re-queue when any Recipe/Foods column
+        # is still incomplete (clients must not short-circuit past this API).
+        queued = schedule_recipe_column_backfill(
+            background_tasks,
+            recipe.get("id"),
+            created=bool(result.get("created")),
+            updated=bool(result.get("updated")),
+            lang=lang,
+        )
+        result["column_backfill_queued"] = bool(queued)
+    elif isinstance(result, dict):
+        result["column_backfill_queued"] = False
     return result
 
 
@@ -1827,6 +1844,14 @@ async def analyze(
             pulse_json = json.dumps(pulse, ensure_ascii=False)
     condition_list = user_conditions(profile)
     allergy_list = user_allergies(profile)
+    profile_age = None
+    try:
+        if (profile or {}).get("age") is not None:
+            profile_age = int(profile["age"])
+    except (TypeError, ValueError):
+        profile_age = None
+    profile_height = float(profile["height"]) if (profile or {}).get("height") is not None else None
+    profile_weight = float(profile["weight"]) if (profile or {}).get("weight") is not None else None
     # Bound Lab+merge so a hung worker cannot leave the App on 「分析中…」 forever.
     analyze_timeout_s = 40.0 if use_circle_fast else 120.0
     try:
@@ -1848,6 +1873,9 @@ async def analyze(
                 lighting_calib=lighting_calib,
                 device_hint=hint,
                 user_id=user_id,
+                age=profile_age,
+                height_cm=profile_height,
+                weight_kg=profile_weight,
             ),
             timeout=analyze_timeout_s,
         )
