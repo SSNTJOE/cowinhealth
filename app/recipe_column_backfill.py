@@ -459,11 +459,23 @@ def backfill_recipe_columns(recipe_id: int | str) -> dict[str, Any]:
         ):
             new_val = str(enriched.get(key) or improved.get(key) or "").strip()
             old_val = str(row.get(key) or "").strip()
-            if new_val and (not old_val or (key == "recipe" and len(parse_ingredient_text(new_val)) > len(parse_ingredient_text(old_val)))):
+            old_blank = (not old_val) or (
+                key == "nutrient" and _is_placeholder_element(old_val)
+            )
+            if new_val and (
+                old_blank
+                or (
+                    key == "recipe"
+                    and len(parse_ingredient_text(new_val))
+                    > len(parse_ingredient_text(old_val))
+                )
+            ):
                 # For recipe: allow replace when new list is richer.
                 if key == "recipe" and old_val and len(parse_ingredient_text(new_val)) <= len(parse_ingredient_text(old_val)):
                     continue
-                if key != "recipe" and old_val:
+                if key != "recipe" and not old_blank:
+                    continue
+                if key == "nutrient" and _is_placeholder_element(new_val):
                     continue
                 patch[key] = new_val
                 stats["changed"].append(key)
