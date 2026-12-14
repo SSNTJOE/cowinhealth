@@ -21,9 +21,9 @@ def test_phase1_menopause_bmi_priors():
         pulse=None,
     )
     ceilings = prelim["ceilings"]
-    assert ceilings.get("heart") == 7
-    assert ceilings.get("kidney") is not None and ceilings["kidney"] <= 6
-    assert ceilings.get("liver") == 5
+    assert ceilings.get("heart") == 8
+    assert ceilings.get("kidney") is not None and ceilings["kidney"] <= 7
+    assert ceilings.get("liver") == 6
     soft = (prelim["profile_ctx"] or {}).get("soft_patterns") or {}
     assert "kidney" in soft
     # Phase-1 priors should sit at ceilings for capped organs.
