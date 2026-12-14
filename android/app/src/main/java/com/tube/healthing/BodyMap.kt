@@ -349,9 +349,10 @@ fun bindOrganScores(
 }
 
 /**
- * Build a short Traditional-Chinese-friendly session summary for today’s reading.
- * Uses measured-only organ averages + findings (teaching demo, not diagnosis).
+ * Build a short session summary aligned with the website findings block.
+ * Omits organ averages and main-pattern lists (those live on the body map / trend).
  */
+@Suppress("UNUSED_PARAMETER")
 fun buildSessionSummary(
     json: JSONObject,
     female: Boolean,
@@ -360,9 +361,11 @@ fun buildSessionSummary(
     organLabel: (String) -> String = { key ->
         ORGAN_SCORE_META.firstOrNull { it.key == key }?.name ?: key
     },
-    organScoresHeading: String = "臟腑平均分（僅有測到的來源）",
+    organScoresHeading: String = "",
     lang: String = "zh",
 ): String {
+    // organLabel / organScoresHeading kept for call-site compatibility; averages +
+    // main patterns stay on the body map / trend (match website findings summary).
     val scores = json.optJSONObject("scores")
     val patterns = json.optJSONObject("patterns")
     if (scores == null && patterns == null && json.optJSONArray("findings") == null) {
@@ -389,33 +392,6 @@ fun buildSessionSummary(
         if (StoolUrineJudge.noteForKind(json, kind) != null) {
             lines.add(StoolUrineJudge.briefStatus(json, kind))
         }
-    }
-
-    val scored = ORGAN_SCORE_META.mapNotNull { meta ->
-        if (meta.femaleOnly && !female) return@mapNotNull null
-        if (scores == null || !scores.has(meta.scoreKey)) return@mapNotNull null
-        val n = scores.optInt(meta.scoreKey, -1)
-        if (n !in 1..10) return@mapNotNull null
-        organLabel(meta.key) to n
-    }
-    if (scored.isNotEmpty()) {
-        val avg = scored.map { it.second }.average()
-        lines.add(
-            "$organScoresHeading：" +
-                scored.joinToString("、") { "${it.first}${it.second}" } +
-                "（均 ${"%.1f".format(avg)}）"
-        )
-    }
-
-    val flagged = ORGAN_SCORE_META.mapNotNull { meta ->
-        if (meta.femaleOnly && !female) return@mapNotNull null
-        val score = scores?.optInt(meta.scoreKey, -1)?.takeIf { it >= 0 }
-        val label = patternDisplayLabel(score, patterns?.optString(meta.patternKey))
-        if (label.isBlank() || label == "健康" || label == "待觀察") return@mapNotNull null
-        "${organLabel(meta.key)}$label"
-    }
-    if (flagged.isNotEmpty()) {
-        lines.add(L("主要證型：") + flagged.joinToString("、") { L(it) })
     }
 
     // Face / tongue: short color conclusions only — no cell / Lab / zone prose.

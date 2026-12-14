@@ -94,6 +94,47 @@ AFFILIATE_JOIN_SELECT = """
 """
 
 
+def _parse_coord(raw: str | None) -> float | None:
+    try:
+        value = float(str(raw or "").strip())
+    except (TypeError, ValueError):
+        return None
+    if value != value:  # NaN
+        return None
+    return value
+
+
+def apply_lat_lng_placeholders(
+    url: str, lat: float | None = None, lng: float | None = None
+) -> str:
+    """Substitute ``{lat}`` / ``{lng}`` in affiliate destination URLs.
+
+    When GPS coords are missing, fall back to a city-agnostic Maps search so
+    restaurant CTAs still open instead of leaking template braces.
+    """
+    text = str(url or "").strip()
+    if not text:
+        return text
+    if "{lat}" in text or "{lng}" in text:
+        if lat is not None and lng is not None:
+            return (
+                text.replace("{lat}", f"{lat:.6f}")
+                .replace("{lng}", f"{lng:.6f}")
+            )
+        if "maps.google" in text or "google.com/maps" in text:
+            return "https://www.google.com/maps/search/healthy+restaurants"
+        return text.replace("{lat}", "0").replace("{lng}", "0")
+    return text
+
+
+def with_lat_lng_query(go_path: str, lat: float | None, lng: float | None) -> str:
+    path = str(go_path or "").strip()
+    if not path or lat is None or lng is None:
+        return path
+    sep = "&" if "?" in path else "?"
+    return f"{path}{sep}lat={lat:.6f}&lng={lng:.6f}"
+
+
 @router.get("/go/{slug}")
 def smart_geo_redirect(slug: str, request: Request, background_tasks: BackgroundTasks):
     conn = connect(ensure=True)
@@ -118,6 +159,15 @@ def smart_geo_redirect(slug: str, request: Request, background_tasks: Background
         target_url = link["url_us"]
     elif country == "JP" and link.get("url_jp"):
         target_url = link["url_jp"]
+
+    lat = _parse_coord(request.query_params.get("lat"))
+    lng = _parse_coord(request.query_params.get("lng"))
+    # Keep coords in a sane range so malformed clients cannot craft odd Maps URLs.
+    if lat is not None and abs(lat) > 90:
+        lat = None
+    if lng is not None and abs(lng) > 180:
+        lng = None
+    target_url = apply_lat_lng_placeholders(str(target_url or ""), lat, lng)
 
     background_tasks.add_task(increment_click_count, link["id"])
     return RedirectResponse(url=target_url, status_code=302)
@@ -189,18 +239,28 @@ def _normalize_category(raw: str | None) -> str | None:
     value = str(raw or "").strip().lower()
     if not value:
         return None
-    if value in ("diet", "fitness"):
+    if value in ("diet", "fitness", "restaurant", "recipe_dest"):
         return value
     return value
 
 
-@router.get("/api/affiliates")
-def list_active_affiliates(category: str | None = None):
-    """Public carousel feed: active affiliate_links → /go/{slug} CTAs.
+def _public_affiliate_item(row: dict[str, Any]) -> dict[str, Any] | None:
+    slug = str(row.get("slug") or "").strip()
+    if not slug:
+        return None
+    return {
+        "slug": slug,
+        "title": str(row.get("title") or "").strip(),
+        "platform_name": str(row.get("platform_name") or "").strip(),
+        "button_text": str(row.get("button_text") or "前往查看優惠").strip()
+        or "前往查看優惠",
+        "category": str(row.get("category") or "diet").strip() or "diet",
+        "go_url": "/go/" + slug,
+    }
 
-    Optional ``category`` filter: ``diet`` (also matches blank/NULL legacy rows)
-    or ``fitness``. Omit to return all active links.
-    """
+
+def list_affiliate_items(category: str | None = None) -> list[dict[str, Any]]:
+    """Active affiliate rows as public carousel payloads (optional category)."""
     cat = _normalize_category(category)
     conn = connect(ensure=True)
     try:
@@ -248,25 +308,122 @@ def list_active_affiliates(category: str | None = None):
                     """
                 )
             rows = cur.fetchall() or []
-        items = []
+        items: list[dict[str, Any]] = []
         for row in rows:
-            slug = str(row.get("slug") or "").strip()
-            if not slug:
-                continue
-            items.append(
-                {
-                    "slug": slug,
-                    "title": str(row.get("title") or "").strip(),
-                    "platform_name": str(row.get("platform_name") or "").strip(),
-                    "button_text": str(row.get("button_text") or "前往查看優惠").strip()
-                    or "前往查看優惠",
-                    "category": str(row.get("category") or "diet").strip() or "diet",
-                    "go_url": "/go/" + slug,
-                }
-            )
-        return {"affiliates": items}
+            item = _public_affiliate_item(row)
+            if item:
+                items.append(item)
+        return items
     finally:
         conn.close()
+
+
+@router.get("/api/affiliates")
+def list_active_affiliates(category: str | None = None):
+    """Public carousel feed: active affiliate_links → /go/{slug} CTAs.
+
+    Optional ``category`` filter: ``diet`` (also matches blank/NULL legacy rows),
+    ``fitness``, ``restaurant``, or ``recipe_dest``. Omit to return all active links.
+    """
+    return {"affiliates": list_affiliate_items(category)}
+
+
+@router.get("/api/affiliates/nearby")
+def nearby_restaurant_affiliates(
+    lat: float | None = None, lng: float | None = None
+):
+    """Restaurant carousel feed; GPS coords are forwarded onto ``/go/{slug}``.
+
+    Clients should request browser/device location, then call this endpoint so
+    Maps/OpenTable/Klook cards can deep-link near the user while still counting
+    clicks through the existing geo redirect stack.
+    """
+    safe_lat = lat if lat is not None and abs(lat) <= 90 else None
+    safe_lng = lng if lng is not None and abs(lng) <= 180 else None
+    items = []
+    for item in list_affiliate_items("restaurant"):
+        go = with_lat_lng_query(item.get("go_url") or "", safe_lat, safe_lng)
+        enriched = dict(item)
+        enriched["go_url"] = go
+        if safe_lat is not None and safe_lng is not None:
+            enriched["lat"] = safe_lat
+            enriched["lng"] = safe_lng
+        items.append(enriched)
+    return {
+        "affiliates": items,
+        "geo": {
+            "lat": safe_lat,
+            "lng": safe_lng,
+            "located": safe_lat is not None and safe_lng is not None,
+        },
+    }
+
+
+@router.get("/api/affiliates/meal-related")
+def meal_related_affiliates(recipe_ids: str | None = None):
+    """Destination-site CTAs related to saved meal recipe ids.
+
+    Merges per-recipe ``affiliate_slug`` hits with the ``recipe_dest`` carousel
+    bucket (cooking classes / destination experiences). Dedupes by slug.
+    """
+    ids: list[int] = []
+    for part in str(recipe_ids or "").split(","):
+        part = part.strip()
+        if not part:
+            continue
+        try:
+            ids.append(int(part))
+        except ValueError:
+            continue
+    # Preserve order while unique-ing.
+    seen_ids: set[int] = set()
+    ordered_ids: list[int] = []
+    for rid in ids:
+        if rid in seen_ids:
+            continue
+        seen_ids.add(rid)
+        ordered_ids.append(rid)
+
+    from .recipes import recipe_by_id
+
+    merged: list[dict[str, Any]] = []
+    seen_slugs: set[str] = set()
+
+    def _push(item: dict[str, Any] | None) -> None:
+        if not item:
+            return
+        slug = str(item.get("slug") or "").strip()
+        go = str(item.get("go_url") or "").strip()
+        if not slug or not go or slug in seen_slugs:
+            return
+        seen_slugs.add(slug)
+        merged.append(
+            {
+                "slug": slug,
+                "title": str(item.get("title") or "").strip(),
+                "platform_name": str(item.get("platform_name") or "").strip(),
+                "button_text": str(item.get("button_text") or "前往查看優惠").strip()
+                or "前往查看優惠",
+                "category": str(item.get("category") or "recipe_dest").strip()
+                or "recipe_dest",
+                "go_url": go if go.startswith("/") else "/go/" + slug,
+            }
+        )
+
+    for rid in ordered_ids:
+        row = recipe_by_id(rid)
+        if not row:
+            continue
+        aff = row.get("affiliate") if isinstance(row.get("affiliate"), dict) else None
+        if not aff:
+            aff = affiliate_payload_from_join(row)
+        if aff:
+            _push({**aff, "category": "recipe_dest"})
+
+    for item in list_affiliate_items("recipe_dest"):
+        _push(item)
+
+    return {"affiliates": merged, "recipe_ids": ordered_ids}
 
 
 @router.get("/api/admin/affiliates")
@@ -453,6 +610,56 @@ _CAROUSEL_SEED_ROWS = (
         "https://amazon.com",
         "https://amazon.com",
         "https://amazon.com",
+    ),
+    (
+        "nearby-healthy-maps",
+        "附近健康餐廳",
+        "Google Maps",
+        "開啟地圖找健康外食",
+        "restaurant",
+        "https://www.google.com/maps/search/健康餐廳/@{lat},{lng},14z",
+        "https://www.google.com/maps/search/healthy+restaurants/@{lat},{lng},14z",
+        "https://www.google.com/maps/search/healthy+restaurants/@{lat},{lng},14z",
+    ),
+    (
+        "nearby-opentable",
+        "健康蔬食訂位",
+        "OpenTable",
+        "預訂周邊健康餐廳",
+        "restaurant",
+        "https://www.opentable.com.tw/",
+        "https://www.opentable.com/",
+        "https://www.opentable.com/",
+    ),
+    (
+        "nearby-klook-dining",
+        "在地美食餐券",
+        "Klook",
+        "探索周邊餐飲優惠",
+        "restaurant",
+        "https://www.klook.com/zh-TW/food-tours/",
+        "https://www.klook.com/en/food-tours/",
+        "https://www.klook.com/en/food-tours/",
+    ),
+    (
+        "recipe-dest-cooking-class",
+        "健康烹飪體驗課",
+        "Viator / GetYourGuide",
+        "報名道地料理體驗",
+        "recipe_dest",
+        "https://www.klook.com/zh-TW/experiences/",
+        "https://www.viator.com/",
+        "https://www.getyourguide.com/",
+    ),
+    (
+        "recipe-dest-food-tour",
+        "在地美食導覽",
+        "Klook / Viator",
+        "探索相關美食行程",
+        "recipe_dest",
+        "https://www.klook.com/zh-TW/food-tours/",
+        "https://www.viator.com/food-tours/",
+        "https://www.viator.com/food-tours/",
     ),
 )
 

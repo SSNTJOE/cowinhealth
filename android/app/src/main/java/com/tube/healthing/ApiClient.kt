@@ -284,6 +284,36 @@ class ApiClient(
         }
     }
 
+    fun nearbyAffiliates(lat: Double? = null, lng: Double? = null): JSONObject {
+        val qs = if (lat != null && lng != null) {
+            "?lat=${java.net.URLEncoder.encode(lat.toString(), "UTF-8")}" +
+                "&lng=${java.net.URLEncoder.encode(lng.toString(), "UTF-8")}"
+        } else {
+            ""
+        }
+        val req = Request.Builder().url("$baseUrl/api/affiliates/nearby$qs").get().build()
+        client.newCall(req).execute().use { resp ->
+            val json = JSONObject(resp.body?.string().orEmpty().ifBlank { "{}" })
+            if (!resp.isSuccessful) throw RuntimeException(errorDetail(json, "讀取附近餐廳推薦失敗"))
+            return json
+        }
+    }
+
+    fun mealRelatedAffiliates(recipeIds: Collection<Int>): JSONObject {
+        val ids = recipeIds.filter { it > 0 }.distinct()
+        val qs = if (ids.isEmpty()) {
+            ""
+        } else {
+            "?recipe_ids=${java.net.URLEncoder.encode(ids.joinToString(","), "UTF-8")}"
+        }
+        val req = Request.Builder().url("$baseUrl/api/affiliates/meal-related$qs").get().build()
+        client.newCall(req).execute().use { resp ->
+            val json = JSONObject(resp.body?.string().orEmpty().ifBlank { "{}" })
+            if (!resp.isSuccessful) throw RuntimeException(errorDetail(json, "讀取料理體驗推薦失敗"))
+            return json
+        }
+    }
+
     fun me(): JSONObject {
         val req = Request.Builder().url("$baseUrl/api/me").auth().get().build()
         client.newCall(req).execute().use { resp ->

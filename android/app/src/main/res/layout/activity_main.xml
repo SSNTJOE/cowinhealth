@@ -332,14 +332,16 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:paddingTop="8dp"
-            android:textStyle="bold"/>
+            android:textStyle="bold"
+            android:visibility="gone"/>
         <GridLayout
             android:id="@+id/organScores"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:columnCount="3"
             android:alignmentMode="alignBounds"
-            android:useDefaultMargins="true"/>
+            android:useDefaultMargins="true"
+            android:visibility="gone"/>
         <TextView
             android:id="@+id/sessionSummaryHeading"
             android:text="今日檢測總結"
@@ -668,6 +670,58 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:paddingTop="4dp"/>
+        <TextView
+            android:id="@+id/mealNearbyAffiliateCarouselLabel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="8dp"
+            android:paddingBottom="4dp"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            android:textColor="#8A5A2A"
+            android:visibility="gone"
+            android:text="附近健康餐廳推薦"/>
+        <HorizontalScrollView
+            android:id="@+id/mealNearbyAffiliateCarouselScroll"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:scrollbars="none"
+            android:fadeScrollbars="true"
+            android:visibility="gone"
+            android:paddingBottom="4dp">
+            <LinearLayout
+                android:id="@+id/mealNearbyAffiliateCarouselTrack"
+                android:orientation="horizontal"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:paddingEnd="8dp"/>
+        </HorizontalScrollView>
+        <TextView
+            android:id="@+id/mealRecipeDestAffiliateCarouselLabel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="4dp"
+            android:paddingBottom="4dp"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            android:textColor="#3D5A6C"
+            android:visibility="gone"
+            android:text="相關料理體驗／景點推薦"/>
+        <HorizontalScrollView
+            android:id="@+id/mealRecipeDestAffiliateCarouselScroll"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:scrollbars="none"
+            android:fadeScrollbars="true"
+            android:visibility="gone"
+            android:paddingBottom="4dp">
+            <LinearLayout
+                android:id="@+id/mealRecipeDestAffiliateCarouselTrack"
+                android:orientation="horizontal"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:paddingEnd="8dp"/>
+        </HorizontalScrollView>
         <TextView
             android:id="@+id/mealNutrientHeading"
             android:layout_width="match_parent"
