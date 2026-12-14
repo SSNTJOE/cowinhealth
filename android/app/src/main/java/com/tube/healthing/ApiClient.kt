@@ -317,8 +317,11 @@ class ApiClient(
         }
     }
 
-    fun me(): JSONObject {
-        val req = Request.Builder().url("$baseUrl/api/me").auth().get().build()
+    fun me(includeEmail: Boolean = false): JSONObject {
+        val url = "$baseUrl/api/me".toHttpUrl().newBuilder().apply {
+            if (includeEmail) addQueryParameter("include_email", "true")
+        }.build()
+        val req = Request.Builder().url(url).auth().get().build()
         client.newCall(req).execute().use { resp ->
             val json = JSONObject(resp.body?.string().orEmpty().ifBlank { "{}" })
             if (!resp.isSuccessful) throw RuntimeException(errorDetail(json, "讀取個人資料失敗"))
