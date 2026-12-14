@@ -1025,20 +1025,45 @@ def patch_foods(updates: dict[str, dict[str, str]]) -> int:
 
 
 def append_missing_foods(names: list[str]) -> list[str]:
+    """Insert missing Foods rows, seeding numeric nutrients when the local table knows them."""
     added: list[str] = []
     index = fetch_foods_index() or {}
+    fill_mod = None
+    synthesize = None
+    try:
+        import sys
+        from pathlib import Path
+
+        tools = Path(__file__).resolve().parents[1] / "tools"
+        if str(tools) not in sys.path:
+            sys.path.insert(0, str(tools))
+        import _fill_nutrients as fill_mod  # type: ignore
+        from _fill_foods_nutrient_blanks import synthesize_element_text  # type: ignore
+
+        synthesize = synthesize_element_text
+    except Exception:
+        fill_mod = None
+        synthesize = None
+
     for name in names:
         zh = str(name or "").strip()
         if not zh or zh in index:
             continue
-        upsert_food(
-            {
-                "name_zh": zh,
-                "nutrient": "網路搜尋待補（教學示範）",
-            }
-        )
+        payload: dict[str, Any] = {
+            "name_zh": zh,
+            "nutrient": "網路搜尋待補（教學示範）",
+        }
+        nums = fill_mod.foods_nutrients(zh) if fill_mod is not None else None
+        if nums is not None:
+            for (field, _header), value in zip(NUTRIENT_FIELDS, nums):
+                payload[field] = value
+            if synthesize is not None:
+                payload["nutrient"] = synthesize(nums)
+        upsert_food(payload)
         added.append(zh)
         index[zh] = {"name_zh": zh}
+        if "kcal" in payload:
+            index[zh]["kcal"] = payload["kcal"]
     return added
 
 

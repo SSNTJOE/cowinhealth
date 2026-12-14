@@ -54,3 +54,17 @@ After recipes or `recipe_ensure` append foods:
 2. Let the scheduled task pick them up.
 
 If a name is still unmatched after a run, add a `PER100G` row or alias in `tools/_fill_nutrients.py`, then re-run.
+
+## MySQL-only orphans
+
+`recipe_ensure.append_missing_foods` may insert Foods rows that never appear in
+`Foods.xls`. Sync now also runs `fill_mysql_orphan_nulls()` so those rows get
+numeric nutrients + synthesized `元素表` from the local tables/aliases (e.g. `米`
+→ 粳米, `海苔` → 紫菜). New appends seed nutrients immediately when the table
+knows the name.
+
+For recipe `元素` / `nutrient` placeholder text after Foods are complete:
+
+```powershell
+python tools/_backfill_recipe_nutrient_text.py
+```

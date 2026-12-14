@@ -1367,14 +1367,23 @@ def enrich_from_foods(fields: dict[str, str]) -> dict[str, str]:
     # Best-effort: fill empty Foods.xls effect tags before translating to Recipe.xls.
     foods = ensure_food_effect_tags(pairs, foods)
 
+    placeholder_markers = ("待補", "網路搜尋")
+
+    def _is_placeholder_nutrient(value: str | None) -> bool:
+        text = str(value or "").strip()
+        if not text:
+            return True
+        return any(marker in text for marker in placeholder_markers)
+
     nutrient_parts: list[str] = []
     for name, _gram in pairs:
         item = foods.get(name)
         if not item:
             continue
-        if item.get("nutrient"):
-            nutrient_parts.append(f"{name}:{item['nutrient']}")
-    if nutrient_parts and not fields.get("nutrient"):
+        food_nutrient = str(item.get("nutrient") or "").strip()
+        if food_nutrient and not _is_placeholder_nutrient(food_nutrient):
+            nutrient_parts.append(f"{name}:{food_nutrient}")
+    if nutrient_parts and _is_placeholder_nutrient(fields.get("nutrient")):
         fields["nutrient"] = ";".join(nutrient_parts)
     if not fields.get("allergens"):
         fields["allergens"] = "、".join(n for n, _g in pairs if n in ALLERGEN_FOODS)

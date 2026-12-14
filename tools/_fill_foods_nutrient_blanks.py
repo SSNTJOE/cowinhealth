@@ -294,6 +294,72 @@ def fill_xls_blanks() -> dict:
     }
 
 
+def fill_mysql_orphan_nulls() -> dict:
+    """Fill catalog_foods rows with NULL kcal / placeholder 元素 using local PER100G tables.
+
+    Covers MySQL-only orphans that never landed in Foods.xls (e.g. ensure-appended 米/海苔).
+    """
+    from app.db import connect
+    from app.shared_catalog import NUTRIENT_FIELDS, invalidate_foods_mysql_cache
+
+    set_clause = ", ".join(f"{field}=%s" for field, _ in NUTRIENT_FIELDS)
+    sql_numeric = (
+        f"UPDATE catalog_foods SET {set_clause}, nutrient=%s "
+        "WHERE name_zh=%s AND kcal IS NULL"
+    )
+    sql_element_only = (
+        "UPDATE catalog_foods SET nutrient=%s "
+        "WHERE name_zh=%s AND ("
+        "nutrient IS NULL OR nutrient='' OR nutrient LIKE %s OR nutrient LIKE %s"
+        ")"
+    )
+
+    numeric_updates = 0
+    element_updates = 0
+    unmatched = 0
+
+    conn = connect()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT name_zh, kcal, nutrient FROM catalog_foods "
+                "WHERE kcal IS NULL OR nutrient IS NULL OR nutrient='' "
+                "OR nutrient LIKE %s OR nutrient LIKE %s",
+                ("%待補%", "%網路搜尋%"),
+            )
+            rows = list(cur.fetchall() or [])
+            for row in rows:
+                name_zh = str((row or {}).get("name_zh") or "").strip()
+                if not name_zh:
+                    continue
+                nums = fill.foods_nutrients(name_zh)
+                if nums is None:
+                    unmatched += 1
+                    continue
+                element = synthesize_element_text(nums)
+                if row.get("kcal") is None:
+                    cur.execute(sql_numeric, (*nums, element, name_zh))
+                    if cur.rowcount and cur.rowcount > 0:
+                        numeric_updates += int(cur.rowcount)
+                elif _is_placeholder_element(row.get("nutrient")):
+                    cur.execute(
+                        sql_element_only,
+                        (element, name_zh, "%待補%", "%網路搜尋%"),
+                    )
+                    if cur.rowcount and cur.rowcount > 0:
+                        element_updates += int(cur.rowcount)
+        conn.commit()
+    finally:
+        conn.close()
+
+    invalidate_foods_mysql_cache()
+    return {
+        "orphan_numeric_updated": numeric_updates,
+        "orphan_element_updated": element_updates,
+        "orphan_unmatched": unmatched,
+    }
+
+
 def sync_mysql_blanks() -> dict:
     """Push Foods.xls nutrient numbers + 元素表 into catalog_foods blanks/placeholders."""
     import xlrd
@@ -375,6 +441,8 @@ def sync_mysql_blanks() -> dict:
     finally:
         conn.close()
 
+    orphan_stats = fill_mysql_orphan_nulls()
+
     conn = connect()
     try:
         with conn.cursor() as cur:
@@ -404,6 +472,7 @@ def sync_mysql_blanks() -> dict:
         "mysql_with_kcal": with_kcal,
         "mysql_null_kcal": null_kcal,
         "mysql_null_or_placeholder_element": null_or_placeholder_element,
+        **orphan_stats,
     }
 
 
