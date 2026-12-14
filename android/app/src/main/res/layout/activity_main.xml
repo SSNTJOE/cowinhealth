@@ -430,25 +430,7 @@
             android:layout_height="wrap_content"
             android:textSize="13sp"
             android:text="送出紀錄後會顯示今日總結（教學示範，非診斷）。"/>
-        <TextView android:id="@+id/trendHeading" android:text="臟腑分數趨勢" android:layout_width="wrap_content" android:layout_height="wrap_content" android:paddingTop="12dp"/>
-        <TextView
-            android:id="@+id/trendNote"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:textSize="12sp"
-            android:text="橫軸為檢測時間、縱軸為 1–10 分（近基本色 10；8–10 健康）。每條線一種臟腑顏色，節點形狀也不同。與網站同一份 MySQL 紀錄。教學參考，非診斷。"/>
-        <com.github.mikephil.charting.charts.CombinedChart
-            android:id="@+id/trendChart"
-            android:layout_width="match_parent"
-            android:layout_height="@dimen/trend_chart_height"/>
-        <TextView
-            android:id="@+id/trendEmpty"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:textSize="12sp"
-            android:visibility="gone"
-            android:text="尚無足夠紀錄可畫趨勢。"/>
-        <TextView android:id="@+id/result" android:text="" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingTop="8dp" android:linksClickable="true"/>
+        <!-- Search links sit under 食療整理 (session summary), same order as web #diet-links / #acupoint-links — not below the trend chart. -->
         <TextView
             android:id="@+id/dietLink"
             android:layout_width="match_parent"
@@ -488,6 +470,25 @@
             android:layout_height="wrap_content"
             android:linksClickable="true"
             android:textColorLink="#1565C0"/>
+        <TextView android:id="@+id/trendHeading" android:text="臟腑分數趨勢" android:layout_width="wrap_content" android:layout_height="wrap_content" android:paddingTop="12dp"/>
+        <TextView
+            android:id="@+id/trendNote"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textSize="12sp"
+            android:text="橫軸為檢測時間、縱軸為 1–10 分（近基本色 10；8–10 健康）。每條線一種臟腑顏色，節點形狀也不同。與網站同一份 MySQL 紀錄。教學參考，非診斷。"/>
+        <com.github.mikephil.charting.charts.CombinedChart
+            android:id="@+id/trendChart"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/trend_chart_height"/>
+        <TextView
+            android:id="@+id/trendEmpty"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textSize="12sp"
+            android:visibility="gone"
+            android:text="尚無足夠紀錄可畫趨勢。"/>
+        <TextView android:id="@+id/result" android:text="" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingTop="8dp" android:linksClickable="true"/>
         <TextView
             android:id="@+id/stepsHeading"
             android:text="今日步數（與飲食熱量對照，教學示範）"

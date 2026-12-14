@@ -50,6 +50,22 @@ object SearchLinks {
         }
     }
 
+    /** Drop -allergy / 不含X entirely; strip punctuation so Google q= stays keyword-only. */
+    private fun cleanToken(raw: String): String {
+        var tok = raw.trim()
+        if (tok.isBlank()) return ""
+        // Do not promote -花生 → 花生; soft excludes are local hard-filter only.
+        if (tok.startsWith("-") || tok.startsWith("−") || tok.startsWith("–") ||
+            tok.startsWith("—") || tok.startsWith("不含")
+        ) {
+            return ""
+        }
+        if (tok.equals("OR", ignoreCase = true) || tok in NOISE) return ""
+        // Keep CJK / letters / digits only (strip leftover punctuation symbols).
+        tok = tok.replace(Regex("[^\\w\\u4e00-\\u9fff]+"), "")
+        return tok.trim()
+    }
+
     fun shortenQuery(urlOrQuery: String, maxTokens: Int = 12): String {
         val q = extractQuery(urlOrQuery)
         if (q.isBlank()) return ""
@@ -57,14 +73,11 @@ object SearchLinks {
             .replace("(", " ")
             .replace(")", " ")
             .split(Regex("\\s+"))
-            .map { it.trim() }
-            .filter { tok ->
-                tok.isNotBlank() &&
-                    tok !in NOISE &&
-                    !tok.equals("OR", ignoreCase = true)
-            }
+            .map { cleanToken(it) }
+            .filter { it.isNotBlank() }
         if (tokens.isEmpty()) {
-            return q.split(Regex("\\s+")).filter { it.isNotBlank() }.take(maxTokens).joinToString(" ")
+            return q.split(Regex("\\s+")).map { cleanToken(it) }.filter { it.isNotBlank() }
+                .take(maxTokens).joinToString(" ")
         }
         val intent = tokens.filter { it in INTENT_KEEP }
         val rest = tokens.filter { it !in INTENT_KEEP }
