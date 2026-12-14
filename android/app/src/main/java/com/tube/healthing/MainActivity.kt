@@ -3216,15 +3216,43 @@ class MainActivity : AppCompatActivity() {
 
     /** Body-map stickers + side callouts with pattern text (心 · 實熱), same as web. */
     private fun placeBodyOverlays(json: JSONObject) {
+        // Merge nested + flattened score/pattern columns (records often flatten).
+        val nestedScores = json.optJSONObject("scores")
+        val nestedPatterns = json.optJSONObject("patterns")
+        val scores = JSONObject()
+        val patterns = JSONObject()
+        organPatterns.forEach { (patternKey, _) ->
+            val scoreKey = patternKey.removeSuffix("_pattern") + "_score"
+            val scoreValue = when {
+                nestedScores != null && nestedScores.has(scoreKey) -> nestedScores.opt(scoreKey)
+                json.has(scoreKey) -> json.opt(scoreKey)
+                else -> null
+            }
+            val scoreInt = when (scoreValue) {
+                null, JSONObject.NULL -> null
+                is Number -> scoreValue.toInt()
+                else -> scoreValue.toString().trim().toIntOrNull()
+            }
+            if (scoreInt != null && scoreInt in 1..10) {
+                scores.put(scoreKey, scoreInt)
+            }
+            val patternValue = when {
+                nestedPatterns != null && nestedPatterns.has(patternKey) ->
+                    nestedPatterns.optString(patternKey)
+                json.has(patternKey) -> json.optString(patternKey)
+                else -> ""
+            }
+            if (patternValue.isNotBlank()) patterns.put(patternKey, patternValue)
+        }
         applyBodyOverlays(
             binding.bodyMap,
             binding.bodyImage,
             json.optJSONObject("overlays"),
-            json.optJSONObject("scores"),
+            scores,
             female,
             api::mediaUrl,
             http,
-            json.optJSONObject("patterns"),
+            patterns,
             currentLang(),
         )
     }

@@ -853,24 +853,35 @@ function drawOrgans(result) {
   const labelEntries = [];
   visibleOrgans().forEach((org) => {
     const file = result.overlays ? result.overlays[org.key] : null;
-    if (!file) return;
     const score = result.scores ? result.scores[org.score] : result[org.score];
-    const opacity = SYNDROME_STICKERS.has(file) ? syndromeStickerOpacity(score) : 1;
-    if (opacity <= 0) return;
-    const pattern = (result.patterns && result.patterns[org.pattern]) || "";
+    const rawPattern = (result.patterns && result.patterns[org.pattern])
+      || result[org.pattern]
+      || "";
     const name = organDisplayName(org);
-    const patternLoc = typeof localizeTcmText === "function" ? localizeTcmText(pattern) : pattern;
+    // Same judgment phrase as score cards (健康 / 待觀察 / 實熱…), zh/en/ja/ko.
+    let patternLoc = patternLabel(score, rawPattern);
+    if (!patternLoc && rawPattern) {
+      patternLoc = typeof localizeTcmText === "function" ? localizeTcmText(rawPattern) : rawPattern;
+    }
+    const hasJudgment = isRealOrganScore(score) || !!patternLoc;
+    // Stickers only when an overlay remains; labels stay even if healthy cleared the sticker.
+    if (file) {
+      const opacity = SYNDROME_STICKERS.has(file) ? syndromeStickerOpacity(score) : 1;
+      if (opacity > 0) {
+        org.spots.forEach((spot) => {
+          const img = document.createElement("img");
+          img.className = "sticker";
+          img.src = "/media/" + file;
+          img.alt = name + (patternLoc || "");
+          img.style.left = spot.x + "%";
+          img.style.top = spot.y + "%";
+          img.style.opacity = String(opacity);
+          pins.appendChild(img);
+        });
+      }
+    }
+    if (!hasJudgment) return;
     const text = patternLoc ? `${name} · ${patternLoc}` : name;
-    org.spots.forEach((spot) => {
-      const img = document.createElement("img");
-      img.className = "sticker";
-      img.src = "/media/" + file;
-      img.alt = name + patternLoc;
-      img.style.left = spot.x + "%";
-      img.style.top = spot.y + "%";
-      img.style.opacity = String(opacity);
-      pins.appendChild(img);
-    });
     const ax = org.spots.reduce((s, p) => s + p.x, 0) / org.spots.length;
     const ay = org.spots.reduce((s, p) => s + p.y, 0) / org.spots.length;
     labelEntries.push({
