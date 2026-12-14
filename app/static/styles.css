@@ -751,6 +751,12 @@ a.affiliate-carousel-card:hover {
   color: #1565c0;
   text-decoration: underline;
 }
+.meal-item-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
 .meal-steps-panel {
   margin: 4px 0 16px;
   padding: 12px 14px;

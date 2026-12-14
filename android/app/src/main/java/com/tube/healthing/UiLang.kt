@@ -185,15 +185,20 @@ object UiLang {
             "mealCountLabel" to "{n} 餐",
             "mealKcalPct" to "熱量達成 {n}%",
             "mealRemove" to "刪除",
+            "mealEdit" to "編輯",
+            "mealSaveEdit" to "儲存變更",
+            "mealCancelEdit" to "取消編輯",
             "mealMethodLink" to "做法搜尋",
             "mealMethodLinkFail" to "無法開啟做法搜尋",
             "mealPickRecipeFirst" to "請先選定上方食譜再加入。",
             "mealAdded" to "已加入飲食紀錄。",
+            "mealUpdated" to "已更新飲食紀錄。",
             "mealDeleted" to "已刪除。",
             "mealBreakfast" to "早餐",
             "mealLunch" to "午餐",
             "mealDinner" to "晚餐",
             "mealSnack" to "點心",
+            "mealCustom" to "餐點",
             "toastNeedCaptcha" to "請輸入左圖驗證碼（不是郵件）",
             "toastCaptchaFail" to "圖片驗證碼載入失敗：請用「套用」重試，並確認伺服器網址是 ipconfig 的真實 IPv4",
             "toastCaptchaDns" to "無法解析主機名稱（DNS）。請填 http://真實IPv4:8000（ipconfig 的 Wi‑Fi IPv4），不要用佔位或錯網段。",
@@ -394,15 +399,20 @@ object UiLang {
             "mealCountLabel" to "{n} meals",
             "mealKcalPct" to "Calories {n}% of target",
             "mealRemove" to "Remove",
+            "mealEdit" to "Edit",
+            "mealSaveEdit" to "Save changes",
+            "mealCancelEdit" to "Cancel edit",
             "mealMethodLink" to "How-to search",
             "mealMethodLinkFail" to "Could not open how-to search",
             "mealPickRecipeFirst" to "Select a recipe above first.",
             "mealAdded" to "Meal added.",
+            "mealUpdated" to "Meal updated.",
             "mealDeleted" to "Removed.",
             "mealBreakfast" to "Breakfast",
             "mealLunch" to "Lunch",
             "mealDinner" to "Dinner",
             "mealSnack" to "Snack",
+            "mealCustom" to "Meal",
             "toastNeedCaptcha" to "Enter the image captcha (not email)",
             "toastCaptchaFail" to "Captcha image failed — tap Apply and use the real IPv4 from ipconfig",
             "toastCaptchaDns" to "DNS: cannot resolve host. Use http://REAL-IPv4:8000 from ipconfig Wi‑Fi IPv4 — not a placeholder or wrong subnet.",
@@ -603,15 +613,20 @@ object UiLang {
             "mealCountLabel" to "{n} 食",
             "mealKcalPct" to "熱量達成 {n}%",
             "mealRemove" to "削除",
+            "mealEdit" to "編集",
+            "mealSaveEdit" to "変更を保存",
+            "mealCancelEdit" to "編集を取消",
             "mealMethodLink" to "作り方検索",
             "mealMethodLinkFail" to "作り方検索を開けません",
             "mealPickRecipeFirst" to "先に上のレシピを選んでください。",
             "mealAdded" to "食事を追加しました。",
+            "mealUpdated" to "食事を更新しました。",
             "mealDeleted" to "削除しました。",
             "mealBreakfast" to "朝食",
             "mealLunch" to "昼食",
             "mealDinner" to "夕食",
             "mealSnack" to "間食",
+            "mealCustom" to "食事",
             "toastNeedCaptcha" to "左の画像の文字を入力（メールではありません）",
             "toastCaptchaFail" to "認証画像の読込失敗。適用を押し、ipconfig の実 IPv4 を確認",
             "toastCaptchaDns" to "DNS：ホスト解決失敗。http://実IPv4:8000（ipconfig の Wi‑Fi）を入力。",
@@ -812,15 +827,20 @@ object UiLang {
             "mealCountLabel" to "{n}끼",
             "mealKcalPct" to "열량 달성 {n}%",
             "mealRemove" to "삭제",
+            "mealEdit" to "편집",
+            "mealSaveEdit" to "변경 저장",
+            "mealCancelEdit" to "편집 취소",
             "mealMethodLink" to "만드는법 검색",
             "mealMethodLinkFail" to "만드는법 검색을 열 수 없습니다",
             "mealPickRecipeFirst" to "먼저 위 레시피를 선택하세요.",
             "mealAdded" to "식단에 추가했습니다.",
+            "mealUpdated" to "식단을 수정했습니다.",
             "mealDeleted" to "삭제했습니다.",
             "mealBreakfast" to "아침",
             "mealLunch" to "점심",
             "mealDinner" to "저녁",
             "mealSnack" to "간식",
+            "mealCustom" to "식사",
             "toastNeedCaptcha" to "왼쪽 그림 인증을 입력하세요(이메일 아님)",
             "toastCaptchaFail" to "그림 인증 실패 — 적용을 누르고 ipconfig 실제 IPv4를 확인",
             "toastCaptchaDns" to "DNS: 호스트를 해석할 수 없음. http://실제IPv4:8000 (ipconfig Wi‑Fi)을 입력하세요.",
@@ -1031,6 +1051,7 @@ object UiLang {
             "午餐" -> "mealLunch"
             "晚餐" -> "mealDinner"
             "點心" -> "mealSnack"
+            "餐點" -> "mealCustom"
             else -> return slot
         }
         return t(lang, key)
@@ -1042,6 +1063,7 @@ object UiLang {
             "午餐" -> "mealLunch"
             "晚餐" -> "mealDinner"
             "點心" -> "mealSnack"
+            "餐點" -> "mealCustom"
             else -> return slot
         }
         return t(context, key)

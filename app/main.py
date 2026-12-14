@@ -1199,7 +1199,9 @@ def api_meals_month(request: Request, year: int | None = None, month: int | None
 
 @app.post("/api/meals")
 async def api_meals_add(request: Request):
-    """Add or replace a meal for a slot. Accepts multipart/form or JSON body."""
+    """Add or replace a meal for a slot. Accepts multipart/form or JSON body.
+    「餐點」 appends multiple entries; fixed slots replace by default.
+    """
     user_id = require_user(request)
     content_type = (request.headers.get("content-type") or "").lower()
     payload: dict = {}
@@ -1218,11 +1220,15 @@ async def api_meals_add(request: Request):
     meal_slot = payload.get("meal_slot") or payload.get("meal_type") or payload.get("slot")
     servings_raw = payload.get("servings", 1)
     lang = str(payload.get("lang") or "zh")
-    replace_raw = payload.get("replace_slot", True)
-    if isinstance(replace_raw, str):
-        replace_slot = replace_raw.strip().lower() not in {"0", "false", "no", "off"}
+    multi = user_meals.slot_allows_multiple(meal_slot)
+    if "replace_slot" in payload:
+        replace_raw = payload.get("replace_slot")
+        if isinstance(replace_raw, str):
+            replace_slot = replace_raw.strip().lower() not in {"0", "false", "no", "off"}
+        else:
+            replace_slot = bool(replace_raw)
     else:
-        replace_slot = bool(replace_raw)
+        replace_slot = not multi
 
     try:
         servings = float(servings_raw)
@@ -1246,6 +1252,63 @@ async def api_meals_add(request: Request):
         if "Recipe.xls" in detail or "daily_nutrient" in detail:
             detail = "找不到食譜或營養建議資料檔"
         raise HTTPException(status_code=404, detail=detail) from exc
+    user = fetch_user(user_id) or {}
+    from .locale import resolve_ui_lang
+
+    ui_lang = resolve_ui_lang(request, lang, preferred_lang=user.get("preferred_lang"))
+    summary = user_activity.attach_activity_to_day(
+        user_meals.day_summary(user_id, user, meal["meal_date"], lang=ui_lang),
+        user_id,
+    )
+    return {"ok": True, "meal": meal, "day": summary}
+
+
+@app.patch("/api/meals/{meal_id}")
+async def api_meals_update(request: Request, meal_id: int):
+    """Edit recipe / slot / servings / date for an existing meal entry."""
+    user_id = require_user(request)
+    content_type = (request.headers.get("content-type") or "").lower()
+    payload: dict = {}
+    if "application/json" in content_type:
+        body = await request.json()
+        if isinstance(body, dict):
+            payload = body
+    else:
+        form = await request.form()
+        payload = {key: form.get(key) for key in form.keys()}
+
+    meal_date = payload.get("meal_date")
+    meal_slot = payload.get("meal_slot") or payload.get("meal_type") or payload.get("slot")
+    recipe_id = payload.get("recipe_id")
+    servings_raw = payload.get("servings")
+    lang = str(payload.get("lang") or "zh")
+    servings = None
+    if servings_raw is not None and str(servings_raw).strip() != "":
+        try:
+            servings = float(servings_raw)
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(status_code=400, detail="份量不正確") from exc
+
+    try:
+        meal = user_meals.update_meal(
+            user_id,
+            meal_id,
+            recipe_id=recipe_id,
+            meal_date=meal_date,
+            meal_slot=meal_slot,
+            servings=servings,
+            lang=lang,
+        )
+    except ValueError as exc:
+        detail = str(exc)
+        status = 404 if "找不到這筆飲食紀錄" in detail else 400
+        raise HTTPException(status_code=status, detail=detail) from exc
+    except FileNotFoundError as exc:
+        detail = str(exc) or "找不到食譜"
+        if "Recipe.xls" in detail or "daily_nutrient" in detail:
+            detail = "找不到食譜或營養建議資料檔"
+        raise HTTPException(status_code=404, detail=detail) from exc
+
     user = fetch_user(user_id) or {}
     from .locale import resolve_ui_lang
 
