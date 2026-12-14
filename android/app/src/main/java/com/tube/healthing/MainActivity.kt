@@ -80,7 +80,15 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         private const val CAPTCHA_TAG = "HealthingCaptcha"
+        /** Designer email: pulse (debug-only) + detail-expand folds (any build). */
+        private const val DESIGNER_EMAIL = "cowin.parts@gmail.com"
     }
+
+    /**
+     * Normalized email from the credentials used at last successful login/register
+     * (empty until auth). Authoritative for designer-only UI gates.
+     */
+    @Volatile private var loggedInEmail: String = ""
     private val langCodes = listOf("zh", "en", "ja", "ko")
     private val organPatterns = listOf(
         "heart_pattern" to "心",
@@ -259,6 +267,7 @@ class MainActivity : AppCompatActivity() {
         binding.preview.implementationMode = PreviewView.ImplementationMode.COMPATIBLE
         binding.preview.scaleType = PreviewView.ScaleType.FILL_CENTER
         ensureLoginFieldsEditable()
+        refreshDesignerOnlyUi()
         val storedUrl = prefs.getString("base_url", null)
         val savedUrl = sanitizeBaseUrl(
             if (storedUrl.isNullOrBlank()) getString(R.string.default_base_url) else storedUrl,
@@ -319,14 +328,17 @@ class MainActivity : AppCompatActivity() {
         alignKind = CameraFacing.FACE
         applyAlignGuides(alignKind)
         binding.faceDetailToggle.setOnClickListener {
+            if (!canShowDetailExpand()) return@setOnClickListener
             faceDetailExpanded = !faceDetailExpanded
             applyFaceTongueDetailVisibility()
         }
         binding.tongueDetailToggle.setOnClickListener {
+            if (!canShowDetailExpand()) return@setOnClickListener
             tongueDetailExpanded = !tongueDetailExpanded
             applyFaceTongueDetailVisibility()
         }
         binding.openPulse.setOnClickListener {
+            if (!canShowPulseMeasure()) return@setOnClickListener
             pulseLauncher.launch(Intent(this, PulseActivity::class.java))
         }
         binding.save.setOnClickListener { Thread { save() }.start() }
@@ -687,18 +699,26 @@ class MainActivity : AppCompatActivity() {
                 runOnUiThread { Toast.makeText(this, t("toastNeedCaptcha"), Toast.LENGTH_SHORT).show() }
                 return
             }
+            val email = binding.email.text.toString()
             api.login(
-                binding.email.text.toString(),
+                email,
                 binding.password.text.toString(),
                 captchaToken,
                 answer,
                 honeypot,
             )
+            // Gate on the email used to authenticate (before any advice UI bind).
+            rememberLoggedInEmail(email)
             runCatching { api.updatePreferredLang(currentLang()) }
-            val me = api.me()
+            val me = api.me(includeEmail = true)
             val flags = flagsOrNull()
+            val serverEmail = normalizeAccountEmail(
+                me.optJSONObject("user")?.optString("email"),
+            )
+            if (serverEmail.isNotBlank()) rememberLoggedInEmail(serverEmail)
             runOnUiThread {
                 applyFlagOptions(flags)
+                refreshDesignerOnlyUi()
                 applyUser(me.optJSONObject("user"), flags)
                 Toast.makeText(this, t("toastLoggedIn"), Toast.LENGTH_SHORT).show()
                 refreshRecipeChoices(keepSelection = false)
@@ -710,8 +730,12 @@ class MainActivity : AppCompatActivity() {
             requestSyncSteps()
             refreshCaptcha()
         } catch (e: Exception) {
+            clearLoggedInEmail()
             refreshCaptcha()
-            runOnUiThread { Toast.makeText(this, friendlyNetworkError(e), Toast.LENGTH_LONG).show() }
+            runOnUiThread {
+                refreshDesignerOnlyUi()
+                Toast.makeText(this, friendlyNetworkError(e), Toast.LENGTH_LONG).show()
+            }
         }
     }
 
@@ -724,18 +748,25 @@ class MainActivity : AppCompatActivity() {
                 runOnUiThread { Toast.makeText(this, t("toastNeedCaptcha"), Toast.LENGTH_SHORT).show() }
                 return
             }
+            val email = binding.email.text.toString()
             val json = api.register(
-                binding.email.text.toString(),
+                email,
                 binding.password.text.toString(),
                 captchaToken,
                 answer,
                 honeypot,
             )
+            rememberLoggedInEmail(email)
             runCatching { api.updatePreferredLang(currentLang()) }
-            val me = api.me()
+            val me = api.me(includeEmail = true)
             val flags = flagsOrNull()
+            val serverEmail = normalizeAccountEmail(
+                me.optJSONObject("user")?.optString("email"),
+            )
+            if (serverEmail.isNotBlank()) rememberLoggedInEmail(serverEmail)
             runOnUiThread {
                 applyFlagOptions(flags)
+                refreshDesignerOnlyUi()
                 applyUser(
                     me.optJSONObject("user") ?: JSONObject().put("user_id", json.optString("user_id")),
                     flags
@@ -748,8 +779,12 @@ class MainActivity : AppCompatActivity() {
             requestSyncSteps()
             refreshCaptcha()
         } catch (e: Exception) {
+            clearLoggedInEmail()
             refreshCaptcha()
-            runOnUiThread { Toast.makeText(this, friendlyNetworkError(e), Toast.LENGTH_LONG).show() }
+            runOnUiThread {
+                refreshDesignerOnlyUi()
+                Toast.makeText(this, friendlyNetworkError(e), Toast.LENGTH_LONG).show()
+            }
         }
     }
 
@@ -793,6 +828,10 @@ class MainActivity : AppCompatActivity() {
             binding.langSelect.setSelection(index)
         }
         binding.anon.text = t("anonPrefix") + user.optString("user_id")
+        val emailFromUser = jsonText(user, "email")
+        if (emailFromUser.isNotBlank()) {
+            rememberLoggedInEmail(emailFromUser)
+        }
         binding.nickname.setText(jsonText(user, "nickname"))
         binding.birthYear.setText(jsonText(user, "birth_year"))
         binding.height.setText(jsonText(user, "height"))
@@ -811,6 +850,54 @@ class MainActivity : AppCompatActivity() {
         female = jsonText(user, "gender") == "female"
         loadBodyImage()
         refreshBmi()
+        refreshDesignerOnlyUi()
+    }
+
+    private fun normalizeAccountEmail(raw: String?): String {
+        val email = raw?.trim()?.lowercase().orEmpty()
+        if (email.isBlank() || email == "null" || '@' !in email) return ""
+        return email
+    }
+
+    /** Set gate email from auth credentials / /api/me (process lifetime). */
+    private fun rememberLoggedInEmail(raw: String) {
+        loggedInEmail = normalizeAccountEmail(raw)
+    }
+
+    private fun clearLoggedInEmail() {
+        loggedInEmail = ""
+    }
+
+    /**
+     * Designer-only UI: must match [DESIGNER_EMAIL] after successful auth.
+     * Debug alone never unlocks pulse/detail — email check is required.
+     */
+    private fun isDesignerAccount(): Boolean {
+        val email = loggedInEmail
+        return api.hasToken() &&
+            email.isNotBlank() &&
+            email == DESIGNER_EMAIL
+    }
+
+    /**
+     * 寸關尺: test/debug builds + designer email only.
+     * Release/production: always hidden. PulseActivity backend stays.
+     */
+    private fun canShowPulseMeasure(): Boolean =
+        BuildConfig.DEBUG && isDesignerAccount()
+
+    /** 「細部說明」 folds: designer email only (any build type). */
+    private fun canShowDetailExpand(): Boolean = isDesignerAccount()
+
+    private fun refreshPulseButtonVisibility() {
+        binding.openPulse.visibility =
+            if (canShowPulseMeasure()) View.VISIBLE else View.GONE
+    }
+
+    /** Force-hide pulse + detail expands unless the logged-in email is designer. */
+    private fun refreshDesignerOnlyUi() {
+        refreshPulseButtonVisibility()
+        applyFaceTongueDetailVisibility()
     }
 
     private fun refreshBmi() {
@@ -1639,10 +1726,14 @@ class MainActivity : AppCompatActivity() {
 
     private fun applyLangChrome() {
         val lang = currentLang()
+        // Keep MySQL subtitle + Wi-Fi/TCP8000 help hidden (APK 1.09+). Clear text so a
+        // stale layout overlay that drops android:visibility="gone" still shows nothing.
+        binding.appSub.text = ""
         binding.appSub.visibility = android.view.View.GONE
         binding.langLabel.text = t("langLabel")
         maybeShowLocaleSuggest()
         binding.server.hint = t("serverHint")
+        binding.serverNote.text = ""
         binding.serverNote.visibility = android.view.View.GONE
         binding.serverApply.text = t("serverApply")
         binding.password.hint = t("password")
@@ -1685,6 +1776,7 @@ class MainActivity : AppCompatActivity() {
         binding.shotUrine.text = t("shotUrine")
         refreshAlignHint(alignKind)
         binding.openPulse.text = t("openPulse")
+        refreshDesignerOnlyUi()
         binding.save.text = t("save")
         binding.bodyHeading.text = t("bodyHeading")
         binding.bodyNote.text = t("bodyNote")
@@ -3410,10 +3502,21 @@ class MainActivity : AppCompatActivity() {
     private fun bindFaceTongueDetailFolds(json: JSONObject) {
         faceDetailZh = faceOrganDetailLines(json, female).joinToString("\n")
         tongueDetailZh = tongueOrganDetailLines(json, female).joinToString("\n")
-        applyFaceTongueDetailVisibility()
+        // Re-check designer email after every session bind (never unlock on DEBUG alone).
+        refreshDesignerOnlyUi()
     }
 
     private fun applyFaceTongueDetailVisibility() {
+        val allow = canShowDetailExpand()
+        if (!allow) {
+            faceDetailExpanded = false
+            tongueDetailExpanded = false
+            binding.faceDetailToggle.visibility = View.GONE
+            binding.faceDetailBody.visibility = View.GONE
+            binding.tongueDetailToggle.visibility = View.GONE
+            binding.tongueDetailBody.visibility = View.GONE
+            return
+        }
         val lang = currentLang()
         val faceLabel = t("faceDetailToggle")
         val tongueLabel = t("tongueDetailToggle")

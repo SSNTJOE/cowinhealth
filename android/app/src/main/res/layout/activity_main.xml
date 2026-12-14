@@ -13,6 +13,7 @@
         android:layout_height="wrap_content"
         android:descendantFocusability="beforeDescendants">
         <TextView android:text="Health-ing App" android:textSize="@dimen/title_text" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+        <!-- Hidden since APK 1.09 (b7a221c). Do not restore without product ask. -->
         <TextView
             android:id="@+id/appSub"
             android:layout_width="match_parent"
@@ -20,7 +21,7 @@
             android:paddingTop="4dp"
             android:textSize="@dimen/body_text"
             android:visibility="gone"
-            android:text="與網站共用同一 MySQL：帳號、檢測、食譜皆同步。教學示範，非診斷。"/>
+            android:text=""/>
         <TextView
             android:id="@+id/langLabel"
             android:text="語言 / Language"
@@ -66,6 +67,7 @@
                     android:text="維持目前語言"/>
             </LinearLayout>
         </LinearLayout>
+        <!-- Hidden since APK 1.09 (b7a221c). Do not restore without product ask. -->
         <TextView
             android:id="@+id/serverNote"
             android:layout_width="match_parent"
@@ -73,7 +75,7 @@
             android:paddingTop="8dp"
             android:textSize="13sp"
             android:visibility="gone"
-            android:text="手機請填電腦 Wi‑Fi 的真實 IPv4（在 PC 執行 ipconfig 查看，勿照抄範例數字）。格式 http://你的IPv4:8000。不要用 192.168.x.x。模擬器用 http://10.0.2.2:8000。須同一 Wi‑Fi；uvicorn 須綁 0.0.0.0:8000；防火牆放行 TCP 8000。"/>
+            android:text=""/>
         <LinearLayout
             android:orientation="horizontal"
             android:layout_width="match_parent"
@@ -345,7 +347,13 @@
             android:background="#F5F8FA"
             android:visibility="gone"
             android:text=""/>
-        <Button android:id="@+id/openPulse" android:text="寸關尺脈診（前置綠光補光，15 秒）" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+        <!-- Hidden by default; MainActivity shows only for designer on debug/test builds. -->
+        <Button
+            android:id="@+id/openPulse"
+            android:text="寸關尺脈診（前置綠光補光，15 秒）"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:visibility="gone"/>
         <Button android:id="@+id/save" android:text="送出今日紀錄" android:layout_width="match_parent" android:layout_height="wrap_content"/>
         <TextView android:id="@+id/bodyHeading" android:text="臟腑圖（有證型才放貼圖）" android:layout_width="wrap_content" android:layout_height="wrap_content" android:paddingTop="8dp"/>
         <TextView
