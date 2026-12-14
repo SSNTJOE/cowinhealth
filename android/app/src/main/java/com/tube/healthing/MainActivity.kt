@@ -1726,10 +1726,14 @@ class MainActivity : AppCompatActivity() {
 
     private fun applyLangChrome() {
         val lang = currentLang()
+        // Keep MySQL subtitle + Wi-Fi/TCP8000 help hidden (APK 1.09+). Clear text so a
+        // stale layout overlay that drops android:visibility="gone" still shows nothing.
+        binding.appSub.text = ""
         binding.appSub.visibility = android.view.View.GONE
         binding.langLabel.text = t("langLabel")
         maybeShowLocaleSuggest()
         binding.server.hint = t("serverHint")
+        binding.serverNote.text = ""
         binding.serverNote.visibility = android.view.View.GONE
         binding.serverApply.text = t("serverApply")
         binding.password.hint = t("password")
