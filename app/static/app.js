@@ -1773,6 +1773,112 @@ async function renderAffiliateCarousel() {
   ]);
 }
 
+/** Cached browser Geolocation fix for nearby-restaurant CTAs (no map picker). */
+let mealNearbyGeoCache = null;
+let mealNearbyGeoPromise = null;
+
+function requestDeviceGeolocation() {
+  if (mealNearbyGeoCache) return Promise.resolve(mealNearbyGeoCache);
+  if (mealNearbyGeoPromise) return mealNearbyGeoPromise;
+  mealNearbyGeoPromise = new Promise((resolve) => {
+    if (!navigator.geolocation || typeof navigator.geolocation.getCurrentPosition !== "function") {
+      resolve(null);
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const coords = pos && pos.coords;
+        const lat = coords ? Number(coords.latitude) : NaN;
+        const lng = coords ? Number(coords.longitude) : NaN;
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+          resolve(null);
+          return;
+        }
+        mealNearbyGeoCache = { lat, lng };
+        resolve(mealNearbyGeoCache);
+      },
+      () => resolve(null),
+      { enableHighAccuracy: false, timeout: 12000, maximumAge: 120000 },
+    );
+  }).finally(() => {
+    mealNearbyGeoPromise = null;
+  });
+  return mealNearbyGeoPromise;
+}
+
+async function fetchNearbyRestaurantAffiliates(geo) {
+  const qs = geo && Number.isFinite(geo.lat) && Number.isFinite(geo.lng)
+    ? `?lat=${encodeURIComponent(geo.lat)}&lng=${encodeURIComponent(geo.lng)}`
+    : "";
+  try {
+    const resp = await fetch(`/api/affiliates/nearby${qs}`, { credentials: "same-origin" });
+    if (!resp.ok) return [];
+    const data = await resp.json();
+    return Array.isArray(data.affiliates) ? data.affiliates.filter((item) => item && item.go_url) : [];
+  } catch (_err) {
+    return [];
+  }
+}
+
+async function fetchMealRelatedAffiliates(recipeIds) {
+  const ids = (recipeIds || []).filter((id) => id != null && String(id).trim() !== "");
+  const qs = ids.length ? `?recipe_ids=${encodeURIComponent(ids.join(","))}` : "";
+  try {
+    const resp = await fetch(`/api/affiliates/meal-related${qs}`, { credentials: "same-origin" });
+    if (!resp.ok) return [];
+    const data = await resp.json();
+    return Array.isArray(data.affiliates) ? data.affiliates.filter((item) => item && item.go_url) : [];
+  } catch (_err) {
+    return [];
+  }
+}
+
+function fillMealAffiliateCarousel(boxId, trackId, labelKey, items) {
+  const box = document.getElementById(boxId);
+  const track = document.getElementById(trackId);
+  if (!box || !track) return;
+  const label = box.querySelector(".affiliate-carousel-label");
+  if (label) label.textContent = uiText(labelKey);
+  const list = Array.isArray(items) ? items.filter((item) => item && item.go_url) : [];
+  if (!list.length) {
+    track.innerHTML = "";
+    box.hidden = true;
+    return;
+  }
+  track.innerHTML = list.map(affiliateCarouselCardHtml).join("");
+  box.hidden = false;
+}
+
+async function renderMealAffiliateCarousels(day) {
+  const meals = (day && Array.isArray(day.meals) ? day.meals : []) || [];
+  const recipeIds = [];
+  const seen = Object.create(null);
+  meals.forEach((meal) => {
+    const rid = meal && meal.recipe_id != null ? meal.recipe_id : null;
+    if (rid == null || seen[rid]) return;
+    seen[rid] = true;
+    recipeIds.push(rid);
+  });
+  // Nearby restaurants: system Geolocation API only (runtime prompt; no map picker UI).
+  const geo = await requestDeviceGeolocation();
+  const [nearby, related] = await Promise.all([
+    fetchNearbyRestaurantAffiliates(geo),
+    fetchMealRelatedAffiliates(recipeIds),
+  ]);
+  fillMealAffiliateCarousel(
+    "meal-nearby-affiliate-carousel",
+    "meal-nearby-affiliate-carousel-track",
+    "mealNearbyAffiliateLabel",
+    nearby,
+  );
+  fillMealAffiliateCarousel(
+    "meal-recipe-dest-affiliate-carousel",
+    "meal-recipe-dest-affiliate-carousel-track",
+    "mealRecipeDestAffiliateLabel",
+    related,
+  );
+}
+
 function affiliateCtaHtml(aff, extraClass) {
   if (!aff || !aff.go_url) return "";
   const label = `${aff.button_text || "前往查看優惠"}${aff.platform_name ? `（${aff.platform_name}）` : ""}`;
@@ -2798,6 +2904,7 @@ function renderMealDay() {
   renderMealSteps(mealDayData);
   renderMealCharts(mealDayData);
   renderMealNutrientTrend(mealMonthData);
+  renderMealAffiliateCarousels(mealDayData);
 }
 
 function formatStepsSource(source) {

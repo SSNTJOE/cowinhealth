@@ -85,6 +85,25 @@ def _loads_nutrients(raw) -> dict[str, float]:
     return out
 
 
+def _meal_recipe_affiliate(recipe_id) -> dict | None:
+    """Attach catalog recipe affiliate CTA when the meal points at a recipe row."""
+    if recipe_id is None or recipe_id == "":
+        return None
+    try:
+        from .affiliate import affiliate_payload_from_join
+        from .recipes import recipe_by_id
+
+        recipe = recipe_by_id(recipe_id)
+    except Exception:
+        return None
+    if not recipe:
+        return None
+    aff = recipe.get("affiliate") if isinstance(recipe.get("affiliate"), dict) else None
+    if aff and aff.get("go_url"):
+        return aff
+    return affiliate_payload_from_join(recipe)
+
+
 def _serialize_meal(
     row: dict,
     *,
@@ -97,19 +116,21 @@ def _serialize_meal(
     if str(name).strip():
         method_query = recipe_method_search_query(name, conditions, allergies)
         method_url = google_recipe_method_url(method_query) if method_query else ""
+    recipe_id = int(row["recipe_id"]) if row.get("recipe_id") is not None else None
     return {
         "meal_id": int(row["meal_id"]),
         "meal_date": row["meal_date"].strftime("%Y-%m-%d")
         if hasattr(row["meal_date"], "strftime")
         else str(row["meal_date"])[:10],
         "meal_slot": row.get("meal_slot") or "午餐",
-        "recipe_id": int(row["recipe_id"]) if row.get("recipe_id") is not None else None,
+        "recipe_id": recipe_id,
         "recipe_name": name,
         "country": row.get("country") or "",
         "servings": float(row["servings"]) if row.get("servings") is not None else 1.0,
         "nutrients": _loads_nutrients(row.get("nutrients_json")),
         "method_query": method_query,
         "method_url": method_url,
+        "affiliate": _meal_recipe_affiliate(recipe_id),
         "created_at": row["created_at"].isoformat(sep=" ", timespec="seconds")
         if hasattr(row.get("created_at"), "isoformat")
         else str(row.get("created_at") or ""),

@@ -576,6 +576,52 @@ a.affiliate-carousel-card:hover {
 .affiliate-carousel-fitness .affiliate-carousel-track::-webkit-scrollbar-thumb {
   background: #c5d3dd;
 }
+.affiliate-carousel-restaurant {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px dashed #e6d7c4;
+}
+.affiliate-carousel-restaurant .affiliate-carousel-label {
+  color: #8a5a2a;
+}
+.affiliate-carousel-restaurant a.affiliate-carousel-card {
+  border-color: #e4d2ba;
+  background: linear-gradient(160deg, #fbf6f0 0%, #fffaf3 100%);
+  color: #5c3b1d;
+  box-shadow: 0 1px 0 rgba(138, 90, 42, 0.08);
+}
+.affiliate-carousel-restaurant a.affiliate-carousel-card:hover {
+  border-color: #8a5a2a;
+}
+.affiliate-carousel-restaurant .affiliate-carousel-cta {
+  color: #8a5a2a;
+}
+.affiliate-carousel-restaurant .affiliate-carousel-track::-webkit-scrollbar-thumb {
+  background: #ddcbb3;
+}
+.affiliate-carousel-recipe-dest {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px dashed #d5dde6;
+}
+.affiliate-carousel-recipe-dest .affiliate-carousel-label {
+  color: #3d5a6c;
+}
+.affiliate-carousel-recipe-dest a.affiliate-carousel-card {
+  border-color: #ced8e2;
+  background: linear-gradient(160deg, #f5f7fa 0%, #fffaf3 100%);
+  color: #243844;
+  box-shadow: 0 1px 0 rgba(61, 90, 108, 0.08);
+}
+.affiliate-carousel-recipe-dest a.affiliate-carousel-card:hover {
+  border-color: #3d5a6c;
+}
+.affiliate-carousel-recipe-dest .affiliate-carousel-cta {
+  color: #3d5a6c;
+}
+.affiliate-carousel-recipe-dest .affiliate-carousel-track::-webkit-scrollbar-thumb {
+  background: #c5d0da;
+}
 .bmi-live {
   margin: 8px 0 0;
   min-height: 1.4em;
