@@ -3679,12 +3679,32 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** Match server recipe_name_base: strip ★, trailing (tag), and ·/./． commentary. */
     private fun recipeNamePlain(label: String): String {
-        return label.trim()
-            .replace(Regex("\\s*★\\s*$"), "")
-            .replace(Regex("（[^）]+）\\s*$"), "")
-            .replace(Regex("\\s*\\([^)]+\\)\\s*$"), "")
-            .trim()
+        var text = label.trim().replace(Regex("\\s*★\\s*$"), "").trim()
+        for (i in 0 until 8) {
+            val prev = text
+            val paren = text.replace(Regex("[\\(（][^\\)）]*[\\)）]\\s*$"), "").trim()
+            if (paren.isNotEmpty()) text = paren
+            for (sep in listOf("·", ".", "．")) {
+                val idx = text.indexOf(sep)
+                if (idx <= 0) continue
+                val base = text.substring(0, idx).trim()
+                val rest = text.substring(idx + sep.length).trim()
+                if (base.isEmpty() || rest.isEmpty()) continue
+                if (
+                    sep == "."
+                    && Regex("^[vV]?\\d+$").matches(base)
+                    && rest.firstOrNull()?.isDigit() == true
+                ) {
+                    continue
+                }
+                text = base
+                break
+            }
+            if (text == prev) break
+        }
+        return text.replace("海顯", "海鮮")
     }
 
     private fun findRecipeByTypedName(typed: String): JSONObject? {

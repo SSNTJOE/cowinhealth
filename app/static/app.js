@@ -2108,11 +2108,33 @@ function rememberRecipeChoice(label) {
 }
 
 function recipeNamePlain(label) {
-  return String(label || "")
-    .replace(/\s*★\s*$/, "")
-    .replace(/（[^）]+）\s*$/, "")
-    .replace(/\s*\([^)]+\)\s*$/, "")
-    .trim();
+  // Match server recipe_name_base: strip ★, trailing (tag), and ·/./． commentary.
+  let text = String(label || "").replace(/\s*★\s*$/, "").trim();
+  for (let i = 0; i < 8; i += 1) {
+    const prev = text;
+    const paren = text.replace(/[\(（][^\)）]*[\)）]\s*$/, "").trim();
+    if (paren) text = paren;
+    const seps = ["·", ".", "．"];
+    for (let s = 0; s < seps.length; s += 1) {
+      const sep = seps[s];
+      const idx = text.indexOf(sep);
+      if (idx <= 0) continue;
+      const base = text.slice(0, idx).trim();
+      const rest = text.slice(idx + sep.length).trim();
+      if (!base || !rest) continue;
+      if (
+        sep === "."
+        && /^[vV]?\d+$/.test(base)
+        && /^\d/.test(rest)
+      ) {
+        continue;
+      }
+      text = base;
+      break;
+    }
+    if (text === prev) break;
+  }
+  return text.replace(/海顯/g, "海鮮");
 }
 
 function findRecipeByTypedName(typed) {

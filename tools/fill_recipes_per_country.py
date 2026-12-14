@@ -1182,15 +1182,17 @@ def fill_country(
             item = candidates[idx]
             idx += 1
         zh, en, ja, ko = item[0], item[1], item[2] if len(item) > 2 else "", item[3] if len(item) > 3 else ""
-        # uniquify within country
-        base_zh = zh
-        suffix = 2
-        while zh.casefold() in used_local or en.casefold() in used_local:
-            zh = f"{base_zh}（{country}{suffix}）"
-            en = f"{item[1]} ({country} {suffix})"
-            suffix += 1
-            if suffix > 30:
-                break
+        # Skip when this dish stem (or exact name) already exists — do not invent
+        # （CountryN） / ·suffix catalog variants that pollute the country list.
+        from app.recipes import recipe_name_base
+
+        stem_zh = recipe_name_base(zh).casefold() or zh.casefold()
+        if (
+            zh.casefold() in used_local
+            or en.casefold() in used_local
+            or stem_zh in used_local
+        ):
+            continue
         pairs = build_pairs(country, food_set, inserted + attempt)
         fields = make_fields(country, zh, en, ja, ko, pairs)
         try:
@@ -1200,6 +1202,7 @@ def fill_country(
             continue
         used_local.add(zh.casefold())
         used_local.add(en.casefold())
+        used_local.add(stem_zh)
         foods_used.extend(n for n, _ in pairs)
         inserted += 1
     return inserted, foods_used
@@ -1220,6 +1223,8 @@ def country_count(country: str) -> int:
 
 
 def country_names(country: str) -> set[str]:
+    from app.recipes import recipe_name_base
+
     conn = connect()
     try:
         with conn.cursor() as cur:
@@ -1236,6 +1241,9 @@ def country_names(country: str) -> set[str]:
             val = (row.get(key) or "").strip()
             if val:
                 out.add(val.casefold())
+                stem = recipe_name_base(val)
+                if stem:
+                    out.add(stem.casefold())
     return out
 
 
