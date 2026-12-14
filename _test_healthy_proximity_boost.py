@@ -28,10 +28,10 @@ def main() -> None:
     expect(HEALTHY_PROXIMITY_SOFT_FLOOR <= 7, f"soft floor got {HEALTHY_PROXIMITY_SOFT_FLOOR}")
 
     caps = mild_disease_organ_ceilings(["高血壓", "胃病", "脂肪肝"])
-    expect(caps.get("heart") == 7, f"heart cap {caps}")
-    expect(caps.get("kidney") == 6, f"kidney cap {caps}")
-    expect(caps.get("stomach") == 5, f"stomach cap {caps}")
-    expect(caps.get("liver") == 5, f"liver fatty cap {caps}")
+    expect(caps.get("heart") == 8, f"heart cap {caps}")
+    expect(caps.get("kidney") == 7, f"kidney cap {caps}")
+    expect(caps.get("stomach") == 6, f"stomach cap {caps}")
+    expect(caps.get("liver") == 6, f"liver fatty cap {caps}")
 
     proximity = assess_healthy_proximity(
         face_grid={"complexion": {"bias": "基本色"}},
@@ -69,11 +69,11 @@ def main() -> None:
         conditions=["高血壓", "胃病", "肝病"],
     )
     expect(meta["applied"] is True, f"applied got {meta}")
-    expect(after["heart_score"] == 7, f"heart ballpark got {after}")
-    expect(after["kidney_score"] == 6, f"kidney ballpark got {after}")
-    expect(after["liver_score"] == 5, f"liver ballpark got {after}")
-    expect(after["stomach_score"] == 5, f"stomach ballpark got {after}")
-    expect(after["spleen_score"] == 6, f"spleen mild cap got {after}")
+    expect(after["heart_score"] == 8, f"heart ballpark got {after}")
+    expect(after["kidney_score"] == 7, f"kidney ballpark got {after}")
+    expect(after["liver_score"] == 6, f"liver ballpark got {after}")
+    expect(after["stomach_score"] == 6, f"stomach ballpark got {after}")
+    expect(after["spleen_score"] == 7, f"spleen mild cap got {after}")
     expect(after["lung_score"] >= HEALTHY_PROXIMITY_SOFT_FLOOR, f"lung decent {after}")
     expect(after["lung_score"] <= HEALTHY_PROXIMITY_TARGET, f"lung not all-9 {after}")
     expect(max(after.values()) < 9, f"no organ stuck at 9+ got {after}")
@@ -143,9 +143,9 @@ def main() -> None:
         conditions=["高血壓"],
     )
     expect(sticker_meta["applied"] is True, f"near-healthy ignores stickers got {sticker_meta}")
-    expect(sticker_after["heart_score"] <= 7, f"heart capped {sticker_after}")
+    expect(sticker_after["heart_score"] <= 8, f"heart capped {sticker_after}")
     expect(sticker_after["heart_score"] >= 4, f"heart lifted from 3 got {sticker_after}")
-    expect(sticker_after["kidney_score"] <= 6, f"kidney capped {sticker_after}")
+    expect(sticker_after["kidney_score"] <= 7, f"kidney capped {sticker_after}")
     expect(sticker_after["lung_score"] >= HEALTHY_PROXIMITY_SOFT_FLOOR, f"lung {sticker_after}")
     print(
         f"HTN near-healthy: heart {sticker_before['heart_score']}→{sticker_after['heart_score']} "

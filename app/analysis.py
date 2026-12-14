@@ -1108,10 +1108,19 @@ NORMAL_DELTA_E = 8.0
 TENDENCY_DELTA_E = 15.0
 # Legacy severe cut (~0.65·ΔE_ref) kept for tongue / older callers.
 SEVERE_DELTA_E_FRAC = 0.65
-# Quiet cohort (no special disease / severe wording): never show 1–3.
-QUIET_HEALTH_FLOOR = 4
-HEALTHY_SCORE_MIN = 8
-# Cold/heat stickers only when health ≤ this (scores 5–7 stay 待觀察).
+# Quiet cohort (no special disease / severe wording): never show below this.
+# Raised 2026-12-13 with ORGAN_SCORE_BIAS (+1 teaching shift): was 4 → 5.
+QUIET_HEALTH_FLOOR = 5
+# Composites ≥ this may clear to 健康 (was 8; +1 shift → 7).
+HEALTHY_SCORE_MIN = 7
+# Soft menopause/BMI stickers skip only at strong numeric health (keep 8 so score 7
+# can still show 腎虛／肺虛寒 hints after the +1 teaching shift).
+SOFT_PATTERN_SKIP_SCORE = 8
+# Final teaching bump on every 五臟六腑 composite (心3→4, 肝2→3, 肺4→5, …).
+ORGAN_SCORE_BIAS = 1
+# Disease organ without 4-modality damage consensus: floor after bias (was 2 → 3).
+SEVERE_MIN_WITHOUT_CONSENSUS = 3
+# Cold/heat stickers only when health ≤ this (scores 5–6 stay 待觀察; ≥7 健康).
 PATTERN_SCORE_MAX = 4
 # Near-healthy face/tongue/coat → lift composites toward this target (not childlike 9–10).
 # Recalibrated 2026-12-12: all-9 was too high for mild 壯年 HTN/GERD/fatty liver.
@@ -1131,27 +1140,27 @@ HEALTHY_PROXIMITY_LAB_SCORE_MIN = 7
 # When bianzheng is 正常, soft modality health toward this (not full 8–10).
 NEAR_NORMAL_MODALITY_FLOOR = 7
 # Mild special-disease ceilings when modalities lean near-healthy (ballpark for
-# ~50yo 壯年: heart~7, kidney~6, liver~5, stomach~5). Min across conditions wins.
+# ~50yo 壯年). +1 with ORGAN_SCORE_BIAS so mild HTN/GERD/fatty-liver caps stay sensible.
 MILD_DISEASE_ORGAN_CEILING: dict[str, dict[str, int]] = {
-    "高血壓": {"heart": 7, "kidney": 6, "liver": 6},
-    "心臟病": {"heart": 6, "lung": 7},
-    "胃病": {"stomach": 5, "spleen": 6},
-    "肝病": {"liver": 5, "gallbladder": 5, "spleen": 6},
-    "腎臟病": {"kidney": 5, "spleen": 6, "lung": 7, "heart": 6},
-    "糖尿病": {"spleen": 5, "lung": 6, "kidney": 5},
-    "肺病": {"lung": 5, "spleen": 6},
-    "痛風": {"spleen": 6, "kidney": 5},
-    "中風": {"liver": 5, "heart": 6, "kidney": 5},
+    "高血壓": {"heart": 8, "kidney": 7, "liver": 7},
+    "心臟病": {"heart": 7, "lung": 8},
+    "胃病": {"stomach": 6, "spleen": 7},
+    "肝病": {"liver": 6, "gallbladder": 6, "spleen": 7},
+    "腎臟病": {"kidney": 6, "spleen": 7, "lung": 8, "heart": 7},
+    "糖尿病": {"spleen": 6, "lung": 7, "kidney": 6},
+    "肺病": {"lung": 6, "spleen": 7},
+    "痛風": {"spleen": 7, "kidney": 6},
+    "中風": {"liver": 6, "heart": 7, "kidney": 6},
 }
 # Climacteric / menopause-adjacent age bands from profile sex+age.
 # Women 45–55; men slower (andropause-like) symptoms often 40–55.
 MENOPAUSE_AGE_FEMALE = (45, 55)
 MENOPAUSE_AGE_MALE = (40, 55)
-# 腎虛本位 + soft 肝實熱 / 肺虛寒（乾皮）when age band matches.
+# 腎虛本位 + soft 肝實熱 / 肺虛寒（乾皮）when age band matches. (+1 with bias)
 MENOPAUSE_ORGAN_CEILING: dict[str, int] = {
-    "kidney": 5,
-    "liver": 6,
-    "lung": 6,
+    "kidney": 6,
+    "liver": 7,
+    "lung": 7,
 }
 MENOPAUSE_SOFT_PATTERNS: dict[str, str] = {
     "kidney": "虛證寒證",  # 腎虛本位
@@ -1165,9 +1174,9 @@ BMI_FATTY_LIVER_OBESE = 27.0
 BMI_FATTY_LIVER_SEVERE = 30.0
 # Soft-caps escalate by tier (liver primary; gallbladder tracks mildly).
 BMI_FATTY_LIVER_TIER_CAPS: dict[str, dict[str, int]] = {
-    "overweight": {"liver": 5, "gallbladder": 6},  # ≥24
-    "obese": {"liver": 4, "gallbladder": 5},  # ≥27
-    "severe": {"liver": 3, "gallbladder": 4},  # ≥30 ~80–85%
+    "overweight": {"liver": 6, "gallbladder": 7},  # ≥24 (+1 with bias)
+    "obese": {"liver": 5, "gallbladder": 6},  # ≥27
+    "severe": {"liver": 4, "gallbladder": 5},  # ≥30 ~80–85%
 }
 BMI_FATTY_LIVER_TIER_SOFT: dict[str, dict[str, str]] = {
     "overweight": {"liver": "濕熱證"},
@@ -1361,17 +1370,34 @@ def clamp_organ_health_score(
     *,
     allow_one: bool = True,
 ) -> int:
-    """1–10 organ health; without severe_gate never below QUIET_HEALTH_FLOOR (4).
+    """1–10 organ health; without severe_gate never below QUIET_HEALTH_FLOOR.
 
-    When severe_gate is open but allow_one is False, floor at 2 (score 1 needs
-    face+tongue+stool+urine consensus).
+    When severe_gate is open but allow_one is False, floor at
+    SEVERE_MIN_WITHOUT_CONSENSUS (score 1–2 needs face+tongue+stool+urine consensus).
     """
     n = max(1, min(10, int(round(float(score)))))
     if not severe_gate and n < QUIET_HEALTH_FLOOR:
         return QUIET_HEALTH_FLOOR
-    if n < 2 and not allow_one:
-        return 2
+    if n < SEVERE_MIN_WITHOUT_CONSENSUS and not allow_one:
+        return SEVERE_MIN_WITHOUT_CONSENSUS
     return n
+
+
+def apply_organ_score_bias(
+    scores: dict[str, int] | None,
+    bias: int = ORGAN_SCORE_BIAS,
+) -> dict[str, int] | None:
+    """Teaching +1 on every organ composite (cap 10). None-safe."""
+    if not scores:
+        return scores
+    bump = int(bias)
+    if bump == 0:
+        return dict(scores)
+    return {
+        key: max(1, min(10, int(value) + bump))
+        for key, value in scores.items()
+        if value is not None
+    }
 
 
 def clamp_score_map_for_conditions(
@@ -1852,7 +1878,7 @@ def apply_profile_soft_patterns(
     """Soft-assign menopause/BMI TCM patterns when Lab did not already diverge hard.
 
     Only fills 健康／待觀察／空白. Never overrides extreme Lab stickers (health≤4 path).
-    Scores ≥8 stay 健康 (childlike full-health wins over soft age hints).
+    Scores ≥ SOFT_PATTERN_SKIP_SCORE stay 健康 (strong numeric wins over soft age hints).
     """
     soft = dict((profile_ctx or {}).get("soft_patterns") or {})
     applied: list[str] = []
@@ -1877,8 +1903,8 @@ def apply_profile_soft_patterns(
         if not hint:
             continue
         score = int(scores[score_key])
-        if score >= HEALTHY_SCORE_MIN:
-            # Fully healthy numeric → keep 健康; soft age/BMI must not paint disease.
+        if score >= SOFT_PATTERN_SKIP_SCORE:
+            # Strong healthy numeric → keep 健康; soft age/BMI must not paint disease.
             continue
         if score <= PATTERN_SCORE_MAX:
             # Extreme band already carries Lab-driven stickers.
@@ -2201,8 +2227,8 @@ def delta_e_ref_health_score(
 
     Face default: 8–10 when ΔE ≤ 8; 5–7 when 8 < ΔE ≤ 15; 1–4 when ΔE > 15.
     Cold/heat stickers (實寒／實熱／虛寒／虛熱) only in the extreme band.
-    Without severe_gate the 1–3 band floors at QUIET_HEALTH_FLOOR (4) so stickers
-    can still apply on extreme ΔE while gated 1–3 needs disease/wording.
+    Without severe_gate the extreme band floors at QUIET_HEALTH_FLOOR so stickers
+    can still apply on extreme ΔE while gated low scores need disease/wording.
     Tongue callers may still pass older ref/spec; tendency cut then falls back to
     ~0.65·ref when tendency ≤ spec.
     """
@@ -7151,6 +7177,17 @@ def analyze_session(
         apply_one_consensus=True,
     ) or {}
 
+    # Teaching +1 on every 五臟六腑 composite, then re-clamp floors/disease gates.
+    scores = apply_organ_score_bias(scores) or {}
+    scores = clamp_score_map_for_conditions(
+        scores,
+        conditions,
+        symptoms,
+        discomfort,
+        source_maps=source_maps,
+        apply_one_consensus=True,
+    ) or {}
+
     # Final pattern pass: healthy composite clears soft prelim; extreme Lab already set.
     for key, _name, score_key, pattern_key in ORGAN_META:
         if not female and key == "uterus":
@@ -7166,6 +7203,9 @@ def analyze_session(
     stabilize_meta["healthy_proximity"] = healthy_proximity
     stabilize_meta["healthy_boost"] = healthy_boost_meta
     stabilize_meta["profile_tcm"] = profile_ctx
+    stabilize_meta["organ_score_bias"] = ORGAN_SCORE_BIAS
+    stabilize_meta["quiet_floor"] = QUIET_HEALTH_FLOOR
+    stabilize_meta["healthy_score_min"] = HEALTHY_SCORE_MIN
     for key, info in breakdown.items():
         score_key = next((sk for k, _n, sk, _pk in ORGAN_META if k == key), None)
         if score_key and score_key in scores:
