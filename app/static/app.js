@@ -273,11 +273,47 @@ function fillProfile(user) {
   if (typeof refreshOrganMapWeightOverlay === "function") {
     refreshOrganMapWeightOverlay(user.height, user.weight);
   }
+  applyDesignerDetailFolds();
+}
+
+/** Designer-only「細部說明／詳細資料」expand controls. */
+const DESIGNER_EMAIL = "cowin.parts@gmail.com";
+
+function isDesignerAccount() {
+  const email = String((window.__healthingUser && window.__healthingUser.email) || "")
+    .trim()
+    .toLowerCase();
+  return email === DESIGNER_EMAIL;
+}
+
+function canShowDetailFold() {
+  return isDesignerAccount();
+}
+
+/** Hide/remove detail expand UI for everyone except designer. */
+function applyDesignerDetailFolds() {
+  const allow = canShowDetailFold();
+  ["face-detail-fold", "tongue-detail-fold", "findings-detail-fold"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (!allow) {
+      el.open = false;
+      el.classList.add("hidden");
+      el.setAttribute("hidden", "");
+      el.style.display = "none";
+    } else {
+      el.removeAttribute("hidden");
+      el.style.display = "";
+      // Content sync functions decide .hidden when there is something to show.
+    }
+  });
 }
 
 async function loadMe() {
-  const data = await api("/api/me");
+  const data = await api("/api/me?include_email=true");
   if (!data.logged_in) {
+    window.__healthingUser = {};
+    applyDesignerDetailFolds();
     authCard.classList.remove("hidden");
     appCard.classList.add("hidden");
     applyUiLangChrome();
@@ -1016,14 +1052,31 @@ function stripWhere(part) {
   return band + side;
 }
 
+function syncFaceDetailFold(hasContent) {
+  const fold = document.getElementById("face-detail-fold");
+  if (!fold) return;
+  if (!canShowDetailFold() || !hasContent) {
+    fold.open = false;
+    fold.classList.add("hidden");
+    fold.setAttribute("hidden", "");
+    fold.style.display = "none";
+    return;
+  }
+  fold.removeAttribute("hidden");
+  fold.style.display = "";
+  fold.classList.remove("hidden");
+}
+
 function renderFaceGrid(grid, previewUrl) {
   const wrap = document.getElementById("face-grid-wrap");
   if (!grid || !grid.cells) {
     wrap.classList.add("hidden");
+    syncFaceDetailFold(false);
     return;
   }
   lastFaceGrid = grid;
   wrap.classList.remove("hidden");
+  syncFaceDetailFold(true);
   const img = document.getElementById("face-preview");
   if (previewUrl) {
     img.src = previewUrl;
@@ -1108,6 +1161,15 @@ function renderFaceGrid(grid, previewUrl) {
 function syncTongueDetailFold(grid) {
   const fold = document.getElementById("tongue-detail-fold");
   if (!fold) return;
+  if (!canShowDetailFold()) {
+    fold.open = false;
+    fold.classList.add("hidden");
+    fold.setAttribute("hidden", "");
+    fold.style.display = "none";
+    return;
+  }
+  fold.removeAttribute("hidden");
+  fold.style.display = "";
   const hasTongue = Boolean(grid && grid.cells && grid.cells.length);
   const colorLabel = (document.getElementById("color-label") || {}).textContent || "";
   const colorHex = (document.getElementById("color-hex") || {}).textContent || "";
@@ -1750,8 +1812,17 @@ function renderResult(result) {
       li.textContent = typeof localizeTcmText === "function" ? localizeTcmText(line) : line;
       detailList.appendChild(li);
     });
-    if (split.detail.length) detailFold.classList.remove("hidden");
-    else detailFold.classList.add("hidden");
+    if (!canShowDetailFold()) {
+      detailFold.open = false;
+      detailFold.classList.add("hidden");
+      detailFold.setAttribute("hidden", "");
+      detailFold.style.display = "none";
+    } else {
+      detailFold.removeAttribute("hidden");
+      detailFold.style.display = "";
+      if (split.detail.length) detailFold.classList.remove("hidden");
+      else detailFold.classList.add("hidden");
+    }
   }
   const advice = withoutUterusStatement(result.diet_advice || "");
   // Hide face color-analysis teaching blobs if they ever ride inside diet_advice.
@@ -4539,6 +4610,8 @@ function refreshLangSensitiveUi() {
 
 window.__onUiLangChrome = refreshLangSensitiveUi;
 bindUiLang(() => refreshLangSensitiveUi());
+
+applyDesignerDetailFolds();
 
 checkMysql()
   .then(() => loadHealthFlagOptions(getUiLang()))

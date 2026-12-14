@@ -80,7 +80,7 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         private const val CAPTCHA_TAG = "HealthingCaptcha"
-        /** Designer-only 寸關尺 entry on debug/test builds (release always hidden). */
+        /** Designer email: pulse (debug-only) + detail-expand folds (any build). */
         private const val DESIGNER_EMAIL = "cowin.parts@gmail.com"
     }
 
@@ -325,10 +325,12 @@ class MainActivity : AppCompatActivity() {
         alignKind = CameraFacing.FACE
         applyAlignGuides(alignKind)
         binding.faceDetailToggle.setOnClickListener {
+            if (!canShowDetailExpand()) return@setOnClickListener
             faceDetailExpanded = !faceDetailExpanded
             applyFaceTongueDetailVisibility()
         }
         binding.tongueDetailToggle.setOnClickListener {
+            if (!canShowDetailExpand()) return@setOnClickListener
             tongueDetailExpanded = !tongueDetailExpanded
             applyFaceTongueDetailVisibility()
         }
@@ -833,20 +835,26 @@ class MainActivity : AppCompatActivity() {
         refreshPulseButtonVisibility()
     }
 
-    /** Remember normalized logged-in email for designer pulse gate (session / process). */
+    /** Remember normalized logged-in email for designer-only UI (session / process). */
     private fun rememberLoggedInEmail(raw: String) {
         loggedInEmail = raw.trim().lowercase()
         refreshPulseButtonVisibility()
+        applyFaceTongueDetailVisibility()
     }
+
+    /** Logged-in designer account (email match + auth token). */
+    private fun isDesignerAccount(): Boolean =
+        api.hasToken() && loggedInEmail.equals(DESIGNER_EMAIL, ignoreCase = true)
 
     /**
      * 寸關尺 entry: debug/test builds only, and only when logged in as [DESIGNER_EMAIL].
      * Release/production builds hide for everyone. PulseActivity backend stays.
      */
     private fun canShowPulseMeasure(): Boolean =
-        BuildConfig.DEBUG &&
-            api.hasToken() &&
-            loggedInEmail.equals(DESIGNER_EMAIL, ignoreCase = true)
+        BuildConfig.DEBUG && isDesignerAccount()
+
+    /** 「細部說明」 folds: designer email only (any build). */
+    private fun canShowDetailExpand(): Boolean = isDesignerAccount()
 
     private fun refreshPulseButtonVisibility() {
         binding.openPulse.visibility =
@@ -3455,6 +3463,16 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun applyFaceTongueDetailVisibility() {
+        val allow = canShowDetailExpand()
+        if (!allow) {
+            faceDetailExpanded = false
+            tongueDetailExpanded = false
+            binding.faceDetailToggle.visibility = View.GONE
+            binding.faceDetailBody.visibility = View.GONE
+            binding.tongueDetailToggle.visibility = View.GONE
+            binding.tongueDetailBody.visibility = View.GONE
+            return
+        }
         val lang = currentLang()
         val faceLabel = t("faceDetailToggle")
         val tongueLabel = t("tongueDetailToggle")
