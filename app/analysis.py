@@ -762,6 +762,160 @@ def _overall_modality_family(
     return pattern_cold_heat_family(_label_from_modality_blob(fallback_text))
 
 
+def _active_organ_pattern_keys(patterns: dict[str, str] | None) -> set[str]:
+    """Organ keys with a non-healthy color-derived pattern label."""
+    out: set[str] = set()
+    for key, label in (patterns or {}).items():
+        raw = str(label or "").strip()
+        if raw and raw not in _HEALTHY_PATTERN_LABELS:
+            out.add(key)
+    return out
+
+
+def _families_compatible(a: str, b: str) -> bool:
+    """True when cold/heat families match or are damp variants of the same side."""
+    if a in (_PATTERN_FAMILY_NONE, "") or b in (_PATTERN_FAMILY_NONE, ""):
+        return False
+    if a == b:
+        return True
+    heatish = {_PATTERN_FAMILY_HEAT, _PATTERN_FAMILY_DAMP_HEAT}
+    coldish = {_PATTERN_FAMILY_COLD, _PATTERN_FAMILY_COLD_DAMP}
+    if a in heatish and b in heatish:
+        return True
+    if a in coldish and b in coldish:
+        return True
+    return False
+
+
+def face_tongue_overlapping_organs(
+    face_patterns: dict[str, str] | None,
+    body_patterns: dict[str, str] | None,
+    coat_patterns: dict[str, str] | None,
+) -> set[str]:
+    """雷同 organs for summary display.
+
+    Shared zangfu keys present on face AND on tongue body and/or coat, with
+    compatible (non heat↔cold) families. Summary-only gate; detail panels keep
+    fuller single-source organ text.
+    """
+    face = face_patterns or {}
+    body = body_patterns or {}
+    coat = coat_patterns or {}
+    shared = _active_organ_pattern_keys(face) & (
+        _active_organ_pattern_keys(body) | _active_organ_pattern_keys(coat)
+    )
+    overlap: set[str] = set()
+    for key in shared:
+        face_fam = pattern_cold_heat_family(face.get(key))
+        compatible_hit = False
+        conflict_hit = False
+        for src in (body, coat):
+            label = str(src.get(key) or "").strip()
+            if not label or label in _HEALTHY_PATTERN_LABELS:
+                continue
+            fam = pattern_cold_heat_family(label)
+            if fam == _PATTERN_FAMILY_NONE:
+                # Shared organ tag without a clear family still counts as overlap.
+                compatible_hit = True
+                continue
+            if face_fam != _PATTERN_FAMILY_NONE and _families_conflict(face_fam, fam):
+                conflict_hit = True
+            elif face_fam == _PATTERN_FAMILY_NONE or _families_compatible(face_fam, fam):
+                compatible_hit = True
+        if compatible_hit and not conflict_hit:
+            overlap.add(key)
+    return overlap
+
+
+def _filter_summary_organ_phrases(text: str, allowed_keys: set[str]) -> str:
+    """Keep only 五臟六腑 organ-hit phrases whose organs intersect allowed_keys."""
+    raw = str(text or "").strip()
+    if not raw:
+        return ""
+    # Drop comparison tags; callers re-attach when needed.
+    raw = re.sub(r"（[^）]*）", "", raw).strip()
+    parts = re.split(r"[、,，]", raw)
+    kept: list[str] = []
+    for part in parts:
+        piece = part.strip()
+        if not piece:
+            continue
+        organs = organs_from_zh(piece)
+        organish = bool(_ORGAN_HIT_RE.search(piece)) or (
+            bool(organs) and bool(pattern_short_bias(piece))
+        )
+        if organish or (organs and any(piece.endswith(tok) for tok in (
+            "實熱", "虛熱", "實寒", "虛寒", "寒濕", "濕熱", "濕氣", "陰虛", "陽虛", "血虛", "火", "寒凝",
+        ))):
+            if organs and any(key in allowed_keys for key in organs):
+                kept.append(piece)
+            continue
+        kept.append(piece)
+    return "、".join(kept)
+
+
+def _filter_modality_organ_claims(text: str, allowed_keys: set[str] | None) -> str:
+    """Summary tongue lines: drop organ claims outside allowed_keys; keep color tokens.
+
+    allowed_keys=None → no filtering (face absent, cannot require 雷同).
+    """
+    if allowed_keys is None:
+        return str(text or "").strip()
+    s = strip_color_measurement_prose(str(text or "")).strip()
+    if not s:
+        return ""
+    s = re.sub(r"（[^）]*）", "", s).strip()
+    joiner = "／" if ("／" in s or "/" in s) else ("、" if "、" in s else "／")
+    chunks = re.split(r"[／/;；、]", s)
+    kept: list[str] = []
+    for chunk in chunks:
+        piece = chunk.strip()
+        if not piece:
+            continue
+        organs = organs_from_zh(piece)
+        organish = bool(_ORGAN_HIT_RE.search(piece)) or (
+            bool(organs) and bool(pattern_short_bias(piece))
+        )
+        if organs or organish:
+            if organs and any(key in allowed_keys for key in organs):
+                kept.append(piece)
+            continue
+        kept.append(piece)
+    return joiner.join(kept)
+
+
+# Day-summary tip parentheticals (面舌／特殊疾病／與臉色…). Keep judgment; drop the tip.
+_SUMMARY_TIP_PAREN_RE = re.compile(
+    r"[（(]\s*(?:"
+    r"與臉色不一致\s*[，,]\s*暫[時待]觀察|"
+    r"與臉色相符|"
+    r"面舌相符(?:\s*[，,]\s*並參考特殊疾病)?|"
+    r"面舌與特殊疾病／今日感覺相符|"
+    r"面舌與今日感覺相符|"
+    r"與特殊疾病／今日感覺相符|"
+    r"與特殊疾病相符|"
+    r"與今日感覺相符"
+    r")\s*[）)]"
+)
+
+
+def strip_summary_tip_parens(text: str) -> str:
+    """Strip tip/paren qualifiers from summary lines; keep underlying judgment text.
+
+    Used by day summary / 今日檢測總結 surfaces (web + App). Detail panels may still
+    show fuller consensus notes via findings when not passed through this helper.
+    """
+    s = str(text or "").strip()
+    if not s:
+        return ""
+    prev = None
+    while prev != s:
+        prev = s
+        s = _SUMMARY_TIP_PAREN_RE.sub("", s)
+    s = re.sub(r"[ \t]{2,}", " ", s).strip(" 、，,")
+    return s
+
+
 def build_cross_checked_face_summary(
     base_summary: str,
     *,
@@ -771,7 +925,7 @@ def build_cross_checked_face_summary(
     consensus: dict[str, Any] | None,
     region_colors: dict[str, str | None] | None = None,
 ) -> str:
-    """Face line that reflects agreement / conflict with tongue body & coating."""
+    """Face summary line; organ (五臟六腑) bits only when face×tongue 雷同."""
     base = str(base_summary or "").strip()
     if base.startswith("臉：") or base.startswith("臉色："):
         base = re.sub(r"^臉(?:色)?[：:]\s*", "", base).strip()
@@ -787,17 +941,34 @@ def build_cross_checked_face_summary(
         (region_colors or {}).get("tongue_coat_color") if region_colors else None,
     )
     tongue_fams = [f for f in (body_fam, coat_fam) if f != _PATTERN_FAMILY_NONE]
-    has_tongue = bool(tongue_fams)
+    has_tongue = bool(tongue_fams) or bool(
+        _active_organ_pattern_keys(body_patterns) | _active_organ_pattern_keys(coat_patterns)
+    )
     has_face = face_fam != _PATTERN_FAMILY_NONE or (
         base and base not in _FACE_EMPTY_MEANINGS and base != "未見明顯偏色"
     )
+    # 雷同: only these organ keys may appear as 五臟六腑 lines in the summary.
+    overlap = (
+        face_tongue_overlapping_organs(face_patterns, body_patterns, coat_patterns)
+        if has_tongue
+        else set()
+    )
 
-    # Prefer consensus organ hits when available.
+    # Prefer consensus organ hits when available — summary only shows 雷同 organs.
     organ_bits: list[str] = []
     for key, info in ((consensus or {}).get("organs") or {}).items():
         if not isinstance(info, dict):
             continue
-        if info.get("status") not in ("agree", "single_supported", "conflict_resolved", "single"):
+        if has_tongue:
+            # Face + tongue present → require organ-name 雷同 (compatible shared keys).
+            if key not in overlap:
+                continue
+        elif info.get("status") not in (
+            "agree",
+            "single_supported",
+            "conflict_resolved",
+            "single",
+        ):
             continue
         short = str(info.get("short") or "").strip()
         zh = ORGAN_LABEL.get(key) or ""
@@ -806,9 +977,16 @@ def build_cross_checked_face_summary(
         if len(organ_bits) >= 5:
             break
 
-    core = "、".join(organ_bits) if organ_bits else base
+    if organ_bits:
+        core = "、".join(organ_bits)
+    elif has_tongue:
+        # Do not dump face-only organ phrases into the summary when tongue exists.
+        core = _filter_summary_organ_phrases(base, overlap)
+    else:
+        core = base
     if not core or core in _FACE_EMPTY_MEANINGS:
         core = "未見明顯偏色"
+    core = strip_summary_tip_parens(core) or "未見明顯偏色"
 
     if not has_tongue:
         return core
@@ -816,19 +994,8 @@ def build_cross_checked_face_summary(
         return core
 
     tongue_conflict = any(_families_conflict(face_fam, tf) for tf in tongue_fams)
-    tongue_agree = (
-        face_fam != _PATTERN_FAMILY_NONE
-        and any(tf == face_fam or (
-            face_fam == _PATTERN_FAMILY_HEAT and tf == _PATTERN_FAMILY_DAMP_HEAT
-        ) or (
-            face_fam == _PATTERN_FAMILY_COLD and tf == _PATTERN_FAMILY_COLD_DAMP
-        ) for tf in tongue_fams)
-    )
-
-    if tongue_agree and "面舌" not in core:
-        if core == "未見明顯偏色":
-            return "未見明顯偏色（面舌相符）"
-        return f"{core}（面舌相符）"
+    # Summary surface: no tip parentheticals (面舌相符 / 與特殊疾病…). Conflict still
+    # gets a plain judgment line; agree just returns the organ/color core.
     if tongue_conflict:
         face_word = {
             _PATTERN_FAMILY_HEAT: "偏熱",
@@ -857,36 +1024,25 @@ def build_cross_checked_tongue_lines(
     coat_patterns: dict[str, str] | None,
     region_colors: dict[str, str | None] | None = None,
 ) -> tuple[str, str]:
-    """Tongue body/coat lines annotated with face comparison."""
+    """Tongue body/coat summary lines; organ claims only when face×tongue 雷同."""
     body = strip_color_measurement_prose(str(body_text or "")).strip()
     coat = strip_color_measurement_prose(str(coat_text or "")).strip()
     face_fam = _overall_modality_family(
         face_patterns, (region_colors or {}).get("face_color") if region_colors else None
     )
-    body_fam = _overall_modality_family(body_patterns, body)
-    coat_fam = _overall_modality_family(coat_patterns, coat)
-
-    def annotate(text: str, fam: str) -> str:
-        if not text:
-            return ""
-        # Avoid stacking multiple comparison tags.
-        if "面舌" in text or "臉色" in text or "暫待觀察" in text:
-            return text
-        if face_fam == _PATTERN_FAMILY_NONE:
-            return text
-        if fam == _PATTERN_FAMILY_NONE:
-            return text
-        if _families_conflict(face_fam, fam):
-            return f"{text}（與臉色不一致，暫待觀察）"
-        if fam == face_fam or (
-            face_fam == _PATTERN_FAMILY_HEAT and fam == _PATTERN_FAMILY_DAMP_HEAT
-        ) or (
-            face_fam == _PATTERN_FAMILY_COLD and fam == _PATTERN_FAMILY_COLD_DAMP
-        ):
-            return f"{text}（與臉色相符）"
-        return text
-
-    return annotate(body, body_fam), annotate(coat, coat_fam)
+    has_face = face_fam != _PATTERN_FAMILY_NONE or bool(
+        _active_organ_pattern_keys(face_patterns)
+    )
+    # Summary-only: when face is present, keep organ claims only for 雷同 keys.
+    overlap = (
+        face_tongue_overlapping_organs(face_patterns, body_patterns, coat_patterns)
+        if has_face
+        else None
+    )
+    body = _filter_modality_organ_claims(body, overlap)
+    coat = _filter_modality_organ_claims(coat, overlap)
+    # Day summary / 今日檢測總結: keep judgment, drop tip parentheticals.
+    return strip_summary_tip_parens(body), strip_summary_tip_parens(coat)
 
 
 COLOR_DELTA_TINY = 1.0

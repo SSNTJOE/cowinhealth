@@ -1,4 +1,4 @@
-"""Smoke tests for face×tongue×coat organ-summary consensus."""
+"""Smoke tests for face×tongue×coat organ-summary consensus + summary filters."""
 
 from __future__ import annotations
 
@@ -6,8 +6,10 @@ from app.analysis import (
     apply_multi_source_organ_consensus,
     build_cross_checked_face_summary,
     build_cross_checked_tongue_lines,
+    face_tongue_overlapping_organs,
     pattern_cold_heat_family,
     reconcile_organ_pattern_sources,
+    strip_summary_tip_parens,
     symptom_organ_leans,
 )
 
@@ -70,21 +72,77 @@ def test_symptom_leans() -> None:
     expect("寒" in leans["kidney"], f"kidney cold got {leans}")
 
 
+def test_overlap_雷同() -> None:
+    overlap = face_tongue_overlapping_organs(
+        {"lung": "實證熱證", "stomach": "實證熱證"},
+        {"lung": "虛證熱證"},
+        {"stomach": "濕熱證"},
+    )
+    expect(overlap == {"lung", "stomach"}, f"shared heat organs got {overlap}")
+
+    no_overlap = face_tongue_overlapping_organs(
+        {"lung": "實證熱證"},
+        {"stomach": "實證熱證"},
+        {},
+    )
+    expect(no_overlap == set(), f"different organs not 雷同 got {no_overlap}")
+
+    conflict = face_tongue_overlapping_organs(
+        {"heart": "實證寒證"},
+        {"heart": "實證熱證"},
+        {},
+    )
+    expect(conflict == set(), f"heat↔cold not 雷同 got {conflict}")
+
+
+def test_strip_summary_tip_parens() -> None:
+    expect(
+        strip_summary_tip_parens("偏紅／胃腸實熱（與臉色不一致，暫待觀察）")
+        == "偏紅／胃腸實熱",
+        "strip face-mismatch tip",
+    )
+    expect(
+        strip_summary_tip_parens("肺實熱（與特殊疾病相符）") == "肺實熱",
+        "strip disease tip",
+    )
+    expect(
+        strip_summary_tip_parens("肺實熱、胃實熱（面舌相符）") == "肺實熱、胃實熱",
+        "strip agree tip",
+    )
+    expect(
+        strip_summary_tip_parens("偏紅 (與臉色不一致, 暫時觀察)") == "偏紅",
+        "strip ascii/variant tip",
+    )
+
+
 def test_face_tongue_summary_lines() -> None:
     consensus = {
         "organs": {
             "lung": {"status": "agree", "short": "實熱", "label": "實證熱證", "note": "肺實熱（面舌相符）"},
             "stomach": {"status": "agree", "short": "實熱", "label": "實證熱證", "note": ""},
+            "heart": {"status": "single", "short": "實寒", "label": "實證寒證", "note": ""},
         }
     }
     face = build_cross_checked_face_summary(
-        "肺實熱、腸胃實熱",
-        face_patterns={"lung": "實證熱證", "stomach": "實證熱證"},
+        "肺實熱、腸胃實熱、心實寒",
+        face_patterns={"lung": "實證熱證", "stomach": "實證熱證", "heart": "實證寒證"},
         body_patterns={"lung": "實證熱證", "stomach": "實證熱證"},
         coat_patterns={},
         consensus=consensus,
     )
-    expect("面舌相符" in face, f"face agree tag got {face}")
+    expect("肺" in face and "胃" in face, f"雷同 organs in face got {face}")
+    expect("心" not in face, f"face-only heart omitted from summary got {face}")
+    expect("面舌相符" not in face, f"no tip paren on face summary got {face}")
+
+    # No shared organs → no organ lines in summary (even if face base had them).
+    face_no = build_cross_checked_face_summary(
+        "肺實熱、腸胃實熱",
+        face_patterns={"lung": "實證熱證", "stomach": "實證熱證"},
+        body_patterns={"heart": "實證熱證"},
+        coat_patterns={},
+        consensus={"organs": {"lung": {"status": "single", "short": "實熱"}}},
+    )
+    expect("肺" not in face_no and "胃" not in face_no, f"no 雷同 → no organ lines got {face_no}")
 
     conflict_face = build_cross_checked_face_summary(
         "全臉實寒",
@@ -96,13 +154,25 @@ def test_face_tongue_summary_lines() -> None:
     expect("暫待觀察" in conflict_face, f"face conflict got {conflict_face}")
 
     body, coat = build_cross_checked_tongue_lines(
-        body_text="偏紅／胃腸實熱",
-        coat_text="黃苔",
+        body_text="偏紅／胃腸實熱（與臉色相符）",
+        coat_text="黃苔（與特殊疾病相符）",
         face_patterns={"stomach": "實證熱證"},
         body_patterns={"stomach": "實證熱證"},
         coat_patterns={"stomach": "濕熱證"},
     )
-    expect("與臉色相符" in body, f"tongue body agree got {body}")
+    expect("胃" in body or "腸" in body, f"overlapping tongue organ kept got {body}")
+    expect("與臉色" not in body, f"no face-tip on tongue body got {body}")
+    expect("與特殊疾病" not in coat, f"no disease-tip on coat got {coat}")
+
+    body_miss, _coat_miss = build_cross_checked_tongue_lines(
+        body_text="偏紅／肺實熱",
+        coat_text="黃苔",
+        face_patterns={"stomach": "實證熱證"},
+        body_patterns={"lung": "實證熱證"},
+        coat_patterns={},
+    )
+    expect("肺" not in body_miss, f"non-overlap organ stripped from tongue got {body_miss}")
+    expect("偏紅" in body_miss, f"color token kept got {body_miss}")
 
 
 def test_apply_consensus_overwrites_conflict() -> None:
@@ -169,6 +239,8 @@ if __name__ == "__main__":
     test_conflict_softens_without_symptoms()
     test_conflict_resolved_by_symptoms()
     test_symptom_leans()
+    test_overlap_雷同()
+    test_strip_summary_tip_parens()
     test_face_tongue_summary_lines()
     test_apply_consensus_overwrites_conflict()
     print("ok")
