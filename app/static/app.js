@@ -290,7 +290,7 @@ async function loadMe() {
     const detail = document.getElementById("recipe-detail");
     if (detail) detail.textContent = formatApiError(err);
   }
-  await startCamera();
+  // Camera opens only on shoot buttons (拍臉/舌/大便/尿尿), then closes after capture.
   await loadRecords();
   await loadBackupStatus();
   try {
@@ -371,6 +371,17 @@ async function attachCameraStream(stream) {
   }
 }
 
+function stopCamera() {
+  if (!video) return;
+  const stream = video.srcObject;
+  if (stream && typeof stream.getTracks === "function") {
+    stream.getTracks().forEach((track) => {
+      try { track.stop(); } catch (_) { /* ignore */ }
+    });
+  }
+  video.srcObject = null;
+}
+
 async function startCamera() {
   if (!video) return;
   if (cameraIsLive()) {
@@ -404,6 +415,35 @@ async function startCamera() {
   }
   camMsg.textContent = cameraErrorMessage(lastErr);
   camMsg.className = "status err";
+}
+
+function alignReadyKey(kind) {
+  if (kind === "tongue") return "alignReadyTongue";
+  if (kind === "stool") return "alignReadyStool";
+  if (kind === "urine") return "alignReadyUrine";
+  if (kind === "face") return "alignReadyFace";
+  return "alignReadyGeneric";
+}
+
+/** Android-style: first press opens/aligns; second press (same mode, live) captures then closes. */
+async function armOrShoot(kind) {
+  const mode = CIRCLE_SHOTS.has(kind) || kind === "tongue" || kind === "face" ? kind : "face";
+  try {
+    const sameMode = alignMode === mode;
+    setAlignMode(mode);
+    if (!cameraIsLive() || !sameMode) {
+      await startCamera();
+      if (!cameraIsLive()) return;
+      camMsg.textContent = uiText(alignReadyKey(mode)) || uiText("cameraOpenReady");
+      camMsg.className = "status ok";
+      return;
+    }
+    await sendRecord(mode);
+    stopCamera();
+  } catch (err) {
+    camMsg.textContent = formatApiError(err);
+    camMsg.className = "status err";
+  }
 }
 
 function setAlignMode(mode) {
@@ -4240,41 +4280,10 @@ const btnStool = document.getElementById("btn-stool");
 const btnUrine = document.getElementById("btn-urine");
 if (btnStool) btnStool.addEventListener("pointerenter", () => setAlignMode("stool"));
 if (btnUrine) btnUrine.addEventListener("pointerenter", () => setAlignMode("urine"));
-document.getElementById("btn-face").addEventListener("click", async () => {
-  try {
-    setAlignMode("face");
-    await startCamera();
-    if (!cameraIsLive()) return;
-    await sendRecord("face");
-  } catch (err) {
-    camMsg.textContent = formatApiError(err);
-    camMsg.className = "status err";
-  }
-});
-document.getElementById("btn-tongue").addEventListener("click", async () => {
-  try {
-    setAlignMode("tongue");
-    await startCamera();
-    if (!cameraIsLive()) return;
-    await sendRecord("tongue");
-  } catch (err) {
-    camMsg.textContent = formatApiError(err);
-    camMsg.className = "status err";
-  }
-});
-async function captureCircleShot(kind) {
-  try {
-    setAlignMode(kind);
-    await startCamera();
-    if (!cameraIsLive()) return;
-    await sendRecord(kind);
-  } catch (err) {
-    camMsg.textContent = formatApiError(err);
-    camMsg.className = "status err";
-  }
-}
-if (btnStool) btnStool.addEventListener("click", () => captureCircleShot("stool"));
-if (btnUrine) btnUrine.addEventListener("click", () => captureCircleShot("urine"));
+document.getElementById("btn-face").addEventListener("click", () => armOrShoot("face"));
+document.getElementById("btn-tongue").addEventListener("click", () => armOrShoot("tongue"));
+if (btnStool) btnStool.addEventListener("click", () => armOrShoot("stool"));
+if (btnUrine) btnUrine.addEventListener("click", () => armOrShoot("urine"));
 document.getElementById("btn-save").addEventListener("click", async () => {
   try { await sendRecord(null); } catch (err) {
     camMsg.textContent = formatApiError(err);
