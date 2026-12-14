@@ -298,10 +298,12 @@ def main() -> int:
         help="Only write JSONL (no realtime calls)",
     )
     parser.add_argument(
+        "--lang",
         "--legacy-lang",
+        dest="legacy_lang",
         choices=("en", "ja", "ko"),
         default=None,
-        help="Old one-lang-at-a-time mode",
+        help="Legacy one-lang-at-a-time mode (--lang alias kept for old callers)",
     )
     parser.add_argument("--status", action="store_true", help="Print fill counts and exit")
     args = parser.parse_args()

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Health-ing</title>
-  <link rel="stylesheet" href="/static/styles.css?v=country-popup-cat3" />
+  <link rel="stylesheet" href="/static/styles.css?v=no-diet-advice2" />
 </head>
 <body>
   <div class="wrap">
@@ -171,7 +171,7 @@
           <img id="face-preview" alt="臉部擷取" />
           <div id="face-grid-overlay" class="face-grid-overlay"></div>
         </div>
-        <details class="detail-fold" id="face-detail-fold">
+        <details class="detail-fold hidden" id="face-detail-fold" hidden>
           <summary data-i18n="detailSummary">詳細資料</summary>
           <p id="face-lab-flags" class="advice tongue-flag hidden"></p>
           <p id="complexion-now" class="advice"></p>
@@ -187,7 +187,7 @@
           <div id="tongue-grid-overlay" class="tongue-grid-overlay"></div>
         </div>
       </div>
-      <details class="detail-fold hidden" id="tongue-detail-fold">
+      <details class="detail-fold hidden" id="tongue-detail-fold" hidden>
         <summary data-i18n="tongueDetailSummary">細部說明</summary>
         <p id="tongue-tip-flag" class="advice tongue-flag hidden"></p>
         <p class="note">相片方向：舌尖朝下（近唇）、舌根朝上。五區：上＝腎（舌根）剝苔／厚白苔；中＝脾胃；下＝心肺（舌尖）；左／右＝肝膽（邊紅、邊淡白）。第六層為<strong>全舌舌苔</strong>：黃厚膩→濕熱，黃燥→實熱，白厚滑→虛寒，光剝→陰虛。教學示範，非診斷。</p>
@@ -201,11 +201,11 @@
         </p>
       </details>
       <ul id="findings"></ul>
-      <details class="detail-fold hidden" id="findings-detail-fold">
+      <details class="detail-fold hidden" id="findings-detail-fold" hidden>
         <summary data-i18n="tongueDetailSummary">細部說明</summary>
         <ul id="findings-detail"></ul>
       </details>
-      <p id="advice" class="advice"></p>
+      <p id="advice" class="advice hidden" hidden></p>
       <p id="diet-links"></p>
       <div id="diet-safe-recipes" class="diet-safe-recipes note" hidden></div>
       <div id="affiliate-carousel" class="affiliate-carousel" hidden>
@@ -334,7 +334,7 @@
         <div id="organ-side-labels" class="organ-side-labels"></div>
       </div>
       <div id="scores" class="scores"></div>
-      <details class="detail-fold" id="organ-score-detail-fold">
+      <details class="detail-fold hidden" id="organ-score-detail-fold" hidden>
         <summary data-i18n="organScoreDetail">細項說明</summary>
         <p class="note">臉色、舌色、舌苔與有分數的大便／尿尿一併平均；只計<strong>本場有拍到</strong>的來源。8–10 不放證型圖；1–7 用實熱、實寒、虛熱、虛寒、濕氣貼圖。脾與胃分開計分。<span class="uterus-note hidden">子宮只在女生圖上。</span>臉色偏暗青白偏虛寒，發青烏偏實寒，顴紅斑偏虛熱；舌淡白偏虛寒，鮮紅／深紅偏實熱，少苔偏虛熱。教學示範，非診斷。<span class="uterus-note hidden">照片不能判斷肌瘤、肌腺症、內膜異位、盆腔炎、子宮內膜炎或多囊。</span></p>
       </details>
@@ -416,7 +416,7 @@
   </dialog>
 
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
-  <script src="/static/common.js?v=country-popup-cat3"></script>
-  <script src="/static/app.js?v=country-popup-cat3"></script>
+  <script src="/static/common.js?v=no-diet-advice2"></script>
+  <script src="/static/app.js?v=no-diet-advice2"></script>
 </body>
 </html>
