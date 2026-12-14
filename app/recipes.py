@@ -685,51 +685,80 @@ def top_ingredient_names(recipe: str, limit: int = 4) -> list[str]:
     return names
 
 
+def _nutrient_entry_name(piece: str) -> str:
+    """Ingredient label from a structured ``食材:…`` chunk; strip 克重 suffixes."""
+    raw = (piece or "").strip()
+    if not raw or ":" not in raw:
+        return ""
+    label, rest = raw.split(":", 1)
+    label = label.strip()
+    if not label or not rest.strip():
+        return ""
+    match = _INGREDIENT_GRAM_RE.match(label)
+    if match:
+        return match.group(1).strip()
+    # Drop ``名稱 12g`` / ``名稱 12克`` style suffixes on the label side.
+    stripped = re.sub(
+        r"\s+\d+(?:\.\d+)?\s*(?:克|g|G|mg|MG|µg|ug|UG)?\s*$",
+        "",
+        label,
+    ).strip()
+    return stripped or label
+
+
 def limit_nutrient_display_by_portion(
     nutrient: str | None,
     recipe: str | None,
     *,
     limit: int = 8,
 ) -> str:
-    """Keep 元素 blurbs for the heaviest ingredients only (web + App API).
+    """Top-8 元素 labels by heaviest portion — names only (web + App API).
 
-    Stored ``nutrient`` text is usually ``食材:元素表;食材:元素表``. When that
-    shape is present, keep at most ``limit`` entries ranked by recipe gram
-    portion (份量較重), matching ``top_ingredient_names``. Unstructured text
-    is returned unchanged.
+    Stored ``nutrient`` text is usually ``食材:元素表;食材:元素表`` with mg/g
+    amounts in the blurbs. Clients should see at most ``limit`` ingredient
+    **names** ranked by recipe gram portion (份量較重), matching
+    ``top_ingredient_names`` — never the full list and never 克重 / blurb text.
     """
     blob = (nutrient or "").strip()
     if not blob:
         return ""
     cap = max(1, int(limit or 8))
-    by_name: dict[str, str] = {}
     named_order: list[str] = []
+    named_set: set[str] = set()
     for chunk in blob.split(";"):
-        piece = chunk.strip()
-        if not piece or ":" not in piece:
+        name = _nutrient_entry_name(chunk)
+        if not name or name in named_set:
             continue
-        name, rest = piece.split(":", 1)
-        name = name.strip()
-        rest = rest.strip()
-        if not name or not rest or name in by_name:
-            continue
-        by_name[name] = rest
+        named_set.add(name)
         named_order.append(name)
-    if not by_name or len(by_name) <= cap:
-        return blob
 
     top = top_ingredient_names(recipe or "", limit=cap)
-    kept: list[str] = [name for name in top if name in by_name]
-    if len(kept) < cap:
-        for name in named_order:
-            if name in kept:
+    kept: list[str] = []
+    used: set[str] = set()
+    if named_order:
+        for name in top:
+            if name not in named_set or name in used:
                 continue
+            used.add(name)
             kept.append(name)
             if len(kept) >= cap:
                 break
-    if not kept:
-        return blob
-    return ";".join(f"{name}:{by_name[name]}" for name in kept[:cap])
+        if len(kept) < cap:
+            for name in named_order:
+                if name in used:
+                    continue
+                used.add(name)
+                kept.append(name)
+                if len(kept) >= cap:
+                    break
+    else:
+        # Unstructured 元素 blob: still show top portion names, not raw blurbs.
+        kept = top[:cap]
+
+    if kept:
+        return "、".join(kept[:cap])
+    # No parseable names — do not dump mg/g blurbs as a fallback.
+    return ""
 
 
 def _effect_tags_by_ingredient(blob: str) -> dict[str, list[str]]:
@@ -1113,7 +1142,7 @@ def public_recipe(
     else:
         benefit, ban = stored_benefit, stored_ban
 
-    # 元素 display: top 8 heaviest ingredients only (shared web + App payload).
+    # 元素 display: top 8 heaviest ingredient names only (shared web + App).
     nutrient_display = limit_nutrient_display_by_portion(
         working.get("nutrient") or "",
         working.get("recipe") or "",
