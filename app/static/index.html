@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Health-ing</title>
-  <link rel="stylesheet" href="/static/styles.css?v=organ-map-weight1" />
+  <link rel="stylesheet" href="/static/styles.css?v=tip-unify1" />
 </head>
 <body>
   <div class="wrap">
@@ -244,6 +244,7 @@
         <label id="meal-servings-label" for="meal-servings">份量</label>
         <input type="number" id="meal-servings" min="0.25" max="20" step="0.25" value="1" />
         <button type="button" id="meal-add-btn">加入今日飲食</button>
+        <button type="button" id="meal-cancel-edit-btn" class="ghost" hidden>取消編輯</button>
       </div>
       <p id="meal-msg" class="status"></p>
 
@@ -382,8 +383,40 @@
     </form>
   </dialog>
 
+  <!-- Top-level like daily-dialog so showModal is not trapped by #app-card.hidden -->
+  <dialog id="recipe-grid-dialog" class="recipe-grid-dialog">
+    <div class="recipe-grid-shell">
+      <div class="recipe-grid-header">
+        <h2 id="recipe-grid-title">該國食譜</h2>
+        <button type="button" id="recipe-grid-close" class="ghost" data-i18n="recipeGridClose">關閉</button>
+      </div>
+      <!-- Order matches App intent: category → filter → list → create -->
+      <label class="recipe-grid-cat-filter" for="recipe-grid-category">
+        <span data-i18n="recipeCatLabel">分類</span>
+        <select id="recipe-grid-category" aria-label="recipe category">
+          <option value="食品" data-i18n="recipeCatStaple" selected>食品</option>
+          <option value="點心" data-i18n="recipeCatDessert">點心</option>
+          <option value="飲料" data-i18n="recipeCatDrink">飲料</option>
+        </select>
+      </label>
+      <input id="recipe-grid-filter" type="search" autocomplete="off" data-i18n-placeholder="recipeGridFilter" placeholder="篩選食譜" />
+      <!-- Frame + centered overlay: matches App so loading/empty is not a thin line under blank scroll space. -->
+      <div class="recipe-grid-frame">
+        <div id="recipe-grid" class="recipe-grid" role="listbox" aria-labelledby="recipe-grid-title"></div>
+        <p id="recipe-grid-empty" class="recipe-grid-status" hidden data-i18n="recipeGridEmpty">沒有符合的食譜</p>
+      </div>
+      <div class="recipe-grid-create">
+        <p class="note" data-i18n="recipeGridMissingHint">沒有想要的食譜？在下方輸入名稱後建立。</p>
+        <div class="recipe-grid-create-row">
+          <input id="recipe-grid-new-name" type="text" autocomplete="off" data-i18n-placeholder="recipeGridCreateName" placeholder="新食譜名稱" />
+          <button type="button" id="recipe-grid-create-btn" data-i18n="recipeCreateAction">建立此食譜</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
-  <script src="/static/common.js?v=meal-slot-sync1"></script>
-  <script src="/static/app.js?v=meal-slot-sync1"></script>
+  <script src="/static/common.js?v=tip-unify1"></script>
+  <script src="/static/app.js?v=tip-unify1"></script>
 </body>
 </html>

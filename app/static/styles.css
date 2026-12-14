@@ -751,6 +751,12 @@ a.affiliate-carousel-card:hover {
   color: #1565c0;
   text-decoration: underline;
 }
+.meal-item-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
 .meal-steps-panel {
   margin: 4px 0 16px;
   padding: 12px 14px;
@@ -954,6 +960,172 @@ dialog {
   border-radius: 16px;
   padding: 20px;
   width: min(480px, 92vw);
+}
+dialog.recipe-grid-dialog {
+  /* Compact country recipe popup: header/filters/create fixed; list scrolls. */
+  width: min(560px, 94vw);
+  height: min(78vh, 640px);
+  max-height: min(78vh, 640px);
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+dialog.recipe-grid-dialog::backdrop {
+  background: rgba(40, 28, 12, 0.42);
+}
+.recipe-grid-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  height: 100%;
+  max-height: 100%;
+  padding: 8px 12px 10px;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+.recipe-grid-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+.recipe-grid-header h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+#recipe-grid-filter,
+#recipe-grid-new-name,
+.recipe-grid-cat-filter select {
+  width: 100%;
+  box-sizing: border-box;
+}
+#recipe-grid-filter {
+  flex: 0 0 auto;
+}
+.recipe-grid-cat-filter {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.88rem;
+  font-weight: 600;
+  flex: 0 0 auto;
+}
+.recipe-grid-cat-filter select {
+  min-height: 36px;
+  padding: 4px 8px;
+}
+.recipe-grid-frame {
+  /* Middle flex child: takes remaining height; only this region scrolls. */
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+.recipe-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 8px;
+  overflow: auto;
+  height: 100%;
+  min-height: 0;
+  max-height: 100%;
+  padding: 2px 2px 6px;
+  box-sizing: border-box;
+}
+.recipe-grid-status {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 24px;
+  text-align: center;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--ink);
+  background: rgba(255, 252, 245, 0.92);
+  pointer-events: none;
+  z-index: 1;
+}
+.recipe-grid-status[hidden] {
+  display: none !important;
+}
+.recipe-grid-section {
+  grid-column: 1 / -1;
+  margin: 6px 0 2px;
+  padding: 4px 2px;
+  font-size: 0.92rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--ink);
+  border-bottom: 1px solid var(--line);
+}
+.recipe-grid-btn {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  text-align: left;
+  white-space: normal;
+  line-height: 1.35;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fffdf8;
+  color: var(--ink);
+  padding: 10px 12px;
+  cursor: pointer;
+  font-weight: 600;
+}
+.recipe-grid-btn:hover,
+.recipe-grid-btn[aria-selected="true"] {
+  background: #fff4e5;
+  border-color: var(--accent);
+}
+.recipe-grid-create {
+  flex: 0 0 auto;
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+  margin-top: 2px;
+  background: #fffdf8;
+  z-index: 2;
+}
+.recipe-grid-create .note {
+  margin: 0 0 6px;
+}
+.recipe-grid-create-row {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+  flex-wrap: wrap;
+}
+.recipe-grid-create-row button {
+  flex: 0 0 auto;
+}
+.recipe-grid-create-row input {
+  flex: 1 1 180px;
+}
+.recipe-grid-cat-label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  min-width: 140px;
+}
+.recipe-grid-cat-label select {
+  min-height: 36px;
+  padding: 4px 8px;
+}
+@media (max-width: 560px) {
+  dialog.recipe-grid-dialog {
+    height: min(82vh, 640px);
+    max-height: min(82vh, 640px);
+  }
+  .recipe-grid {
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  }
 }
 .body-map {
   position: relative;

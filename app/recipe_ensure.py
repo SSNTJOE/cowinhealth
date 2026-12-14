@@ -103,6 +103,7 @@ def ensure_recipe(
     name: str,
     lang: str = "zh",
     *,
+    category: str | None = None,
     research_fn: ResearchFn | None = None,
 ) -> dict:
     """Return existing recipe, backfill incomplete rows, or append a researched row.
@@ -174,6 +175,14 @@ def ensure_recipe(
 
         research_country = wanted_country or _country_hint_for_name(wanted_name) or ""
         research = (research_fn or research_dish)(research_country, wanted_name, lang)
+        # Popup/API category pick wins: stamp 食品/點心/飲料 onto research + fields.
+        from .recipe_category import classify_recipe_category, normalize_category
+
+        user_category = (category or "").strip()
+        forced_category = normalize_category(user_category) if user_category else None
+        if forced_category:
+            research = dict(research or {})
+            research["category"] = forced_category
         inferred = str(research.get("country") or "").strip()
         if not wanted_country:
             wanted_country = (
@@ -186,9 +195,20 @@ def ensure_recipe(
         foods_added = sync_foods_for_ingredients(fields.get("recipe") or "")
         # Enrich benefit/ban/nutrient from Foods.xls when ingredients matched.
         fields = enrich_from_foods(fields)
+        # Always persist a canonical picker category (selected dropdown or classify).
+        if forced_category:
+            fields["category"] = forced_category
+        else:
+            fields["category"] = classify_recipe_category(
+                fields.get("name_zh") or wanted_name,
+                recipe_text=fields.get("recipe") or "",
+                hint=str((research or {}).get("category") or "").strip() or None,
+            )
         updated = False
         if existing is not None:
             fields = _merge_fill_fields(existing, fields)
+            if forced_category:
+                fields["category"] = forced_category
             row = update_recipe_row(str(existing["id"]), fields)
             updated = True
         else:
@@ -581,6 +601,14 @@ def build_row_fields(
     if not allergens and pairs:
         allergens = "、".join(n for n, _g in pairs if n in ALLERGEN_FOODS)
 
+    from .recipe_category import classify_recipe_category
+
+    category = classify_recipe_category(
+        names["name_zh"] or name,
+        recipe_text=recipe_text,
+        hint=str(research.get("category") or "").strip() or None,
+    )
+
     return {
         "country": country,
         "name_zh": names["name_zh"],
@@ -593,6 +621,7 @@ def build_row_fields(
         "ban": str(research.get("ban") or "").strip(),
         "nutrient": str(research.get("nutrient") or "").strip(),
         "allergens": allergens,
+        "category": category,
     }
 
 

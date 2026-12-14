@@ -77,6 +77,7 @@ COLUMN_FIELDS = (
     ("ban", "禁忌"),
     ("nutrient", "元素"),
     ("allergens", "過敏原"),
+    ("category", "分類"),
 )
 NUTRIENT_FIELDS = (
     ("kcal", "熱量(大卡)"),
@@ -1243,12 +1244,17 @@ def public_recipe(
         "id": int(row["id"]),
         "country": working.get("country") or row.get("country") or "",
         "name": localized_name(row, code),
+        "name_zh": row.get("name_zh") or "",
+        "name_en": row.get("name_en") or "",
+        "name_ja": row.get("name_ja") or "",
+        "name_ko": row.get("name_ko") or "",
         "recipe": working.get("recipe") or "",
         "method": working.get("method") or "",
         "benefit": benefit,
         "ban": ban,
         "nutrient": nutrient_display,
         "allergens": working.get("allergens") or "",
+        "category": _recipe_category(working.get("category") or row.get("category")),
         "nutrients": mapped,
         "has_nutrients": bool(working.get("has_nutrients")) or bool(line),
         "nutrient_line": line,
@@ -1274,6 +1280,38 @@ def public_recipe(
     return payload
 
 
+def _recipe_category(raw) -> str:
+    from .recipe_category import normalize_category
+
+    return normalize_category(raw)
+
+
+def public_recipe_list_item(row: dict, lang: str, score: int) -> dict:
+    """Slim picker row: id + localized name + category for grid grouping."""
+    code = normalize_lang(lang)
+    return {
+        "id": int(row["id"]),
+        "country": row.get("country") or "",
+        "name": localized_name(row, code),
+        "name_zh": row.get("name_zh") or "",
+        "name_en": row.get("name_en") or "",
+        "name_ja": row.get("name_ja") or "",
+        "name_ko": row.get("name_ko") or "",
+        "category": _recipe_category(row.get("category")),
+        "benefit_match": score > 0,
+        "benefit_score": score,
+        "lang": code,
+        "fields": "list",
+    }
+
+
+def _normalize_recipe_fields(fields: str | None) -> str:
+    value = (fields or "full").strip().lower()
+    if value in {"list", "names", "grid", "summary"}:
+        return "list"
+    return "full"
+
+
 def filter_recipes(
     country: str,
     lang: str = "zh",
@@ -1286,12 +1324,14 @@ def filter_recipes(
     by_body: bool = False,
     limit: int | None = None,
     offset: int = 0,
+    fields: str | None = None,
 ) -> dict:
     del pattern_labels  # tags without a 1–5 score must not filter
     wanted = (country or "").strip()
     if not wanted:
         raise ValueError("請選擇國家")
     lang = normalize_lang(lang)
+    field_mode = _normalize_recipe_fields(fields)
     # Off: allergens (and listed conditions) only. On: also today's 1–5 organ patterns, including 脾／胃.
     organ_tags, condition_tokens, allergy_tokens = _filter_context(
         patterns, allergies, conditions, scores, female, by_body
@@ -1318,25 +1358,29 @@ def filter_recipes(
         page = picked[start : start + page_limit]
     else:
         page = picked[start:]
-    # List/dropdown path: skip per-row Foods.xls rewrite; reuse one foods index.
-    from .health_labels import fetch_recipe_translations
+    if field_mode == "list":
+        recipes = [public_recipe_list_item(row, lang, score) for score, row in page]
+    else:
+        # List/dropdown path: skip per-row Foods.xls rewrite; reuse one foods index.
+        from .health_labels import fetch_recipe_translations
 
-    tr_map = fetch_recipe_translations(
-        [int(row.get("id") or 0) for _score, row in page],
-        lang,
-    )
-    recipes = [
-        public_recipe(
-            row, lang, score, simplify=False, foods=foods, translations=tr_map
+        tr_map = fetch_recipe_translations(
+            [int(row.get("id") or 0) for _score, row in page],
+            lang,
         )
-        for score, row in page
-    ]
+        recipes = [
+            public_recipe(
+                row, lang, score, simplify=False, foods=foods, translations=tr_map
+            )
+            for score, row in page
+        ]
     end = start + len(recipes)
     return {
         "country": wanted,
         "lang": lang,
         "by_body": bool(by_body),
         "patterns": organ_tags,
+        "fields": field_mode,
         "count": len(recipes),
         "total": total,
         "offset": start,
@@ -1383,10 +1427,12 @@ def find_recipes_by_name(
     by_body: bool = False,
     limit: int = 40,
     offset: int = 0,
+    fields: str | None = None,
 ) -> dict:
     """Search Recipe.xls across all countries by dish name (exact preferred)."""
     needle = (name or "").strip().casefold()
     lang = normalize_lang(lang)
+    field_mode = _normalize_recipe_fields(fields)
     organ_tags, condition_tokens, allergy_tokens = _filter_context(
         patterns, allergies, conditions, scores, female, by_body
     )
@@ -1411,24 +1457,30 @@ def find_recipes_by_name(
         page = ranked[start : start + page_limit]
     else:
         page = ranked[start:]
-    from .health_labels import fetch_recipe_translations
+    if field_mode == "list":
+        recipes = [
+            public_recipe_list_item(row, lang, benefit) for _rank, benefit, row in page
+        ]
+    else:
+        from .health_labels import fetch_recipe_translations
 
-    tr_map = fetch_recipe_translations(
-        [int(row.get("id") or 0) for _rank, _benefit, row in page],
-        lang,
-    )
-    recipes = [
-        public_recipe(
-            row, lang, benefit, simplify=False, foods=foods, translations=tr_map
+        tr_map = fetch_recipe_translations(
+            [int(row.get("id") or 0) for _rank, _benefit, row in page],
+            lang,
         )
-        for _rank, benefit, row in page
-    ]
+        recipes = [
+            public_recipe(
+                row, lang, benefit, simplify=False, foods=foods, translations=tr_map
+            )
+            for _rank, benefit, row in page
+        ]
     end = start + len(recipes)
     return {
         "name": (name or "").strip(),
         "lang": lang,
         "by_body": bool(by_body),
         "patterns": organ_tags,
+        "fields": field_mode,
         "count": len(recipes),
         "total": total,
         "offset": start,
