@@ -955,6 +955,89 @@ dialog {
   padding: 20px;
   width: min(480px, 92vw);
 }
+dialog.recipe-grid-dialog {
+  width: min(720px, 94vw);
+  max-height: min(88vh, 820px);
+  padding: 0;
+  overflow: hidden;
+}
+dialog.recipe-grid-dialog::backdrop {
+  background: rgba(40, 28, 12, 0.42);
+}
+.recipe-grid-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: min(88vh, 820px);
+  padding: 16px 16px 14px;
+  box-sizing: border-box;
+}
+.recipe-grid-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.recipe-grid-header h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+#recipe-grid-filter,
+#recipe-grid-new-name {
+  width: 100%;
+  box-sizing: border-box;
+}
+.recipe-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 8px;
+  overflow: auto;
+  min-height: 160px;
+  max-height: min(52vh, 460px);
+  padding: 4px 2px 8px;
+}
+.recipe-grid-btn {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  text-align: left;
+  white-space: normal;
+  line-height: 1.35;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fffdf8;
+  color: var(--ink);
+  padding: 10px 12px;
+  cursor: pointer;
+  font-weight: 600;
+}
+.recipe-grid-btn:hover,
+.recipe-grid-btn[aria-selected="true"] {
+  background: #fff4e5;
+  border-color: var(--accent);
+}
+.recipe-grid-create {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.recipe-grid-create-row {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+  flex-wrap: wrap;
+}
+.recipe-grid-create-row button {
+  flex: 0 0 auto;
+}
+.recipe-grid-create-row input {
+  flex: 1 1 180px;
+}
+@media (max-width: 560px) {
+  .recipe-grid {
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+    max-height: min(48vh, 380px);
+  }
+}
 .body-map {
   position: relative;
   max-width: 420px;
