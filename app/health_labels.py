@@ -21,7 +21,7 @@ CONDITIONS_XLS = ROOT / "Conditions.xls"
 ALLERGENS_XLS = ROOT / "Allergens.xls"
 
 # Built-in fallbacks when MySQL/xls rows are empty (zh is always the stored value).
-# HIRE-48: the seven special-disease checkbox labels (Conditions.xls / CONDITION_OPTIONS).
+# Special-disease checkbox labels (Conditions.xls / CONDITION_OPTIONS).
 CONDITION_I18N: dict[str, dict[str, str]] = {
     "糖尿病": {"en": "Diabetes", "ja": "糖尿病", "ko": "당뇨병"},
     "中風": {"en": "Stroke", "ja": "脳卒中", "ko": "뇌졸중"},
@@ -29,6 +29,9 @@ CONDITION_I18N: dict[str, dict[str, str]] = {
     "腎臟病": {"en": "Kidney disease", "ja": "腎臓病", "ko": "신장병"},
     "肝病": {"en": "Liver disease", "ja": "肝疾患", "ko": "간질환"},
     "高血壓": {"en": "Hypertension", "ja": "高血圧", "ko": "고혈압"},
+    "心臟病": {"en": "Heart disease", "ja": "心臓病", "ko": "심장병"},
+    "肺病": {"en": "Lung disease", "ja": "肺疾患", "ko": "폐질환"},
+    "胃病": {"en": "Stomach disease", "ja": "胃疾患", "ko": "위질환"},
     "服用抗凝血劑": {
         "en": "Taking anticoagulants",
         "ja": "抗凝固薬を服用中",

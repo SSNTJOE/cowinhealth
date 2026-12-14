@@ -645,6 +645,12 @@ def local_fallback(
         core = "低GI定時定量，少甜飲精緻澱粉。"
     elif "高血壓" in conditions or "中風" in conditions:
         core = "少鈉少油清淡，作息規律輔助復健。"
+    elif "心臟病" in conditions:
+        core = "少油少鹽護心，清淡定時定量。"
+    elif "肺病" in conditions:
+        core = "清淡潤肺，少煙塵辛辣刺激。"
+    elif "胃病" in conditions:
+        core = "溫和養胃，少生冷辛辣油炸。"
     elif "腎臟病" in conditions:
         core = "控鉀磷與適量蛋白，清淡少加工。"
     elif "肝病" in conditions:

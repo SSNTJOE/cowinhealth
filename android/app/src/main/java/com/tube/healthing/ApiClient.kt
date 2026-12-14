@@ -481,9 +481,10 @@ class ApiClient(
         }
     }
 
-    fun mealsDay(date: String? = null): JSONObject {
+    fun mealsDay(date: String? = null, lang: String? = null): JSONObject {
         val url = "$baseUrl/api/meals/day".toHttpUrl().newBuilder()
         if (!date.isNullOrBlank()) url.addQueryParameter("date", date)
+        if (!lang.isNullOrBlank()) url.addQueryParameter("lang", lang)
         val req = Request.Builder().url(url.build()).auth().get().build()
         client.newCall(req).execute().use { resp ->
             val json = JSONObject(resp.body?.string().orEmpty().ifBlank { "{}" })

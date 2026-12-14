@@ -26,11 +26,12 @@ const CIRCLE_SHOTS = new Set(["stool", "urine"]);
  */
 const FACE_SHIFT_UP_CELLS = 0.25;
 const FACE_SCALE = 0.9;
-const ALIGN_HINTS = {
-  face: "對準臉：髮際以下～下巴，兩耳以內",
-  tongue: "對準舌：上緣對齊上排牙齒，舌體填滿黃框",
-  stool: "對準大便：置於黃圓內；油光／淡脂為教學線索（非診斷）",
-  urine: "對準尿尿：置於黃圓內（教學示範，非診斷）",
+/** i18n keys for #align-hint (zh/en/ja/ko via UI_I18N / uiText). */
+const ALIGN_HINT_KEYS = {
+  face: "alignHintFace",
+  tongue: "alignHintTongue",
+  stool: "alignHintStool",
+  urine: "alignHintUrine",
 };
 let alignMode = "face";
 let lastFaceGrid = null;
@@ -344,7 +345,7 @@ async function startCamera() {
     try {
       const stream = await navigator.mediaDevices.getUserMedia(constraints);
       await attachCameraStream(stream);
-      camMsg.textContent = "相機已開啟。請對準黃框後再拍照";
+      camMsg.textContent = uiText("cameraOpenReady");
       camMsg.className = "status ok";
       setAlignMode(alignMode || "face");
       return;
@@ -382,7 +383,11 @@ function setAlignMode(mode) {
     dim.classList.toggle("is-tongue", alignMode === "tongue");
     dim.classList.toggle("is-circle", isCircle);
   }
-  if (hint) hint.textContent = ALIGN_HINTS[alignMode] || ALIGN_HINTS.face;
+  if (hint) {
+    const key = ALIGN_HINT_KEYS[alignMode] || ALIGN_HINT_KEYS.face;
+    hint.setAttribute("data-i18n", key);
+    hint.textContent = typeof uiText === "function" ? uiText(key) : hint.textContent;
+  }
   syncAlignMask();
   requestAnimationFrame(syncAlignMask);
 }
@@ -726,7 +731,7 @@ function drawOrgans(result) {
       label.className = "sticker-label";
       label.style.left = spot.x + "%";
       label.style.top = spot.y + "%";
-      label.textContent = name;
+      label.textContent = patternLoc ? `${name} · ${patternLoc}` : name;
       box.appendChild(label);
     });
   });
@@ -1017,8 +1022,13 @@ function patternLabel(score, pattern) {
 
 function organDisplayName(org) {
   if (!org) return "";
-  const fromKey = typeof organUiLabel === "function" ? organUiLabel(org.key) : "";
-  return fromKey || org.name || org.key || "";
+  if (typeof organUiLabel === "function") {
+    const fromKey = organUiLabel(org.key);
+    if (fromKey) return fromKey;
+    const fromName = organUiLabel(org.name);
+    if (fromName) return fromName;
+  }
+  return org.name || org.key || "";
 }
 
 function renderScoreCards(result) {
@@ -1376,7 +1386,9 @@ function renderCircleResultPanel() {
     el.classList.add("hidden");
     return;
   }
-  el.textContent = lines.join("\n");
+  el.textContent = lines
+    .map((line) => (typeof localizeTcmText === "function" ? localizeTcmText(line) : line))
+    .join("\n");
   el.classList.remove("hidden");
 }
 
@@ -1399,13 +1411,15 @@ function renderResult(result) {
   const lightNote = lightBits.length ? `（自動${lightBits.join("，")}）` : "";
   document.getElementById("color-label").textContent = " " + (result.color_label || "") + lightNote;
   syncTongueDetailFold(result.tongue_grid || lastTongueGrid);
-  document.getElementById("disclaimer").textContent = result.disclaimer || "";
+  document.getElementById("disclaimer").textContent = result.disclaimer
+    ? (typeof uiText === "function" ? uiText("dayCumulativeDisclaimer") : result.disclaimer)
+    : "";
   const split = splitFindingsForDisplay(result);
   const findings = document.getElementById("findings");
   findings.innerHTML = "";
   split.summary.forEach((line) => {
     const li = document.createElement("li");
-    li.textContent = line;
+    li.textContent = typeof localizeTcmText === "function" ? localizeTcmText(line) : line;
     findings.appendChild(li);
   });
   const detailFold = document.getElementById("findings-detail-fold");
@@ -1414,7 +1428,7 @@ function renderResult(result) {
     detailList.innerHTML = "";
     split.detail.forEach((line) => {
       const li = document.createElement("li");
-      li.textContent = line;
+      li.textContent = typeof localizeTcmText === "function" ? localizeTcmText(line) : line;
       detailList.appendChild(li);
     });
     if (split.detail.length) detailFold.classList.remove("hidden");
@@ -1426,7 +1440,7 @@ function renderResult(result) {
     ? ""
     : advice;
   document.getElementById("advice").textContent = adviceClean
-    ? localizeTcmText("食療整理：") + adviceClean
+    ? localizeTcmText("食療整理：" + adviceClean)
     : "";
   const dietLinks = document.getElementById("diet-links") || document.getElementById("links");
   const acuLinks = document.getElementById("acupoint-links") || dietLinks;
@@ -2621,7 +2635,9 @@ async function loadRecords(opts = {}) {
         bias: latest.complexion_label,
         hex: latest.complexion_hex,
       },
-      disclaimer: "以下為今日累積檢測（同一天內換拍只更新該項）。教學示範，非診斷。",
+      disclaimer: (typeof uiText === "function"
+        ? uiText("dayCumulativeDisclaimer")
+        : "以下為今日累積檢測（同一天內換拍只更新該項）。教學示範，非診斷。"),
     };
     renderResult(payload);
   } else {
@@ -2778,7 +2794,10 @@ async function loadMealMonth() {
 
 async function loadMealDay() {
   if (!mealSelectedDate) return;
-  mealDayData = await api(`/api/meals/day?date=${encodeURIComponent(mealSelectedDate)}`);
+  const lang = encodeURIComponent(getUiLang());
+  mealDayData = await api(
+    `/api/meals/day?date=${encodeURIComponent(mealSelectedDate)}&lang=${lang}`,
+  );
 }
 
 function renderMealCalendarGrid() {
@@ -3711,27 +3730,42 @@ const updateHomeBmi = bindBmiInputs(
   document.getElementById("bmi-live"),
 );
 
-bindUiLang(() => {
+function refreshLangSensitiveUi() {
+  if (!(appCard && !appCard.classList.contains("hidden"))) {
+    if (lastResult) {
+      renderScoreCards(lastResult);
+      drawOrgans(lastResult);
+    }
+    return;
+  }
   loadHealthFlagOptions(getUiLang()).then(() =>
     fillHealthFlags(document, window.__healthingUser || {}),
   );
-  if (appCard && !appCard.classList.contains("hidden")) {
-    reloadRecipesForLanguage().catch((err) => {
-      const detail = document.getElementById("recipe-detail");
-      if (detail) detail.textContent = formatApiError(err);
-    });
-    if (lastTrendData) renderTrend(lastTrendData);
+  reloadRecipesForLanguage().catch((err) => {
+    const detail = document.getElementById("recipe-detail");
+    if (detail) detail.textContent = formatApiError(err);
+  });
+  if (lastTrendData) renderTrend(lastTrendData);
+  // Refetch meals so recipe_name follows UI lang (name_en/ja/ko).
+  refreshMealViews().catch(() => {
     if (mealDayData) renderMealDay();
     if (mealMonthData) renderMealCalendarGrid();
-    const mealMsg = document.getElementById("meal-msg");
-    if (mealMsg && mealMsg.classList.contains("ok")) {
-      const text = String(mealMsg.textContent || "").trim();
-      const which = ["mealAdded", "mealDeleted"].find((key) =>
-        ["zh", "en", "ja", "ko"].some((lang) => text === uiTextForLang(lang, key)));
-      if (which) mealMsg.textContent = uiText(which);
-    }
+  });
+  if (lastResult) {
+    renderResult(lastResult);
+    renderCircleResultPanel();
   }
-});
+  const mealMsg = document.getElementById("meal-msg");
+  if (mealMsg && mealMsg.classList.contains("ok")) {
+    const text = String(mealMsg.textContent || "").trim();
+    const which = ["mealAdded", "mealDeleted"].find((key) =>
+      ["zh", "en", "ja", "ko"].some((lang) => text === uiTextForLang(lang, key)));
+    if (which) mealMsg.textContent = uiText(which);
+  }
+}
+
+window.__onUiLangChrome = refreshLangSensitiveUi;
+bindUiLang(() => refreshLangSensitiveUi());
 
 checkMysql()
   .then(() => loadHealthFlagOptions(getUiLang()))

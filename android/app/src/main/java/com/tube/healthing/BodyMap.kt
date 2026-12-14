@@ -381,7 +381,7 @@ fun buildSessionSummary(
     fun L(text: String): String = TcmI18n.localize(text, lang)
 
     val lines = mutableListOf<String>()
-    lines.add(L("教學示範，非診斷。"))
+    lines.add(L("以下為今日累積檢測（同一天內換拍只更新該項）。教學示範，非診斷。"))
 
     val health = json.optJSONObject("organ_health")
     val sourceKeys = health?.optJSONArray("source_keys")
@@ -411,7 +411,8 @@ fun buildSessionSummary(
 
     val advice = json.optString("diet_advice").trim()
     if (advice.isNotBlank()) {
-        lines.add(L("食療整理：") + advice)
+        // Localize wrapper tokens (建議參考／教學參考非診斷); recipe names stay as returned.
+        lines.add(L("食療整理：$advice"))
     }
 
     val findings = json.optJSONArray("findings")

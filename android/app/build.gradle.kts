@@ -9,8 +9,8 @@ android {
         applicationId = "com.tube.healthing"
         minSdk = 26
         targetSdk = 36
-        versionCode = 79
-        versionName = "0.79"
+        versionCode = 85
+        versionName = "0.85"
     }
     buildTypes {
         release {

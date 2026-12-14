@@ -11,6 +11,9 @@ CONDITION_OPTIONS = (
     "腎臟病",
     "肝病",
     "高血壓",
+    "心臟病",
+    "肺病",
+    "胃病",
     "服用抗凝血劑",
 )
 
@@ -23,6 +26,9 @@ DISEASE_AFFECTED_ORGANS: dict[str, frozenset[str]] = {
     "腎臟病": frozenset({"kidney", "spleen", "lung", "heart"}),
     "肝病": frozenset({"liver", "gallbladder", "spleen", "stomach"}),
     "高血壓": frozenset({"liver", "kidney", "heart"}),
+    "心臟病": frozenset({"heart", "lung"}),
+    "肺病": frozenset({"lung", "spleen"}),
+    "胃病": frozenset({"stomach", "spleen"}),
 }
 
 # Aliases / English tokens → canonical CONDITION_OPTIONS label.
@@ -41,6 +47,17 @@ CONDITION_ALIASES: dict[str, str] = {
     "hypertension": "高血壓",
     "high blood pressure": "高血壓",
     "htn": "高血壓",
+    "heart disease": "心臟病",
+    "cardiac": "心臟病",
+    "heart": "心臟病",
+    "lung disease": "肺病",
+    "pulmonary": "肺病",
+    "lung": "肺病",
+    "stomach disease": "胃病",
+    "gastric disease": "胃病",
+    "gastric": "胃病",
+    "gastritis": "胃病",
+    "stomach": "胃病",
 }
 
 
@@ -208,6 +225,9 @@ DIET_BIAS = {
     "腎臟病": "控鉀控磷適量蛋白",
     "肝病": "少油膩戒酒精",
     "高血壓": "少鈉低鹽",
+    "心臟病": "少油少鹽護心清淡",
+    "肺病": "清淡潤肺少煙塵刺激",
+    "胃病": "溫和養胃少生冷辛辣",
     "服用抗凝血劑": "避免過量高維生素K菠菜不過量",
 }
 
@@ -218,6 +238,9 @@ ACUPOINT_BIAS = {
     "腎臟病": "腎俞輕柔按摩教學",
     "肝病": "肝區保健輕柔按摩",
     "高血壓": "血壓保健穴位勿強刺激",
+    "心臟病": "心俞內關輕柔保健教學",
+    "肺病": "肺俞列缺輕柔保健教學",
+    "胃病": "足三里中脘養胃輕柔教學",
     "服用抗凝血劑": "輕柔穴位避免放血破血刮痧出血",
 }
 

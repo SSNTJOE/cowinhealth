@@ -121,6 +121,7 @@
     <string name="server_note">実機は PC の Wi‑Fi 実 IPv4（ipconfig、例の数字をコピーしない）。形式 http://実IPv4:8000。192.168.x.x 不可。エミュレータは http://10.0.2.2:8000。同一 Wi‑Fi、uvicorn --host 0.0.0.0、TCP 8000 許可。</string>
     <string name="session_summary_heading">本日の検査まとめ</string>
     <string name="session_summary_idle">記録を送ると本日のまとめが表示されます（教材デモ、診断ではありません）。</string>
+    <string name="day_cumulative_disclaimer">以下は本日の累積検査です（同日内の撮り直しはその項目のみ更新）。教材デモであり診断ではありません。</string>
     <string name="shot_face">顔／唇</string>
     <string name="shot_stool">便</string>
     <string name="shot_tongue">舌</string>
