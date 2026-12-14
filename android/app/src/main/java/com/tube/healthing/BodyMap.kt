@@ -786,12 +786,88 @@ private fun isFaceGateJargon(text: String): Boolean {
     return listOf("門檻", "對比", "擴散", "訊號", "未達", "局部對比").any { s.contains(it) }
 }
 
+private val FACE_EMPTY_BIAS = setOf(
+    "未見明顯偏色",
+    "未見全臉色偏",
+    "未見明顯色差",
+    "接近基本色",
+    "基本色",
+    "臉色基準",
+)
+
+/** Normalize unfiltered face organ brief (肺實熱、腸胃實熱…). */
+fun normalizeFaceOrganBrief(text: String): String {
+    var brief = stripSummaryTipParens(text.trim())
+    if (brief.startsWith("臉：") || brief.startsWith("臉色：")) {
+        brief = brief.removePrefix("臉色：").removePrefix("臉：").trim()
+    }
+    if (brief.contains("臉色簡結")) {
+        brief = brief.substringAfter("臉色簡結：").substringAfter("臉色簡結:").trim()
+    }
+    if (brief.isBlank() || brief in FACE_EMPTY_BIAS) return ""
+    val organish = listOf(
+        "實熱", "虛熱", "實寒", "虛寒", "寒濕", "濕熱", "濕氣", "陰虛", "陽虛", "血虛", "寒凝",
+        "肺", "心", "肝", "膽", "脾", "胃", "腎", "腸", "膀胱", "子宮",
+    ).any { brief.contains(it) }
+    return if (organish) brief else ""
+}
+
+/**
+ * When summary is only 未見明顯偏色, still attach short face organ brief when available.
+ * Tip tags stay stripped; primary 雷同 organ claims remain server-side.
+ */
+fun attachFaceOrganBriefWhenEmpty(core: String, briefSrc: String?): String {
+    val cleaned = stripSummaryTipParens(core.trim()).ifBlank { "未見明顯偏色" }
+    if (cleaned != "未見明顯偏色") return cleaned
+    val brief = normalizeFaceOrganBrief(briefSrc.orEmpty())
+    if (brief.isBlank()) return cleaned
+    return "未見明顯偏色；臉色簡結：$brief"
+}
+
+private fun faceOrganBriefFromGrid(json: JSONObject): String {
+    val complexion = json.optJSONObject("face_grid")?.optJSONObject("complexion")
+        ?: json.optJSONObject("complexion")
+    val fromField = normalizeFaceOrganBrief(complexion?.optString("organ_brief").orEmpty())
+    if (fromField.isNotBlank()) return fromField
+    val fromSummary = normalizeFaceOrganBrief(complexion?.optString("organ_summary").orEmpty())
+    if (fromSummary.isNotBlank()) return fromSummary
+    val faceGrid = json.optJSONObject("face_grid") ?: return ""
+    val bits = linkedSetOf<String>()
+    val flags = faceGrid.optJSONArray("flags")
+    if (flags != null) {
+        for (i in 0 until flags.length()) {
+            val obj = flags.optJSONObject(i) ?: continue
+            val text = obj.optString("text").orEmpty()
+            val hit = normalizeFaceOrganBrief(text.substringAfter("→").ifBlank { text })
+            if (hit.isNotBlank()) bits.add(hit)
+            val pattern = obj.optString("pattern").orEmpty()
+            val tail = text.substringAfter("→", "").replace(Regex("""（[^）]*）"""), "").trim()
+            if (pattern.isNotBlank() && tail.isNotBlank() &&
+                listOf("腸胃", "脾胃", "肝膽", "心肺", "脾腎", "肝腎", "肺", "心", "肝", "膽", "脾", "胃", "腎")
+                    .any { tail == it || tail.startsWith(it) }
+            ) {
+                bits.add("$tail$pattern")
+            }
+        }
+    }
+    val cells = faceGrid.optJSONArray("cells")
+    if (cells != null) {
+        for (i in 0 until cells.length()) {
+            val cell = cells.optJSONObject(i) ?: continue
+            normalizeFaceOrganBrief(cell.optString("meaning")).takeIf { it.isNotBlank() }?.let(bits::add)
+            normalizeFaceOrganBrief(cell.optString("interpretation")).takeIf { it.isNotBlank() }?.let(bits::add)
+        }
+    }
+    return bits.take(6).joinToString("、")
+}
+
 /** Prefer organ summary (肺實熱、腸胃實熱…) over bare bias / gate jargon. */
 private fun faceSummaryLabel(json: JSONObject): String {
     val faceGrid = json.optJSONObject("face_grid")
     val complexion = faceGrid?.optJSONObject("complexion")
         ?: json.optJSONObject("complexion")
     val organSummary = complexion?.optString("organ_summary")?.trim().orEmpty()
+    val organBrief = faceOrganBriefFromGrid(json)
     val interp = stripColorMeasurementProse(
         complexion?.optString("interpretation")?.trim().orEmpty()
     )
@@ -809,16 +885,20 @@ private fun faceSummaryLabel(json: JSONObject): String {
     val hit = candidates.firstOrNull { candidate ->
         candidate == "未見明顯偏色" ||
             candidate == "未見全臉色偏" ||
+            candidate.startsWith("未見明顯偏色") ||
             candidate == "臉色已測" ||
             candidate == "已測" ||
-            candidate.length <= 48
+            candidate.length <= 64
     } ?: candidates.firstOrNull()
     return when {
         hit.isNullOrBlank() -> ""
         hit == "臉色已測" || hit == "已測" -> "已測"
-        else -> stripSummaryTipParens(
-            hit.removePrefix("臉色：").removePrefix("臉：").trim()
-        )
+        else -> {
+            val cleaned = stripSummaryTipParens(
+                hit.removePrefix("臉色：").removePrefix("臉：").trim()
+            )
+            attachFaceOrganBriefWhenEmpty(cleaned, organBrief)
+        }
     }
 }
 
@@ -882,4 +962,128 @@ fun sourceKeyLabel(key: String): String = when (key) {
     "urine" -> "尿尿"
     "pulse" -> "脈搏"
     else -> key
+}
+
+/**
+ * Per-organ face judgment lines for App 「細部說明」 (match web findings-detail /
+ * face flags / cell meanings). Short summary stays separate.
+ */
+fun faceOrganDetailLines(json: JSONObject, female: Boolean = true): List<String> {
+    val out = mutableListOf<String>()
+    val seen = linkedSetOf<String>()
+    fun push(raw: String?) {
+        var text = stripSummaryTipParens(stripColorMeasurementProse(raw.orEmpty().trim()))
+        if (text.isBlank()) return
+        if (!female && text.contains("子宮")) return
+        if (isFaceGateJargon(text)) return
+        if (text.length > 120) text = text.take(120) + "…"
+        if (!seen.add(text)) return
+        out.add(text)
+    }
+    val faceGrid = json.optJSONObject("face_grid") ?: return out
+    val complexion = faceGrid.optJSONObject("complexion")
+    val brief = normalizeFaceOrganBrief(
+        complexion?.optString("organ_brief").orEmpty()
+            .ifBlank { complexion?.optString("organ_summary").orEmpty() },
+    )
+    if (brief.isNotBlank()) push("五臟六腑簡結：$brief")
+    val flags = faceGrid.optJSONArray("flags")
+    if (flags != null) {
+        for (i in 0 until flags.length()) {
+            push(flags.optJSONObject(i)?.optString("text"))
+        }
+    }
+    val cells = faceGrid.optJSONArray("cells")
+    if (cells != null) {
+        for (i in 0 until cells.length()) {
+            val cell = cells.optJSONObject(i) ?: continue
+            val id = cell.optInt("id", -1)
+            val name = cell.optString("name").ifBlank { cell.optString("organs") }
+            val meaning = stripColorMeasurementProse(
+                cell.optString("interpretation").ifBlank {
+                    cell.optString("meaning").ifBlank { cell.optString("reading") }
+                },
+            )
+            if (meaning.isBlank() || meaning in FACE_EMPTY_BIAS) continue
+            val prefix = if (id > 0) "第${id}格 ${name}".trim() else name
+            push(if (prefix.isNotBlank()) "$prefix：$meaning" else meaning)
+        }
+    }
+    val findings = json.optJSONArray("findings")
+    if (findings != null && out.size < 2) {
+        for (i in 0 until findings.length()) {
+            val text = findings.optString(i).trim()
+            if (text.startsWith("臉") || text.startsWith("面色") || text.startsWith("臉色") ||
+                (text.contains("→") && listOf("肺", "心", "肝", "脾", "胃", "腎").any { text.contains(it) })
+            ) {
+                if (isFaceOrTongueColorDetail(text) || text.length > 24) push(text)
+            }
+        }
+    }
+    return out
+}
+
+/** Per-zone tongue / coat judgment lines for App 「細部說明」. */
+fun tongueOrganDetailLines(json: JSONObject, female: Boolean = true): List<String> {
+    val out = mutableListOf<String>()
+    val seen = linkedSetOf<String>()
+    fun push(raw: String?) {
+        var text = stripSummaryTipParens(stripColorMeasurementProse(raw.orEmpty().trim()))
+        if (text.isBlank()) return
+        if (!female && text.contains("子宮")) return
+        if (text.length > 120) text = text.take(120) + "…"
+        if (!seen.add(text)) return
+        out.add(text)
+    }
+    val tongueGrid = json.optJSONObject("tongue_grid")
+    if (tongueGrid != null) {
+        listOf(
+            tongueGrid.optString("tip_heat_flag_text"),
+            tongueGrid.optString("liver_side_flag_text"),
+            tongueGrid.optString("root_flag_text"),
+        ).forEach { push(it) }
+        val cells = tongueGrid.optJSONArray("cells")
+        if (cells != null) {
+            for (i in 0 until cells.length()) {
+                val cell = cells.optJSONObject(i) ?: continue
+                val label = listOf(
+                    cell.optString("label"),
+                    cell.optString("organs"),
+                ).filter { it.isNotBlank() }.joinToString(" ")
+                val meaning = stripColorMeasurementProse(
+                    cell.optString("interpretation").ifBlank {
+                        cell.optString("reading").ifBlank { cell.optString("meaning") }
+                    },
+                )
+                if (meaning.isBlank()) continue
+                push(if (label.isNotBlank()) "$label：$meaning" else meaning)
+            }
+        }
+        val coating = tongueGrid.optJSONObject("coating")
+        if (coating != null) {
+            val coatMeaning = stripColorMeasurementProse(
+                coating.optString("interpretation").ifBlank {
+                    coating.optString("reading").ifBlank {
+                        listOf(coating.optString("bias"), coating.optString("meaning"))
+                            .filter { it.isNotBlank() }.joinToString(" → ")
+                    }
+                },
+            )
+            if (coatMeaning.isNotBlank()) push("舌苔：$coatMeaning")
+        }
+    }
+    val findings = json.optJSONArray("findings")
+    if (findings != null) {
+        for (i in 0 until findings.length()) {
+            val text = findings.optString(i).trim()
+            if (text.isBlank()) continue
+            if (isTongueRegionalFinding(text) ||
+                text.startsWith("舌質") || text.startsWith("舌苔") ||
+                (text.contains("舌") && text.contains("→"))
+            ) {
+                push(text)
+            }
+        }
+    }
+    return out
 }

@@ -113,6 +113,11 @@ class MainActivity : AppCompatActivity() {
     private var lastSessionJson: JSONObject? = null
     /** Canonical zh circle-panel text; localize only when assigning to the view. */
     private var circlePanelZh = ""
+    /** Face / tongue 「細部說明」 fold state (collapsed by default, like web). */
+    private var faceDetailExpanded = false
+    private var tongueDetailExpanded = false
+    private var faceDetailZh = ""
+    private var tongueDetailZh = ""
     private var selectedRecipeId = -1
     @Volatile private var recipeShowAllPasses = 0
     private var cameraProvider: ProcessCameraProvider? = null
@@ -274,6 +279,14 @@ class MainActivity : AppCompatActivity() {
         binding.shotStool.setOnClickListener { captureAligned("stool") }
         binding.shotUrine.setOnClickListener { captureAligned("urine") }
         showAlign("face")
+        binding.faceDetailToggle.setOnClickListener {
+            faceDetailExpanded = !faceDetailExpanded
+            applyFaceTongueDetailVisibility()
+        }
+        binding.tongueDetailToggle.setOnClickListener {
+            tongueDetailExpanded = !tongueDetailExpanded
+            applyFaceTongueDetailVisibility()
+        }
         binding.openPulse.setOnClickListener {
             pulseLauncher.launch(Intent(this, PulseActivity::class.java))
         }
@@ -1606,6 +1619,7 @@ class MainActivity : AppCompatActivity() {
         ) {
             binding.sessionSummary.text = t("sessionSummaryIdle")
         }
+        applyFaceTongueDetailVisibility()
         binding.trendHeading.text = t("trendHeading")
         binding.trendNote.text = t("trendNote")
         binding.trendEmpty.text = t("trendEmpty")
@@ -2959,6 +2973,38 @@ class MainActivity : AppCompatActivity() {
             },
             lang = lang,
         )
+        bindFaceTongueDetailFolds(json)
+    }
+
+    /** Hidden detail sections (web 「細部說明」) for per-organ face / tongue lines. */
+    private fun bindFaceTongueDetailFolds(json: JSONObject) {
+        faceDetailZh = faceOrganDetailLines(json, female).joinToString("\n")
+        tongueDetailZh = tongueOrganDetailLines(json, female).joinToString("\n")
+        applyFaceTongueDetailVisibility()
+    }
+
+    private fun applyFaceTongueDetailVisibility() {
+        val lang = currentLang()
+        val faceLabel = t("faceDetailToggle")
+        val tongueLabel = t("tongueDetailToggle")
+        if (faceDetailZh.isBlank()) {
+            binding.faceDetailToggle.visibility = View.GONE
+            binding.faceDetailBody.visibility = View.GONE
+        } else {
+            binding.faceDetailToggle.visibility = View.VISIBLE
+            binding.faceDetailToggle.text = if (faceDetailExpanded) "$faceLabel ▾" else "$faceLabel ▸"
+            binding.faceDetailBody.text = TcmI18n.localize(faceDetailZh, lang)
+            binding.faceDetailBody.visibility = if (faceDetailExpanded) View.VISIBLE else View.GONE
+        }
+        if (tongueDetailZh.isBlank()) {
+            binding.tongueDetailToggle.visibility = View.GONE
+            binding.tongueDetailBody.visibility = View.GONE
+        } else {
+            binding.tongueDetailToggle.visibility = View.VISIBLE
+            binding.tongueDetailToggle.text = if (tongueDetailExpanded) "$tongueLabel ▾" else "$tongueLabel ▸"
+            binding.tongueDetailBody.text = TcmI18n.localize(tongueDetailZh, lang)
+            binding.tongueDetailBody.visibility = if (tongueDetailExpanded) View.VISIBLE else View.GONE
+        }
     }
 
     private fun setCirclePanelText(zhText: String) {

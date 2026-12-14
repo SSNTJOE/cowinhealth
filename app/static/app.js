@@ -1372,6 +1372,27 @@ function stripSummaryTipParens(text) {
   return s.replace(/[ \t]{2,}/g, " ").replace(/^[ 、，,]+|[ 、，,]+$/g, "");
 }
 
+function normalizeFaceOrganBrief(text) {
+  let brief = stripSummaryTipParens(String(text || "").trim());
+  brief = brief.replace(/^臉(?:色)?[：:]\s*/, "").trim();
+  if (brief.includes("臉色簡結")) {
+    const m = brief.match(/臉色簡結[：:]\s*(.+)$/);
+    brief = m ? m[1].trim() : "";
+  }
+  const empty = new Set(["", "未見明顯偏色", "未見全臉色偏", "未見明顯色差", "接近基本色", "基本色", "臉色基準"]);
+  if (empty.has(brief)) return "";
+  const organish = /實熱|虛熱|實寒|虛寒|寒濕|濕熱|濕氣|陰虛|陽虛|血虛|寒凝|肺|心|肝|膽|脾|胃|腎|腸|膀胱|子宮/.test(brief);
+  return organish ? brief : "";
+}
+
+function attachFaceOrganBriefWhenEmpty(core, briefSrc) {
+  const cleaned = stripSummaryTipParens(String(core || "").trim()) || "未見明顯偏色";
+  if (cleaned !== "未見明顯偏色") return cleaned;
+  const brief = normalizeFaceOrganBrief(briefSrc || "");
+  if (!brief) return cleaned;
+  return `未見明顯偏色；臉色簡結：${brief}`;
+}
+
 /** Short face conclusions: prefer organ summary (肺實熱、腸胃實熱…) over bias / gate jargon. */
 function faceFinalConclusions(result) {
   const out = [];
@@ -1380,6 +1401,7 @@ function faceFinalConclusions(result) {
     (result && result.complexion) ||
     {};
   const dm = ((result && result.organ_health) || {}).day_modalities || {};
+  const organBrief = normalizeFaceOrganBrief(complexion.organ_brief || "");
   const candidates = [
     complexion.organ_summary,
     complexion.interpretation,
@@ -1393,12 +1415,14 @@ function faceFinalConclusions(result) {
   let hit = candidates.find((s) =>
     s === "未見明顯偏色" ||
     s === "未見全臉色偏" ||
+    s.startsWith("未見明顯偏色") ||
     s === "臉色已測" ||
     s === "已測" ||
-    (!isLongTeachingDetailFinding(s) && s.length <= 48)
+    (!isLongTeachingDetailFinding(s) && s.length <= 64)
   ) || candidates[0] || "";
   if (hit === "臉色已測" || hit === "已測") hit = "已測";
   hit = hit.replace(/^臉[色]?[：:]\s*/, "").trim();
+  hit = attachFaceOrganBriefWhenEmpty(hit, organBrief || hit);
   if (hit) {
     out.push(localizeTcmText(hit.startsWith("臉") ? hit : `臉：${hit}`));
   }
