@@ -139,6 +139,7 @@ const ALLERGEN_I18N = {
   堅果: { en: "Tree nuts", ja: "ナッツ類", ko: "견과류" },
   雞蛋: { en: "Egg", ja: "鶏卵", ko: "달걀" },
   牛奶: { en: "Milk", ja: "牛乳", ko: "우유" },
+  乳糖: { en: "Lactose", ja: "乳糖", ko: "유당" },
   優格: { en: "Yogurt", ja: "ヨーグルト", ko: "요거트" },
   南瓜: { en: "Pumpkin", ja: "かぼちゃ", ko: "호박" },
   南瓜子: { en: "Pumpkin seeds", ja: "かぼちゃの種", ko: "호박씨" },
@@ -147,6 +148,7 @@ const ALLERGEN_I18N = {
   大麥: { en: "Barley", ja: "オオムギ", ko: "보리" },
   奶油: { en: "Butter", ja: "バター", ko: "버터" },
   小麥: { en: "Wheat", ja: "コムギ", ko: "밀" },
+  麩質: { en: "Gluten", ja: "グルテン", ko: "글루텐" },
   山葵: { en: "Wasabi", ja: "ワサビ", ko: "와사비" },
   杏仁果: { en: "Almond", ja: "アーモンド", ko: "아몬드" },
   松子: { en: "Pine nut", ja: "松の実", ko: "잣" },
@@ -341,8 +343,8 @@ function organUiLabel(organKey, lang) {
 
 // Offline fallback values (zh). Live labels come from GET /api/flags?lang=.
 let ALLERGY_OPTIONS = [
-  "蝦蟹", "魚", "芒果", "花生", "堅果", "雞蛋", "牛奶",
-  "優格", "南瓜", "味噌", "夏威夷豆", "大麥", "奶油", "小麥",
+  "蝦蟹", "魚", "芒果", "花生", "堅果", "雞蛋", "牛奶", "乳糖",
+  "優格", "南瓜", "味噌", "夏威夷豆", "大麥", "奶油", "小麥", "麩質",
   "山葵", "杏仁果", "松子", "栗子", "核桃", "淡菜", "燕麥", "牡蠣",
   "白芝麻", "皮蛋", "芥末", "花生油", "芹菜", "葡萄酒", "蕎麥",
   "蛋", "蛋白", "蛋黃", "蛤蜊", "豆干", "豆漿", "豆腐", "起司",
