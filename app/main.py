@@ -1727,6 +1727,14 @@ async def analyze(
             pulse_json = json.dumps(pulse, ensure_ascii=False)
     condition_list = user_conditions(profile)
     allergy_list = user_allergies(profile)
+    profile_age = None
+    try:
+        if (profile or {}).get("age") is not None:
+            profile_age = int(profile["age"])
+    except (TypeError, ValueError):
+        profile_age = None
+    profile_height = float(profile["height"]) if (profile or {}).get("height") is not None else None
+    profile_weight = float(profile["weight"]) if (profile or {}).get("weight") is not None else None
     result = analyze_session(
         images,
         symptoms or "",
@@ -1743,6 +1751,9 @@ async def analyze(
         lighting_calib=lighting_calib,
         device_hint=hint,
         user_id=user_id,
+        age=profile_age,
+        height_cm=profile_height,
+        weight_kg=profile_weight,
     )
     # Persist learned lighting compensation for this user+device.
     updated_calib = result.get("lighting_calib_json")
