@@ -3589,11 +3589,7 @@ function renderMealDay() {
       row.appendChild(main);
       const actions = document.createElement("div");
       actions.className = "meal-item-actions";
-      const edit = document.createElement("button");
-      edit.type = "button";
-      edit.className = "ghost";
-      edit.textContent = uiText("mealEdit");
-      edit.addEventListener("click", () => beginMealEdit(meal));
+      // Edit control removed (HIRE-93): row edit button was a no-op in practice.
       const remove = document.createElement("button");
       remove.type = "button";
       remove.className = "ghost";
@@ -3623,7 +3619,6 @@ function renderMealDay() {
           }
         }
       });
-      actions.appendChild(edit);
       actions.appendChild(remove);
       row.appendChild(actions);
       frag.appendChild(row);
