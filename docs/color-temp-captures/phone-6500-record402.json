@@ -1,0 +1,4246 @@
+{
+  "record_id": 402,
+  "kelvin": 6500,
+  "camera": "phone",
+  "device_key": "android:vivo-V2514",
+  "face_color": "基本色",
+  "tongue_body_color": "實寒／青紫 → 寒邪凝滯",
+  "tongue_coat_color": "苔色中性／未見黃／黑灰／少白苔",
+  "complexion_hex": "#aa999e",
+  "reports": [
+    {
+      "shot_type": "face",
+      "face_grid": {
+        "rows": 4,
+        "cols": 3,
+        "layout": "4x3",
+        "numbering": "row4 visual 10 | 12 lips | 11",
+        "regions": {
+          "cell5_upper": {
+            "left": 0.3333333333333333,
+            "top": 0.25,
+            "right": 0.6666666666666666,
+            "bottom": 0.375
+          },
+          "cell8": {
+            "left": 0.3333333333333333,
+            "top": 0.375,
+            "right": 0.6666666666666666,
+            "bottom": 0.75
+          },
+          "zones": [
+            {
+              "id": "gallbladder_left",
+              "organs": "膽",
+              "part": "upper",
+              "side": "left",
+              "box": {
+                "left": 0.3333333333333333,
+                "top": 0.375,
+                "right": 0.4444444444444444,
+                "bottom": 0.5625
+              }
+            },
+            {
+              "id": "liver",
+              "organs": "肝",
+              "part": "upper",
+              "side": "middle",
+              "box": {
+                "left": 0.4444444444444444,
+                "top": 0.375,
+                "right": 0.5555555555555556,
+                "bottom": 0.5625
+              }
+            },
+            {
+              "id": "gallbladder_right",
+              "organs": "膽",
+              "part": "upper",
+              "side": "right",
+              "box": {
+                "left": 0.5555555555555556,
+                "top": 0.375,
+                "right": 0.6666666666666666,
+                "bottom": 0.5625
+              }
+            },
+            {
+              "id": "stomach_left",
+              "organs": "胃",
+              "part": "lower",
+              "side": "left",
+              "box": {
+                "left": 0.3333333333333333,
+                "top": 0.5625,
+                "right": 0.4444444444444444,
+                "bottom": 0.75
+              }
+            },
+            {
+              "id": "spleen",
+              "organs": "脾",
+              "part": "lower",
+              "side": "middle",
+              "box": {
+                "left": 0.4444444444444444,
+                "top": 0.5625,
+                "right": 0.5555555555555556,
+                "bottom": 0.75
+              }
+            },
+            {
+              "id": "stomach_right",
+              "organs": "胃",
+              "part": "lower",
+              "side": "right",
+              "box": {
+                "left": 0.5555555555555556,
+                "top": 0.5625,
+                "right": 0.6666666666666666,
+                "bottom": 0.75
+              }
+            }
+          ]
+        },
+        "cell_mapping": {
+          "forehead_heart_fire": {
+            "cell": 2,
+            "name": "額頭",
+            "note": "使用者「區塊3額頭心火」：本格以 cell 2 為額頭；cell 3 是右側面，不當作額頭"
+          },
+          "forehead_user_alt_block": 3,
+          "cell5_upper_heart": {
+            "cell": 5,
+            "name": "兩眼之間上半",
+            "organs": "心",
+            "box": {
+              "left": 0.3333333333333333,
+              "top": 0.25,
+              "right": 0.6666666666666666,
+              "bottom": 0.375
+            },
+            "note": "第5格上一半另判心；額頭第2格心火仍保留"
+          },
+          "cell8_enlarged": {
+            "cell": 8,
+            "name": "第8格",
+            "box": {
+              "left": 0.3333333333333333,
+              "top": 0.375,
+              "right": 0.6666666666666666,
+              "bottom": 0.75
+            },
+            "note": "第5格下半加原本第8格，中欄不變"
+          },
+          "liver_upper_middle": {
+            "id": "liver",
+            "part": "upper",
+            "side": "middle",
+            "name": "肝",
+            "organs": "肝",
+            "targets": [
+              "liver"
+            ],
+            "box": {
+              "left": 0.4444444444444444,
+              "top": 0.375,
+              "right": 0.5555555555555556,
+              "bottom": 0.5625
+            }
+          },
+          "gallbladder_upper_sides": [
+            {
+              "id": "gallbladder_left",
+              "part": "upper",
+              "side": "left",
+              "name": "膽左",
+              "organs": "膽",
+              "targets": [
+                "gallbladder"
+              ],
+              "box": {
+                "left": 0.3333333333333333,
+                "top": 0.375,
+                "right": 0.4444444444444444,
+                "bottom": 0.5625
+              }
+            },
+            {
+              "id": "gallbladder_right",
+              "part": "upper",
+              "side": "right",
+              "name": "膽右",
+              "organs": "膽",
+              "targets": [
+                "gallbladder"
+              ],
+              "box": {
+                "left": 0.5555555555555556,
+                "top": 0.375,
+                "right": 0.6666666666666666,
+                "bottom": 0.5625
+              }
+            }
+          ],
+          "spleen_lower_middle": {
+            "id": "spleen",
+            "part": "lower",
+            "side": "middle",
+            "name": "脾",
+            "organs": "脾",
+            "targets": [
+              "spleen"
+            ],
+            "box": {
+              "left": 0.4444444444444444,
+              "top": 0.5625,
+              "right": 0.5555555555555556,
+              "bottom": 0.75
+            }
+          },
+          "stomach_lower_sides": [
+            {
+              "id": "stomach_left",
+              "part": "lower",
+              "side": "left",
+              "name": "胃左",
+              "organs": "胃",
+              "targets": [
+                "stomach"
+              ],
+              "box": {
+                "left": 0.3333333333333333,
+                "top": 0.5625,
+                "right": 0.4444444444444444,
+                "bottom": 0.75
+              }
+            },
+            {
+              "id": "stomach_right",
+              "part": "lower",
+              "side": "right",
+              "name": "胃右",
+              "organs": "胃",
+              "targets": [
+                "stomach"
+              ],
+              "box": {
+                "left": 0.5555555555555556,
+                "top": 0.5625,
+                "right": 0.6666666666666666,
+                "bottom": 0.75
+              }
+            }
+          ],
+          "nose_tip_stomach_fire": {
+            "cell": 8,
+            "part": "lower",
+            "sides": [
+              "left",
+              "right"
+            ],
+            "name": "胃",
+            "note": "第8格下半左右，不是兩頰"
+          },
+          "nose_wing_damp": {
+            "cell": 8,
+            "part": "lower",
+            "side": "middle",
+            "name": "脾",
+            "note": "第8格下半中間"
+          },
+          "cheek_yin_vacuity": {
+            "cells": [
+              7,
+              9
+            ],
+            "name": "兩頰"
+          },
+          "chin_yang_vacuity": {
+            "cells": [
+              10,
+              11
+            ],
+            "name": "下頜"
+          },
+          "lips_cold_stasis": {
+            "cell": 12,
+            "name": "唇"
+          },
+          "left_eye": {
+            "cell": 4,
+            "name": "左眼"
+          },
+          "right_eye": {
+            "cell": 6,
+            "name": "右眼",
+            "note": "第4、6格仍為眼；第5格上一半為心，肝在第8格上半中間"
+          }
+        },
+        "cells": [
+          {
+            "id": 1,
+            "row": 0,
+            "col": 0,
+            "name": "左側面",
+            "organs": "左臉",
+            "hex": "#bdb4be",
+            "hsv": {
+              "hue": 276.4,
+              "saturation": 0.092,
+              "value": 0.776,
+              "red_ratio": 0.0,
+              "yellow_ratio": 0.0,
+              "green_ratio": 0.0,
+              "white_ratio": 0.688,
+              "pale_ratio": 0.808,
+              "dark_ratio": 0.001,
+              "gray_ratio": 0.005,
+              "purple_ratio": 0.001,
+              "r": 189.3,
+              "g": 180.1,
+              "b": 190.0
+            },
+            "lab": {
+              "L": 81.5,
+              "a": 3.7,
+              "b": -12.6,
+              "L_median": 75.7,
+              "a_median": 6.0,
+              "b_median": -7.0
+            },
+            "lab_text": "",
+            "bias": "虛寒",
+            "meaning": "虛寒（血色不足）",
+            "reading": "虛寒 → 虛寒（血色不足）",
+            "interpretation": "第1格左側面（左臉） → 虛寒（血色不足）",
+            "overlay": "weak-cold.png",
+            "dL": 16.5,
+            "da": -8.3,
+            "db": -32.6,
+            "dS": 0.092,
+            "box": {
+              "left": 0.0,
+              "top": 0.0,
+              "right": 0.3333333333333333,
+              "bottom": 0.25
+            },
+            "split": null,
+            "subregions": null,
+            "delta_e": 37.49,
+            "health_score": 1,
+            "class_label": "虛寒",
+            "api_pattern": "虛證寒證"
+          },
+          {
+            "id": 2,
+            "row": 0,
+            "col": 1,
+            "name": "額頭",
+            "organs": "額頭／心／咽喉／肺",
+            "hex": "#d1ccd9",
+            "hsv": {
+              "hue": 257.7,
+              "saturation": 0.118,
+              "value": 0.887,
+              "red_ratio": 0.013,
+              "yellow_ratio": 0.0,
+              "green_ratio": 0.0,
+              "white_ratio": 0.806,
+              "pale_ratio": 0.337,
+              "dark_ratio": 0.0,
+              "gray_ratio": 0.0,
+              "purple_ratio": 0.0,
+              "r": 209.1,
+              "g": 204.2,
+              "b": 217.1
+            },
+            "lab": {
+              "L": 89.9,
+              "a": 2.7,
+              "b": -14.4,
+              "L_median": 87.1,
+              "a_median": 5.0,
+              "b_median": -8.0
+            },
+            "lab_text": "",
+            "bias": "虛寒",
+            "meaning": "虛寒（血色不足）",
+            "reading": "虛寒 → 虛寒（血色不足）",
+            "interpretation": "第2格額頭（額頭／心／咽喉／肺） → 虛寒（血色不足）",
+            "overlay": "weak-cold.png",
+            "dL": 24.9,
+            "da": -9.3,
+            "db": -34.4,
+            "dS": 0.118,
+            "box": {
+              "left": 0.3333333333333333,
+              "top": 0.0,
+              "right": 0.6666666666666666,
+              "bottom": 0.25
+            },
+            "split": null,
+            "subregions": null,
+            "delta_e": 43.46,
+            "health_score": 1,
+            "class_label": "虛寒",
+            "api_pattern": "虛證寒證"
+          },
+          {
+            "id": 3,
+            "row": 0,
+            "col": 2,
+            "name": "右側面",
+            "organs": "右臉",
+            "hex": "#c4bac5",
+            "hsv": {
+              "hue": 280.2,
+              "saturation": 0.091,
+              "value": 0.803,
+              "red_ratio": 0.0,
+              "yellow_ratio": 0.0,
+              "green_ratio": 0.0,
+              "white_ratio": 0.82,
+              "pale_ratio": 0.753,
+              "dark_ratio": 0.0,
+              "gray_ratio": 0.003,
+              "purple_ratio": 0.002,
+              "r": 196.0,
+              "g": 186.3,
+              "b": 197.5
+            },
+            "lab": {
+              "L": 83.8,
+              "a": 4.1,
+              "b": -13.2,
+              "L_median": 77.6,
+              "a_median": 6.0,
+              "b_median": -7.0
+            },
+            "lab_text": "",
+            "bias": "虛寒",
+            "meaning": "虛寒（血色不足）",
+            "reading": "虛寒 → 虛寒（血色不足）",
+            "interpretation": "第3格右側面（右臉） → 虛寒（血色不足）",
+            "overlay": "weak-cold.png",
+            "dL": 18.8,
+            "da": -7.9,
+            "db": -33.2,
+            "dS": 0.091,
+            "box": {
+              "left": 0.6666666666666666,
+              "top": 0.0,
+              "right": 1.0,
+              "bottom": 0.25
+            },
+            "split": null,
+            "subregions": null,
+            "delta_e": 38.98,
+            "health_score": 1,
+            "class_label": "虛寒",
+            "api_pattern": "虛證寒證"
+          },
+          {
+            "id": 4,
+            "row": 1,
+            "col": 0,
+            "name": "左眼",
+            "organs": "白睛／肝膽／肺",
+            "hex": "#9c8a8f",
+            "hsv": {
+              "hue": 281.4,
+              "saturation": 0.15,
+              "value": 0.626,
+              "red_ratio": 0.098,
+              "yellow_ratio": 0.0,
+              "green_ratio": 0.0,
+              "white_ratio": 0.239,
+              "pale_ratio": 0.683,
+              "dark_ratio": 0.022,
+              "gray_ratio": 0.062,
+              "purple_ratio": 0.006,
+              "r": 155.8,
+              "g": 138.1,
+              "b": 143.1
+            },
+            "lab": {
+              "L": 66.2,
+              "a": 6.7,
+              "b": -8.9,
+              "L_median": 62.4,
+              "a_median": 8.0,
+              "b_median": -3.0
+            },
+            "lab_text": "",
+            "bias": "濕氣",
+            "meaning": "白睛晦黃 → 肝膽脾胃濕",
+            "reading": "濕氣 → 白睛晦黃 → 肝膽脾胃濕",
+            "interpretation": "第4格左眼（白睛／肝膽／肺） → 白睛晦黃 → 肝膽脾胃濕",
+            "overlay": "mositure.png",
+            "dL": -4.0,
+            "da": -2.0,
+            "db": 5.2,
+            "dS": -0.028,
+            "box": {
+              "left": 0.0,
+              "top": 0.25,
+              "right": 0.3333333333333333,
+              "bottom": 0.5
+            },
+            "split": null,
+            "subregions": [
+              {
+                "id": "sclera",
+                "name": "白睛",
+                "organs": "肺／肝膽",
+                "box": {
+                  "left": 0.16,
+                  "top": 0.34,
+                  "right": 0.84,
+                  "bottom": 0.68
+                },
+                "hex": "#a2919c",
+                "hsv": {
+                  "hue": 308.0,
+                  "saturation": 0.12,
+                  "value": 0.644,
+                  "red_ratio": 0.0,
+                  "yellow_ratio": 0.0,
+                  "green_ratio": 0.0,
+                  "white_ratio": 0.065,
+                  "pale_ratio": 0.831,
+                  "dark_ratio": 0.0,
+                  "gray_ratio": 0.0,
+                  "purple_ratio": 0.0,
+                  "r": 161.6,
+                  "g": 145.1,
+                  "b": 155.7
+                },
+                "lab": {
+                  "L": 61.9,
+                  "a": 7.8,
+                  "b": -3.1,
+                  "L_median": 66.3,
+                  "a_median": 8.0,
+                  "b_median": -3.0
+                },
+                "lab_text": "",
+                "S": 0.12,
+                "pixel_count": 2260,
+                "bias": "濕氣",
+                "meaning": "白睛晦黃 → 肝膽脾胃濕",
+                "overlay": "mositure.png",
+                "dL": -4.0,
+                "da": -2.0,
+                "db": 5.2,
+                "dS": -0.028,
+                "uncertain": false,
+                "bloodshot_ratio": 0.031,
+                "red_S": 0.0,
+                "linear_red": true,
+                "delta_e": 6.86,
+                "health_score": 6
+              },
+              {
+                "id": "outer_canthus",
+                "name": "外眥／白睛外環",
+                "organs": "心",
+                "box": {
+                  "left": 0.0,
+                  "top": 0.28,
+                  "right": 0.28,
+                  "bottom": 0.72
+                },
+                "hex": "#9c8d96",
+                "hsv": {
+                  "hue": 268.1,
+                  "saturation": 0.127,
+                  "value": 0.626,
+                  "red_ratio": 0.081,
+                  "yellow_ratio": 0.0,
+                  "green_ratio": 0.0,
+                  "white_ratio": 0.238,
+                  "pale_ratio": 0.702,
+                  "dark_ratio": 0.0,
+                  "gray_ratio": 0.036,
+                  "purple_ratio": 0.0,
+                  "r": 156.5,
+                  "g": 141.3,
+                  "b": 149.6
+                },
+                "lab": {
+                  "L": 60.1,
+                  "a": 7.3,
+                  "b": -2.0,
+                  "L_median": 60.8,
+                  "a_median": 6.0,
+                  "b_median": -2.0
+                },
+                "lab_text": "",
+                "S": 0.127,
+                "pixel_count": 10668,
+                "bias": "中性",
+                "meaning": "眼眥未見明顯紅白偏色",
+                "overlay": null,
+                "dL": -5.8,
+                "da": -2.5,
+                "db": 6.3,
+                "dS": -0.021,
+                "uncertain": false,
+                "ring": true
+              },
+              {
+                "id": "inner_canthus",
+                "name": "內眥",
+                "organs": "心",
+                "box": {
+                  "left": 0.72,
+                  "top": 0.28,
+                  "right": 1.0,
+                  "bottom": 0.72
+                },
+                "hex": "#907e8a",
+                "hsv": {
+                  "hue": 279.8,
+                  "saturation": 0.178,
+                  "value": 0.584,
+                  "red_ratio": 0.141,
+                  "yellow_ratio": 0.0,
+                  "green_ratio": 0.0,
+                  "white_ratio": 0.116,
+                  "pale_ratio": 0.582,
+                  "dark_ratio": 0.061,
+                  "gray_ratio": 0.149,
+                  "purple_ratio": 0.024,
+                  "r": 144.0,
+                  "g": 125.6,
+                  "b": 138.3
+                },
+                "lab": {
+                  "L": 54.3,
+                  "a": 9.3,
+                  "b": -3.8,
+                  "L_median": 62.4,
+                  "a_median": 8.0,
+                  "b_median": -3.0
+                },
+                "lab_text": "",
+                "S": 0.178,
+                "pixel_count": 10795,
+                "bias": "中性",
+                "meaning": "眼眥未見明顯紅白偏色",
+                "overlay": null,
+                "dL": -11.6,
+                "da": -0.5,
+                "db": 4.5,
+                "dS": 0.03,
+                "uncertain": false,
+                "ring": false
+              },
+              {
+                "id": "upper_lid",
+                "name": "上瞼／眶緣",
+                "organs": "脾胃",
+                "box": {
+                  "left": 0.0,
+                  "top": 0.0,
+                  "right": 1.0,
+                  "bottom": 0.26
+                },
+                "hex": "#9f929f",
+                "hsv": {
+                  "hue": 300.1,
+                  "saturation": 0.118,
+                  "value": 0.647,
+                  "red_ratio": 0.023,
+                  "yellow_ratio": 0.0,
+                  "green_ratio": 0.0,
+                  "white_ratio": 0.244,
+                  "pale_ratio": 0.739,
+                  "dark_ratio": 0.0,
+                  "gray_ratio": 0.025,
+                  "purple_ratio": 0.0,
+                  "r": 159.1,
+                  "g": 146.3,
+                  "b": 159.2
+                },
+                "lab": {
+                  "L": 61.9,
+                  "a": 6.9,
+                  "b": -4.8,
+                  "L_median": 61.6,
+                  "a_median": 7.0,
+                  "b_median": -4.0
+                },
+                "lab_text": "",
+                "S": 0.118,
+                "pixel_count": 6240,
+                "bias": "中性",
+                "meaning": "上瞼／眶緣未見晦黃",
+                "overlay": null,
+                "dL": -4.0,
+                "da": -2.9,
+                "db": 3.5,
+                "dS": -0.03,
+                "uncertain": false
+              },
+              {
+                "id": "lower_lid",
+                "name": "下瞼／眶緣",
+                "organs": "脾胃",
+                "box": {
+                  "left": 0.0,
+                  "top": 0.74,
+                  "right": 1.0,
+                  "bottom": 1.0
+                },
+                "hex": "#b5a1af",
+                "hsv": {
+                  "hue": 303.7,
+                  "saturation": 0.13,
+                  "value": 0.722,
+                  "red_ratio": 0.023,
+                  "yellow_ratio": 0.0,
+                  "green_ratio": 0.0,
+                  "white_ratio": 0.447,
+                  "pale_ratio": 0.898,
+                  "dark_ratio": 0.0,
+                  "gray_ratio": 0.0,
+                  "purple_ratio": 0.0,
+                  "r": 180.5,
+                  "g": 160.7,
+                  "b": 174.7
+                },
+                "lab": {
+                  "L": 68.2,
+                  "a": 9.5,
+                  "b": -4.3,
+                  "L_median": 68.2,
+                  "a_median": 9.0,
+                  "b_median": -4.0
+                },
+                "lab_text": "",
+                "S": 0.13,
+                "pixel_count": 6400,
+                "bias": "中性",
+                "meaning": "下瞼／眶緣未見晦黃",
+                "overlay": null,
+                "dL": 2.3,
+                "da": -0.3,
+                "db": 4.0,
+                "dS": -0.018,
+                "uncertain": false
+              },
+              {
+                "id": "inner_lid_proxy",
+                "name": "瞼內（下瞼內1/3代理）",
+                "organs": "脾",
+                "box": {
+                  "left": 0.62,
+                  "top": 0.74,
+                  "right": 1.0,
+                  "bottom": 1.0
+                },
+                "hex": "#ad939e",
+                "hsv": {
+                  "hue": 322.3,
+                  "saturation": 0.157,
+                  "value": 0.682,
+                  "red_ratio": 0.05,
+                  "yellow_ratio": 0.0,
+                  "green_ratio": 0.0,
+                  "white_ratio": 0.174,
+                  "pale_ratio": 0.856,
+                  "dark_ratio": 0.0,
+                  "gray_ratio": 0.0,
+                  "purple_ratio": 0.0,
+                  "r": 173.3,
+                  "g": 147.1,
+                  "b": 158.1
+                },
+                "lab": {
+                  "L": 63.6,
+                  "a": 11.7,
+                  "b": -1.8,
+                  "L_median": 64.3,
+                  "a_median": 11.0,
+                  "b_median": -2.0
+                },
+                "lab_text": "",
+                "S": 0.157,
+                "pixel_count": 8625,
+                "bias": "中性",
+                "meaning": "瞼內未見枯白",
+                "overlay": null,
+                "dL": -2.3,
+                "da": 1.9,
+                "db": 6.5,
+                "dS": 0.009,
+                "uncertain": false,
+                "proxy": true
+              }
+            ],
+            "health_score": 6
+          },
+          {
+            "id": 5,
+            "row": 1,
+            "col": 1,
+            "name": "兩眼之間上半",
+            "organs": "心",
+            "hex": "#96797c",
+            "hsv": {
+              "hue": 272.6,
+              "saturation": 0.222,
+              "value": 0.596,
+              "red_ratio": 0.26,
+              "yellow_ratio": 0.0,
+              "green_ratio": 0.0,
+              "white_ratio": 0.132,
+              "pale_ratio": 0.418,
+              "dark_ratio": 0.002,
+              "gray_ratio": 0.017,
+              "purple_ratio": 0.0,
+              "r": 150.4,
+              "g": 121.2,
+              "b": 123.6
+            },
+            "lab": {
+              "L": 60.8,
+              "a": 11.2,
+              "b": -5.5,
+              "L_median": 52.2,
+              "a_median": 14.0,
+              "b_median": 1.0
+            },
+            "lab_text": "",
+            "bias": "接近基本色",
+            "meaning": "未見明顯偏色",
+            "reading": "接近基本色 → 未見明顯偏色",
+            "interpretation": "第5格兩眼之間上半（心） → 未見明顯偏色",
+            "overlay": null,
+            "dL": -4.2,
+            "da": -0.8,
+            "db": -25.5,
+            "dS": 0.222,
+            "box": {
+              "left": 0.3333333333333333,
+              "top": 0.25,
+              "right": 0.6666666666666666,
+              "bottom": 0.375
+            },
+            "split": null,
+            "subregions": null,
+            "delta_e": 25.88,
+            "health_score": 1,
+            "class_label": "實寒",
+            "api_pattern": "實證寒證"
+          },
+          {
+            "id": 6,
+            "row": 1,
+            "col": 2,
+            "name": "右眼",
+            "organs": "白睛／肝膽／肺",
+            "hex": "#a5969d",
+            "hsv": {
+              "hue": 288.5,
+              "saturation": 0.128,
+              "value": 0.666,
+              "red_ratio": 0.028,
+              "yellow_ratio": 0.0,
+              "green_ratio": 0.0,
+              "white_ratio": 0.34,
+              "pale_ratio": 0.761,
+              "dark_ratio": 0.018,
+              "gray_ratio": 0.06,
+              "purple_ratio": 0.006,
+              "r": 165.0,
+              "g": 150.1,
+              "b": 157.0
+            },
+            "lab": {
+              "L": 70.5,
+              "a": 5.7,
+              "b": -10.3,
+              "L_median": 66.3,
+              "a_median": 7.0,
+              "b_median": -4.0
+            },
+            "lab_text": "",
+            "bias": "濕氣",
+            "meaning": "白睛晦黃 → 肝膽脾胃濕",
+            "reading": "濕氣 → 白睛晦黃 → 肝膽脾胃濕",
+            "interpretation": "第6格右眼（白睛／肝膽／肺） → 白睛晦黃 → 肝膽脾胃濕",
+            "overlay": "mositure.png",
+            "dL": -5.3,
+            "da": -1.7,
+            "db": 6.3,
+            "dS": -0.015,
+            "box": {
+              "left": 0.6666666666666666,
+              "top": 0.25,
+              "right": 1.0,
+              "bottom": 0.5
+            },
+            "split": null,
+            "subregions": [
+              {
+                "id": "sclera",
+                "name": "白睛",
+                "organs": "肺／肝膽",
+                "box": {
+                  "left": 0.16,
+                  "top": 0.34,
+                  "right": 0.84,
+                  "bottom": 0.68
+                },
+                "hex": "#9f8e96",
+                "hsv": {
+                  "hue": 288.8,
+                  "saturation": 0.133,
+                  "value": 0.636,
+                  "red_ratio": 0.001,
+                  "yellow_ratio": 0.0,
+                  "green_ratio": 0.0,
+                  "white_ratio": 0.058,
+                  "pale_ratio": 0.816,
+                  "dark_ratio": 0.0,
+                  "gray_ratio": 0.0,
+                  "purple_ratio": 0.001,
+                  "r": 159.3,
+                  "g": 141.6,
+                  "b": 150.4
+                },
+                "lab": {
+                  "L": 60.6,
+                  "a": 8.1,
+                  "b": -2.0,
+                  "L_median": 60.0,
+                  "a_median": 8.0,
+                  "b_median": -3.0
+                },
+                "lab_text": "",
+                "S": 0.133,
+                "pixel_count": 2863,
+                "bias": "濕氣",
+                "meaning": "白睛晦黃 → 肝膽脾胃濕",
+                "overlay": "mositure.png",
+                "dL": -5.3,
+                "da": -1.7,
+                "db": 6.3,
+                "dS": -0.015,
+                "uncertain": false,
+                "bloodshot_ratio": 0.041,
+                "red_S": 0.0,
+                "linear_red": true,
+                "delta_e": 8.41,
+                "health_score": 5
+              },
+              {
+                "id": "outer_canthus",
+                "name": "外眥／白睛外環",
+                "organs": "心",
+                "box": {
+                  "left": 0.72,
+                  "top": 0.28,
+                  "right": 1.0,
+                  "bottom": 0.72
+                },
+                "hex": "#a79ca6",
+                "hsv": {
+                  "hue": 268.8,
+                  "saturation": 0.103,
+                  "value": 0.675,
+                  "red_ratio": 0.021,
+                  "yellow_ratio": 0.0,
+                  "green_ratio": 0.0,
+                  "white_ratio": 0.332,
+                  "pale_ratio": 0.8,
+                  "dark_ratio": 0.0,
+                  "gray_ratio": 0.0,
+                  "purple_ratio": 0.0,
+                  "r": 166.9,
+                  "g": 155.8,
+                  "b": 165.9
+                },
+                "lab": {
+                  "L": 65.3,
+                  "a": 5.8,
+                  "b": -3.5,
+                  "L_median": 63.9,
+                  "a_median": 5.0,
+                  "b_median": -4.0
+                },
+                "lab_text": "",
+                "S": 0.103,
+                "pixel_count": 10795,
+                "bias": "中性",
+                "meaning": "眼眥未見明顯紅白偏色",
+                "overlay": null,
+                "dL": -0.6,
+                "da": -4.0,
+                "db": 4.8,
+                "dS": -0.045,
+                "uncertain": false,
+                "ring": true
+              },
+              {
+                "id": "inner_canthus",
+                "name": "內眥",
+                "organs": "心",
+                "box": {
+                  "left": 0.0,
+                  "top": 0.28,
+                  "right": 0.28,
+                  "bottom": 0.72
+                },
+                "hex": "#8e7984",
+                "hsv": {
+                  "hue": 284.1,
+                  "saturation": 0.2,
+                  "value": 0.572,
+                  "red_ratio": 0.131,
+                  "yellow_ratio": 0.0,
+                  "green_ratio": 0.0,
+                  "white_ratio": 0.118,
+                  "pale_ratio": 0.558,
+                  "dark_ratio": 0.084,
+                  "gray_ratio": 0.124,
+                  "purple_ratio": 0.033,
+                  "r": 141.7,
+                  "g": 121.0,
+                  "b": 131.6
+                },
+                "lab": {
+                  "L": 52.5,
+                  "a": 10.1,
+                  "b": -2.2,
+                  "L_median": 58.4,
+                  "a_median": 10.0,
+                  "b_median": -3.0
+                },
+                "lab_text": "",
+                "S": 0.2,
+                "pixel_count": 10668,
+                "bias": "中性",
+                "meaning": "眼眥未見明顯紅白偏色",
+                "overlay": null,
+                "dL": -13.4,
+                "da": 0.3,
+                "db": 6.1,
+                "dS": 0.052,
+                "uncertain": false,
+                "ring": false
+              },
+              {
+                "id": "upper_lid",
+                "name": "上瞼／眶緣",
+                "organs": "脾胃",
+                "box": {
+                  "left": 0.0,
+                  "top": 0.0,
+                  "right": 1.0,
+                  "bottom": 0.26
+                },
+                "hex": "#ab9fb0",
+                "hsv": {
+                  "hue": 286.9,
+                  "saturation": 0.116,
+                  "value": 0.704,
+                  "red_ratio": 0.0,
+                  "yellow_ratio": 0.0,
+                  "green_ratio": 0.0,
+                  "white_ratio": 0.366,
+                  "pale_ratio": 0.839,
+                  "dark_ratio": 0.0,
+                  "gray_ratio": 0.0,
+                  "purple_ratio": 0.001,
+                  "r": 171.4,
+                  "g": 159.1,
+                  "b": 176.1
+                },
+                "lab": {
+                  "L": 66.9,
+                  "a": 7.2,
+                  "b": -7.0,
+                  "L_median": 66.7,
+                  "a_median": 6.0,
+                  "b_median": -6.0
+                },
+                "lab_text": "",
+                "S": 0.116,
+                "pixel_count": 6240,
+                "bias": "中性",
+                "meaning": "上瞼／眶緣未見晦黃",
+                "overlay": null,
+                "dL": 1.0,
+                "da": -2.6,
+                "db": 1.3,
+                "dS": -0.032,
+                "uncertain": false
+              },
+              {
+                "id": "lower_lid",
+                "name": "下瞼／眶緣",
+                "organs": "脾胃",
+                "box": {
+                  "left": 0.0,
+                  "top": 0.74,
+                  "right": 1.0,
+                  "bottom": 1.0
+                },
+                "hex": "#beafbd",
+                "hsv": {
+                  "hue": 297.5,
+                  "saturation": 0.098,
+                  "value": 0.76,
+                  "red_ratio": 0.002,
+                  "yellow_ratio": 0.0,
+                  "green_ratio": 0.0,
+                  "white_ratio": 0.639,
+                  "pale_ratio": 0.923,
+                  "dark_ratio": 0.0,
+                  "gray_ratio": 0.0,
+                  "purple_ratio": 0.0,
+                  "r": 190.3,
+                  "g": 175.3,
+                  "b": 189.2
+                },
+                "lab": {
+                  "L": 73.1,
+                  "a": 7.5,
+                  "b": -5.0,
+                  "L_median": 73.3,
+                  "a_median": 7.0,
+                  "b_median": -5.0
+                },
+                "lab_text": "",
+                "S": 0.098,
+                "pixel_count": 6400,
+                "bias": "中性",
+                "meaning": "下瞼／眶緣未見晦黃",
+                "overlay": null,
+                "dL": 7.2,
+                "da": -2.3,
+                "db": 3.3,
+                "dS": -0.05,
+                "uncertain": false
+              },
+              {
+                "id": "inner_lid_proxy",
+                "name": "瞼內（下瞼內1/3代理）",
+                "organs": "脾",
+                "box": {
+                  "left": 0.0,
+                  "top": 0.74,
+                  "right": 0.38,
+                  "bottom": 1.0
+                },
+                "hex": "#b8a4b2",
+                "hsv": {
+                  "hue": 306.2,
+                  "saturation": 0.12,
+                  "value": 0.728,
+                  "red_ratio": 0.004,
+                  "yellow_ratio": 0.0,
+                  "green_ratio": 0.0,
+                  "white_ratio": 0.453,
+                  "pale_ratio": 0.968,
+                  "dark_ratio": 0.0,
+                  "gray_ratio": 0.0,
+                  "purple_ratio": 0.0,
+                  "r": 183.8,
+                  "g": 163.9,
+                  "b": 178.4
+                },
+                "lab": {
+                  "L": 69.4,
+                  "a": 9.5,
+                  "b": -4.6,
+                  "L_median": 68.6,
+                  "a_median": 9.0,
+                  "b_median": -5.0
+                },
+                "lab_text": "",
+                "S": 0.12,
+                "pixel_count": 8625,
+                "bias": "中性",
+                "meaning": "瞼內未見枯白",
+                "overlay": null,
+                "dL": 3.5,
+                "da": -0.3,
+                "db": 3.7,
+                "dS": -0.028,
+                "uncertain": false,
+                "proxy": true
+              }
+            ],
+            "health_score": 5
+          },
+          {
+            "id": 7,
+            "row": 2,
+            "col": 0,
+            "name": "左頰",
+            "organs": "顴／小腸／大腸",
+            "hex": "#ac989c",
+            "hsv": {
+              "hue": 314.0,
+              "saturation": 0.131,
+              "value": 0.682,
+              "red_ratio": 0.0,
+              "yellow_ratio": 0.0,
+              "green_ratio": 0.0,
+              "white_ratio": 0.411,
+              "pale_ratio": 0.803,
+              "dark_ratio": 0.0,
+              "gray_ratio": 0.042,
+              "purple_ratio": 0.0,
+              "r": 171.8,
+              "g": 151.6,
+              "b": 156.4
+            },
+            "lab": {
+              "L": 71.7,
+              "a": 7.3,
+              "b": -8.5,
+              "L_median": 65.9,
+              "a_median": 9.0,
+              "b_median": -2.0
+            },
+            "lab_text": "",
+            "bias": "虛寒",
+            "meaning": "虛寒（血色不足）",
+            "reading": "虛寒 → 虛寒（血色不足）",
+            "interpretation": "第7格左頰（顴／小腸／大腸） → 虛寒（血色不足）",
+            "overlay": "weak-cold.png",
+            "dL": 6.7,
+            "da": -4.7,
+            "db": -28.5,
+            "dS": 0.131,
+            "box": {
+              "left": 0.0,
+              "top": 0.5,
+              "right": 0.3333333333333333,
+              "bottom": 0.75
+            },
+            "split": null,
+            "subregions": null,
+            "delta_e": 29.63,
+            "health_score": 1,
+            "class_label": "虛寒",
+            "api_pattern": "虛證寒證"
+          },
+          {
+            "id": 8,
+            "row": 2,
+            "col": 1,
+            "name": "含第5格下半",
+            "organs": "肝／膽／脾／胃",
+            "hex": "#b39ba1",
+            "hsv": {
+              "hue": 299.1,
+              "saturation": 0.18,
+              "value": 0.711,
+              "red_ratio": 0.173,
+              "yellow_ratio": 0.0,
+              "green_ratio": 0.0,
+              "white_ratio": 0.588,
+              "pale_ratio": 0.592,
+              "dark_ratio": 0.013,
+              "gray_ratio": 0.0,
+              "purple_ratio": 0.0,
+              "r": 178.5,
+              "g": 154.6,
+              "b": 160.9
+            },
+            "lab": {
+              "L": 72.9,
+              "a": 9.3,
+              "b": -8.3,
+              "L_median": 72.9,
+              "a_median": 9.0,
+              "b_median": -3.0
+            },
+            "lab_text": "",
+            "bias": "虛寒",
+            "meaning": "上左膽虛寒；上中肝虛寒；上右膽虛寒；下左胃接近基本色；下中脾接近基本色；下右胃接近基本色",
+            "reading": "虛寒 → 上左膽虛寒；上中肝虛寒；上右膽虛寒；下左胃接近基本色；下中脾接近基本色；下右胃接近基本色",
+            "interpretation": "第8格含第5格下半（肝／膽／脾／胃） → 上左膽虛寒；上中肝虛寒；上右膽虛寒；下左胃接近基本色；下中脾接近基本色；下右胃接近基本色",
+            "overlay": "weak-cold.png",
+            "dL": 17.4,
+            "da": -5.9,
+            "db": -26.0,
+            "dS": 0.091,
+            "box": {
+              "left": 0.3333333333333333,
+              "top": 0.375,
+              "right": 0.6666666666666666,
+              "bottom": 0.75
+            },
+            "split": [
+              {
+                "id": "gallbladder_left",
+                "part": "upper",
+                "side": "left",
+                "name": "膽左",
+                "organs": "膽",
+                "box": {
+                  "left": 0.3333333333333333,
+                  "top": 0.375,
+                  "right": 0.4444444444444444,
+                  "bottom": 0.5625
+                },
+                "block_label": "face-8-gallbladder_left",
+                "hex": "#bdaab2",
+                "lab": {
+                  "L": 71.3,
+                  "a": 8.5,
+                  "b": -1.7,
+                  "L_median": 72.5,
+                  "a_median": 8.0,
+                  "b_median": -2.0
+                },
+                "bias": "虛寒",
+                "meaning": "虛寒（血色不足）",
+                "overlay": "weak-cold.png",
+                "delta_e": 22.88,
+                "health_score": 1,
+                "class_label": "虛寒"
+              },
+              {
+                "id": "liver",
+                "part": "upper",
+                "side": "middle",
+                "name": "肝",
+                "organs": "肝",
+                "box": {
+                  "left": 0.4444444444444444,
+                  "top": 0.375,
+                  "right": 0.5555555555555556,
+                  "bottom": 0.5625
+                },
+                "block_label": "face-8-liver",
+                "hex": "#d5cad9",
+                "lab": {
+                  "L": 82.4,
+                  "a": 6.1,
+                  "b": -6.0,
+                  "L_median": 83.1,
+                  "a_median": 7.0,
+                  "b_median": -5.0
+                },
+                "bias": "虛寒",
+                "meaning": "虛寒（血色不足）",
+                "overlay": "weak-cold.png",
+                "delta_e": 31.88,
+                "health_score": 1,
+                "class_label": "虛寒"
+              },
+              {
+                "id": "gallbladder_right",
+                "part": "upper",
+                "side": "right",
+                "name": "膽右",
+                "organs": "膽",
+                "box": {
+                  "left": 0.5555555555555556,
+                  "top": 0.375,
+                  "right": 0.6666666666666666,
+                  "bottom": 0.5625
+                },
+                "block_label": "face-8-gallbladder_right",
+                "hex": "#ccbdcc",
+                "lab": {
+                  "L": 78.2,
+                  "a": 7.4,
+                  "b": -5.3,
+                  "L_median": 79.2,
+                  "a_median": 7.0,
+                  "b_median": -5.0
+                },
+                "bias": "虛寒",
+                "meaning": "虛寒（血色不足）",
+                "overlay": "weak-cold.png",
+                "delta_e": 28.92,
+                "health_score": 1,
+                "class_label": "虛寒"
+              },
+              {
+                "id": "stomach_left",
+                "part": "lower",
+                "side": "left",
+                "name": "胃左",
+                "organs": "胃",
+                "box": {
+                  "left": 0.3333333333333333,
+                  "top": 0.5625,
+                  "right": 0.4444444444444444,
+                  "bottom": 0.75
+                },
+                "block_label": "face-8-stomach_left",
+                "hex": "#9b7883",
+                "lab": {
+                  "L": 53.7,
+                  "a": 15.9,
+                  "b": 0.4,
+                  "L_median": 56.5,
+                  "a_median": 15.0,
+                  "b_median": 1.0
+                },
+                "bias": "接近基本色",
+                "meaning": "未見明顯偏色",
+                "overlay": null,
+                "delta_e": 23.01,
+                "health_score": 1,
+                "class_label": "實寒"
+              },
+              {
+                "id": "spleen",
+                "part": "lower",
+                "side": "middle",
+                "name": "脾",
+                "organs": "脾",
+                "box": {
+                  "left": 0.4444444444444444,
+                  "top": 0.5625,
+                  "right": 0.5555555555555556,
+                  "bottom": 0.75
+                },
+                "block_label": "face-8-spleen",
+                "hex": "#9a7985",
+                "lab": {
+                  "L": 53.6,
+                  "a": 15.3,
+                  "b": -0.6,
+                  "L_median": 46.3,
+                  "a_median": 17.0,
+                  "b_median": 1.0
+                },
+                "bias": "接近基本色",
+                "meaning": "未見明顯偏色",
+                "overlay": null,
+                "delta_e": 23.75,
+                "health_score": 1,
+                "class_label": "實寒"
+              },
+              {
+                "id": "stomach_right",
+                "part": "lower",
+                "side": "right",
+                "name": "胃右",
+                "organs": "胃",
+                "box": {
+                  "left": 0.5555555555555556,
+                  "top": 0.5625,
+                  "right": 0.6666666666666666,
+                  "bottom": 0.75
+                },
+                "block_label": "face-8-stomach_right",
+                "hex": "#9d7e8b",
+                "lab": {
+                  "L": 55.6,
+                  "a": 14.2,
+                  "b": -1.3,
+                  "L_median": 54.1,
+                  "a_median": 14.0,
+                  "b_median": 0.0
+                },
+                "bias": "接近基本色",
+                "meaning": "未見明顯偏色",
+                "overlay": null,
+                "delta_e": 23.39,
+                "health_score": 1,
+                "class_label": "實寒"
+              }
+            ],
+            "subregions": null,
+            "health_score": 1
+          },
+          {
+            "id": 9,
+            "row": 2,
+            "col": 2,
+            "name": "右頰",
+            "organs": "顴／小腸／大腸",
+            "hex": "#b2a0a6",
+            "hsv": {
+              "hue": 307.4,
+              "saturation": 0.115,
+              "value": 0.707,
+              "red_ratio": 0.009,
+              "yellow_ratio": 0.0,
+              "green_ratio": 0.0,
+              "white_ratio": 0.445,
+              "pale_ratio": 0.839,
+              "dark_ratio": 0.0,
+              "gray_ratio": 0.024,
+              "purple_ratio": 0.0,
+              "r": 177.7,
+              "g": 160.1,
+              "b": 166.1
+            },
+            "lab": {
+              "L": 74.7,
+              "a": 6.4,
+              "b": -9.5,
+              "L_median": 67.1,
+              "a_median": 8.0,
+              "b_median": -3.0
+            },
+            "lab_text": "",
+            "bias": "虛寒",
+            "meaning": "虛寒（血色不足）",
+            "reading": "虛寒 → 虛寒（血色不足）",
+            "interpretation": "第9格右頰（顴／小腸／大腸） → 虛寒（血色不足）",
+            "overlay": "weak-cold.png",
+            "dL": 9.7,
+            "da": -5.6,
+            "db": -29.5,
+            "dS": 0.115,
+            "box": {
+              "left": 0.6666666666666666,
+              "top": 0.5,
+              "right": 1.0,
+              "bottom": 0.75
+            },
+            "split": null,
+            "subregions": null,
+            "delta_e": 31.55,
+            "health_score": 1,
+            "class_label": "虛寒",
+            "api_pattern": "虛證寒證"
+          },
+          {
+            "id": 10,
+            "row": 3,
+            "col": 0,
+            "name": "左下頜",
+            "organs": "腎",
+            "hex": "#775f5b",
+            "hsv": {
+              "hue": 193.9,
+              "saturation": 0.233,
+              "value": 0.468,
+              "red_ratio": 0.265,
+              "yellow_ratio": 0.0,
+              "green_ratio": 0.0,
+              "white_ratio": 0.012,
+              "pale_ratio": 0.253,
+              "dark_ratio": 0.1,
+              "gray_ratio": 0.292,
+              "purple_ratio": 0.0,
+              "r": 118.8,
+              "g": 95.0,
+              "b": 91.2
+            },
+            "lab": {
+              "L": 49.5,
+              "a": 8.5,
+              "b": -3.0,
+              "L_median": 39.2,
+              "a_median": 10.0,
+              "b_median": 3.0
+            },
+            "lab_text": "",
+            "bias": "虛寒",
+            "meaning": "虛寒（血色不足）",
+            "reading": "虛寒 → 虛寒（血色不足）",
+            "interpretation": "第10格左下頜（腎） → 虛寒（血色不足）",
+            "overlay": "weak-cold.png",
+            "dL": -15.5,
+            "da": -3.5,
+            "db": -23.0,
+            "dS": 0.233,
+            "box": {
+              "left": 0.0,
+              "top": 0.75,
+              "right": 0.3333333333333333,
+              "bottom": 1.0
+            },
+            "split": null,
+            "subregions": null,
+            "delta_e": 27.93,
+            "health_score": 1,
+            "class_label": "實寒",
+            "api_pattern": "實證寒證"
+          },
+          {
+            "id": 12,
+            "row": 3,
+            "col": 1,
+            "name": "唇",
+            "organs": "脾",
+            "hex": "#7a4f5b",
+            "hsv": {
+              "hue": 299.4,
+              "saturation": 0.362,
+              "value": 0.479,
+              "red_ratio": 0.428,
+              "yellow_ratio": 0.0,
+              "green_ratio": 0.0,
+              "white_ratio": 0.014,
+              "pale_ratio": 0.068,
+              "dark_ratio": 0.0,
+              "gray_ratio": 0.02,
+              "purple_ratio": 0.0,
+              "r": 122.1,
+              "g": 79.3,
+              "b": 90.6
+            },
+            "lab": {
+              "L": 38.8,
+              "a": 19.8,
+              "b": 1.4,
+              "L_median": 36.5,
+              "a_median": 19.0,
+              "b_median": 2.0
+            },
+            "lab_text": "",
+            "bias": "接近基本色",
+            "meaning": "未見明顯偏色",
+            "reading": "接近基本色 → 未見明顯偏色",
+            "interpretation": "第12格唇（脾） → 未見明顯偏色",
+            "overlay": null,
+            "dL": -26.2,
+            "da": 7.8,
+            "db": -18.6,
+            "dS": 0.362,
+            "box": {
+              "left": 0.3333333333333333,
+              "top": 0.75,
+              "right": 0.6666666666666666,
+              "bottom": 1.0
+            },
+            "split": null,
+            "subregions": null,
+            "delta_e": 33.01,
+            "health_score": 1,
+            "class_label": "實寒",
+            "api_pattern": "實證寒證"
+          },
+          {
+            "id": 11,
+            "row": 3,
+            "col": 2,
+            "name": "右下頜",
+            "organs": "腎",
+            "hex": "#8e7979",
+            "hsv": {
+              "hue": 269.4,
+              "saturation": 0.168,
+              "value": 0.56,
+              "red_ratio": 0.054,
+              "yellow_ratio": 0.0,
+              "green_ratio": 0.0,
+              "white_ratio": 0.018,
+              "pale_ratio": 0.542,
+              "dark_ratio": 0.011,
+              "gray_ratio": 0.176,
+              "purple_ratio": 0.001,
+              "r": 142.5,
+              "g": 121.1,
+              "b": 121.0
+            },
+            "lab": {
+              "L": 59.9,
+              "a": 7.5,
+              "b": -5.6,
+              "L_median": 54.5,
+              "a_median": 9.0,
+              "b_median": 0.0
+            },
+            "lab_text": "",
+            "bias": "虛寒",
+            "meaning": "虛寒（血色不足）",
+            "reading": "虛寒 → 虛寒（血色不足）",
+            "interpretation": "第11格右下頜（腎） → 虛寒（血色不足）",
+            "overlay": "weak-cold.png",
+            "dL": -5.1,
+            "da": -4.5,
+            "db": -25.6,
+            "dS": 0.168,
+            "box": {
+              "left": 0.6666666666666666,
+              "top": 0.75,
+              "right": 1.0,
+              "bottom": 1.0
+            },
+            "split": null,
+            "subregions": null,
+            "delta_e": 26.5,
+            "health_score": 1,
+            "class_label": "實寒",
+            "api_pattern": "實證寒證"
+          }
+        ],
+        "measurements": [
+          {
+            "cell_id": 1,
+            "part": "whole",
+            "name": "左側面",
+            "organs": "左臉",
+            "hex": "#bdb4be",
+            "hsv": {
+              "hue": 276.4,
+              "saturation": 0.092,
+              "value": 0.776,
+              "red_ratio": 0.0,
+              "yellow_ratio": 0.0,
+              "green_ratio": 0.0,
+              "white_ratio": 0.688,
+              "pale_ratio": 0.808,
+              "dark_ratio": 0.001,
+              "gray_ratio": 0.005,
+              "purple_ratio": 0.001,
+              "r": 189.3,
+              "g": 180.1,
+              "b": 190.0
+            },
+            "lab": {
+              "L": 81.5,
+              "a": 3.7,
+              "b": -12.6,
+              "L_median": 75.7,
+              "a_median": 6.0,
+              "b_median": -7.0
+            },
+            "bias": "虛寒",
+            "meaning": "虛寒（血色不足）",
+            "reading": "虛寒 → 虛寒（血色不足）",
+            "delta_e": 37.49,
+            "health_score": 1
+          },
+          {
+            "cell_id": 2,
+            "part": "whole",
+            "name": "額頭",
+            "organs": "額頭／心／咽喉／肺",
+            "hex": "#d1ccd9",
+            "hsv": {
+              "hue": 257.7,
+              "saturation": 0.118,
+              "value": 0.887,
+              "red_ratio": 0.013,
+              "yellow_ratio": 0.0,
+              "green_ratio": 0.0,
+              "white_ratio": 0.806,
+              "pale_ratio": 0.337,
+              "dark_ratio": 0.0,
+              "gray_ratio": 0.0,
+              "purple_ratio": 0.0,
+              "r": 209.1,
+              "g": 204.2,
+              "b": 217.1
+            },
+            "lab": {
+              "L": 89.9,
+              "a": 2.7,
+              "b": -14.4,
+              "L_median": 87.1,
+              "a_median": 5.0,
+              "b_median": -8.0
+            },
+            "bias": "虛寒",
+            "meaning": "虛寒（血色不足）",
+            "reading": "虛寒 → 虛寒（血色不足）",
+            "delta_e": 43.46,
+            "health_score": 1
+          },
+          {
+            "cell_id": 3,
+            "part": "whole",
+            "name": "右側面",
+            "organs": "右臉",
+            "hex": "#c4bac5",
+            "hsv": {
+              "hue": 280.2,
+              "saturation": 0.091,
+              "value": 0.803,
+              "red_ratio": 0.0,
+              "yellow_ratio": 0.0,
+              "green_ratio": 0.0,
+              "white_ratio": 0.82,
+              "pale_ratio": 0.753,
+              "dark_ratio": 0.0,
+              "gray_ratio": 0.003,
+              "purple_ratio": 0.002,
+              "r": 196.0,
+              "g": 186.3,
+              "b": 197.5
+            },
+            "lab": {
+              "L": 83.8,
+              "a": 4.1,
+              "b": -13.2,
+              "L_median": 77.6,
+              "a_median": 6.0,
+              "b_median": -7.0
+            },
+            "bias": "虛寒",
+            "meaning": "虛寒（血色不足）",
+            "reading": "虛寒 → 虛寒（血色不足）",
+            "delta_e": 38.98,
+            "health_score": 1
+          },
+          {
+            "cell_id": 4,
+            "part": "whole",
+            "name": "左眼",
+            "organs": "白睛／肝膽／肺",
+            "hex": "#9c8a8f",
+            "hsv": {
+              "hue": 281.4,
+              "saturation": 0.15,
+              "value": 0.626,
+              "red_ratio": 0.098,
+              "yellow_ratio": 0.0,
+              "green_ratio": 0.0,
+              "white_ratio": 0.239,
+              "pale_ratio": 0.683,
+              "dark_ratio": 0.022,
+              "gray_ratio": 0.062,
+              "purple_ratio": 0.006,
+              "r": 155.8,
+              "g": 138.1,
+              "b": 143.1
+            },
+            "lab": {
+              "L": 66.2,
+              "a": 6.7,
+              "b": -8.9,
+              "L_median": 62.4,
+              "a_median": 8.0,
+              "b_median": -3.0
+            },
+            "bias": "濕氣",
+            "meaning": "白睛晦黃 → 肝膽脾胃濕",
+            "reading": "濕氣 → 白睛晦黃 → 肝膽脾胃濕",
+            "delta_e": null,
+            "health_score": 6
+          },
+          {
+            "cell_id": 5,
+            "part": "whole",
+            "name": "兩眼之間上半",
+            "organs": "心",
+            "hex": "#96797c",
+            "hsv": {
+              "hue": 272.6,
+              "saturation": 0.222,
+              "value": 0.596,
+              "red_ratio": 0.26,
+              "yellow_ratio": 0.0,
+              "green_ratio": 0.0,
+              "white_ratio": 0.132,
+              "pale_ratio": 0.418,
+              "dark_ratio": 0.002,
+              "gray_ratio": 0.017,
+              "purple_ratio": 0.0,
+              "r": 150.4,
+              "g": 121.2,
+              "b": 123.6
+            },
+            "lab": {
+              "L": 60.8,
+              "a": 11.2,
+              "b": -5.5,
+              "L_median": 52.2,
+              "a_median": 14.0,
+              "b_median": 1.0
+            },
+            "bias": "接近基本色",
+            "meaning": "未見明顯偏色",
+            "reading": "接近基本色 → 未見明顯偏色",
+            "delta_e": 25.88,
+            "health_score": 1
+          },
+          {
+            "cell_id": 6,
+            "part": "whole",
+            "name": "右眼",
+            "organs": "白睛／肝膽／肺",
+            "hex": "#a5969d",
+            "hsv": {
+              "hue": 288.5,
+              "saturation": 0.128,
+              "value": 0.666,
+              "red_ratio": 0.028,
+              "yellow_ratio": 0.0,
+              "green_ratio": 0.0,
+              "white_ratio": 0.34,
+              "pale_ratio": 0.761,
+              "dark_ratio": 0.018,
+              "gray_ratio": 0.06,
+              "purple_ratio": 0.006,
+              "r": 165.0,
+              "g": 150.1,
+              "b": 157.0
+            },
+            "lab": {
+              "L": 70.5,
+              "a": 5.7,
+              "b": -10.3,
+              "L_median": 66.3,
+              "a_median": 7.0,
+              "b_median": -4.0
+            },
+            "bias": "濕氣",
+            "meaning": "白睛晦黃 → 肝膽脾胃濕",
+            "reading": "濕氣 → 白睛晦黃 → 肝膽脾胃濕",
+            "delta_e": null,
+            "health_score": 5
+          },
+          {
+            "cell_id": 7,
+            "part": "whole",
+            "name": "左頰",
+            "organs": "顴／小腸／大腸",
+            "hex": "#ac989c",
+            "hsv": {
+              "hue": 314.0,
+              "saturation": 0.131,
+              "value": 0.682,
+              "red_ratio": 0.0,
+              "yellow_ratio": 0.0,
+              "green_ratio": 0.0,
+              "white_ratio": 0.411,
+              "pale_ratio": 0.803,
+              "dark_ratio": 0.0,
+              "gray_ratio": 0.042,
+              "purple_ratio": 0.0,
+              "r": 171.8,
+              "g": 151.6,
+              "b": 156.4
+            },
+            "lab": {
+              "L": 71.7,
+              "a": 7.3,
+              "b": -8.5,
+              "L_median": 65.9,
+              "a_median": 9.0,
+              "b_median": -2.0
+            },
+            "bias": "虛寒",
+            "meaning": "虛寒（血色不足）",
+            "reading": "虛寒 → 虛寒（血色不足）",
+            "delta_e": 29.63,
+            "health_score": 1
+          },
+          {
+            "cell_id": 8,
+            "part": "whole",
+            "name": "含第5格下半",
+            "organs": "肝／膽／脾／胃",
+            "hex": "#b39ba1",
+            "hsv": {
+              "hue": 299.1,
+              "saturation": 0.18,
+              "value": 0.711,
+              "red_ratio": 0.173,
+              "yellow_ratio": 0.0,
+              "green_ratio": 0.0,
+              "white_ratio": 0.588,
+              "pale_ratio": 0.592,
+              "dark_ratio": 0.013,
+              "gray_ratio": 0.0,
+              "purple_ratio": 0.0,
+              "r": 178.5,
+              "g": 154.6,
+              "b": 160.9
+            },
+            "lab": {
+              "L": 72.9,
+              "a": 9.3,
+              "b": -8.3,
+              "L_median": 72.9,
+              "a_median": 9.0,
+              "b_median": -3.0
+            },
+            "bias": "虛寒",
+            "meaning": "上左膽虛寒；上中肝虛寒；上右膽虛寒；下左胃接近基本色；下中脾接近基本色；下右胃接近基本色",
+            "reading": "虛寒 → 上左膽虛寒；上中肝虛寒；上右膽虛寒；下左胃接近基本色；下中脾接近基本色；下右胃接近基本色",
+            "delta_e": null,
+            "health_score": 1
+          },
+          {
+            "cell_id": 9,
+            "part": "whole",
+            "name": "右頰",
+            "organs": "顴／小腸／大腸",
+            "hex": "#b2a0a6",
+            "hsv": {
+              "hue": 307.4,
+              "saturation": 0.115,
+              "value": 0.707,
+              "red_ratio": 0.009,
+              "yellow_ratio": 0.0,
+              "green_ratio": 0.0,
+              "white_ratio": 0.445,
+              "pale_ratio": 0.839,
+              "dark_ratio": 0.0,
+              "gray_ratio": 0.024,
+              "purple_ratio": 0.0,
+              "r": 177.7,
+              "g": 160.1,
+              "b": 166.1
+            },
+            "lab": {
+              "L": 74.7,
+              "a": 6.4,
+              "b": -9.5,
+              "L_median": 67.1,
+              "a_median": 8.0,
+              "b_median": -3.0
+            },
+            "bias": "虛寒",
+            "meaning": "虛寒（血色不足）",
+            "reading": "虛寒 → 虛寒（血色不足）",
+            "delta_e": 31.55,
+            "health_score": 1
+          },
+          {
+            "cell_id": 10,
+            "part": "whole",
+            "name": "左下頜",
+            "organs": "腎",
+            "hex": "#775f5b",
+            "hsv": {
+              "hue": 193.9,
+              "saturation": 0.233,
+              "value": 0.468,
+              "red_ratio": 0.265,
+              "yellow_ratio": 0.0,
+              "green_ratio": 0.0,
+              "white_ratio": 0.012,
+              "pale_ratio": 0.253,
+              "dark_ratio": 0.1,
+              "gray_ratio": 0.292,
+              "purple_ratio": 0.0,
+              "r": 118.8,
+              "g": 95.0,
+              "b": 91.2
+            },
+            "lab": {
+              "L": 49.5,
+              "a": 8.5,
+              "b": -3.0,
+              "L_median": 39.2,
+              "a_median": 10.0,
+              "b_median": 3.0
+            },
+            "bias": "虛寒",
+            "meaning": "虛寒（血色不足）",
+            "reading": "虛寒 → 虛寒（血色不足）",
+            "delta_e": 27.93,
+            "health_score": 1
+          },
+          {
+            "cell_id": 12,
+            "part": "whole",
+            "name": "唇",
+            "organs": "脾",
+            "hex": "#7a4f5b",
+            "hsv": {
+              "hue": 299.4,
+              "saturation": 0.362,
+              "value": 0.479,
+              "red_ratio": 0.428,
+              "yellow_ratio": 0.0,
+              "green_ratio": 0.0,
+              "white_ratio": 0.014,
+              "pale_ratio": 0.068,
+              "dark_ratio": 0.0,
+              "gray_ratio": 0.02,
+              "purple_ratio": 0.0,
+              "r": 122.1,
+              "g": 79.3,
+              "b": 90.6
+            },
+            "lab": {
+              "L": 38.8,
+              "a": 19.8,
+              "b": 1.4,
+              "L_median": 36.5,
+              "a_median": 19.0,
+              "b_median": 2.0
+            },
+            "bias": "接近基本色",
+            "meaning": "未見明顯偏色",
+            "reading": "接近基本色 → 未見明顯偏色",
+            "delta_e": 33.01,
+            "health_score": 1
+          },
+          {
+            "cell_id": 11,
+            "part": "whole",
+            "name": "右下頜",
+            "organs": "腎",
+            "hex": "#8e7979",
+            "hsv": {
+              "hue": 269.4,
+              "saturation": 0.168,
+              "value": 0.56,
+              "red_ratio": 0.054,
+              "yellow_ratio": 0.0,
+              "green_ratio": 0.0,
+              "white_ratio": 0.018,
+              "pale_ratio": 0.542,
+              "dark_ratio": 0.011,
+              "gray_ratio": 0.176,
+              "purple_ratio": 0.001,
+              "r": 142.5,
+              "g": 121.1,
+              "b": 121.0
+            },
+            "lab": {
+              "L": 59.9,
+              "a": 7.5,
+              "b": -5.6,
+              "L_median": 54.5,
+              "a_median": 9.0,
+              "b_median": 0.0
+            },
+            "bias": "虛寒",
+            "meaning": "虛寒（血色不足）",
+            "reading": "虛寒 → 虛寒（血色不足）",
+            "delta_e": 26.5,
+            "health_score": 1
+          },
+          {
+            "cell_id": 0,
+            "part": "complexion",
+            "name": "基本色",
+            "organs": "1,2,3,5,7,8,9,10,11",
+            "hex": "#aa999e",
+            "hsv": {
+              "hue": 278.1,
+              "saturation": 0.167,
+              "value": 0.682,
+              "red_ratio": 0.122,
+              "yellow_ratio": 0.0,
+              "green_ratio": 0.0,
+              "white_ratio": 0.443,
+              "pale_ratio": 0.56,
+              "dark_ratio": 0.013,
+              "gray_ratio": 0.044,
+              "purple_ratio": 0.001,
+              "r": 169.0,
+              "g": 149.6,
+              "b": 155.7
+            },
+            "lab": {
+              "L": 70.6,
+              "a": 7.6,
+              "b": -9.0,
+              "L_median": 64.0,
+              "a_median": 9.2,
+              "b_median": -2.8
+            },
+            "bias": "基本色",
+            "meaning": "臉色基準",
+            "reading": "臉色基準"
+          }
+        ],
+        "marks": [
+          {
+            "organ": "heart",
+            "pattern": "虛證",
+            "weight": 1.6
+          },
+          {
+            "organ": "heart",
+            "pattern": "寒證",
+            "weight": 1.8
+          },
+          {
+            "organ": "lung",
+            "pattern": "虛證",
+            "weight": 1.6
+          },
+          {
+            "organ": "lung",
+            "pattern": "寒證",
+            "weight": 1.8
+          },
+          {
+            "organ": "liver",
+            "pattern": "實證",
+            "weight": 1.5
+          },
+          {
+            "organ": "gallbladder",
+            "pattern": "實證",
+            "weight": 1.5
+          },
+          {
+            "organ": "spleen",
+            "pattern": "實證",
+            "weight": 1.5
+          },
+          {
+            "organ": "small_intestine",
+            "pattern": "虛證",
+            "weight": 1.6
+          },
+          {
+            "organ": "small_intestine",
+            "pattern": "寒證",
+            "weight": 1.8
+          },
+          {
+            "organ": "large_intestine",
+            "pattern": "虛證",
+            "weight": 1.6
+          },
+          {
+            "organ": "large_intestine",
+            "pattern": "寒證",
+            "weight": 1.8
+          },
+          {
+            "organ": "kidney",
+            "pattern": "虛證",
+            "weight": 1.8
+          },
+          {
+            "organ": "kidney",
+            "pattern": "寒證",
+            "weight": 1.6
+          }
+        ],
+        "flags": [
+          {
+            "id": "spleen_kidney_yang",
+            "cells": [
+              10,
+              11
+            ],
+            "pattern": "虛寒",
+            "text": "下頜枯白 → 脾腎陽虛"
+          },
+          {
+            "id": "eye_damp_yellow",
+            "cells": [
+              4,
+              6
+            ],
+            "subregion": "sclera",
+            "pattern": "濕氣",
+            "text": "白睛晦黃 → 肝膽脾胃濕"
+          }
+        ],
+        "organ_overlays": {
+          "heart": "weak-cold.png",
+          "lung": "weak-cold.png",
+          "liver": "mositure.png",
+          "gallbladder": "mositure.png",
+          "spleen": "mositure.png",
+          "small_intestine": "weak-cold.png",
+          "large_intestine": "weak-cold.png",
+          "kidney": "weak-cold.png"
+        },
+        "complexion": {
+          "hex": "#aa999e",
+          "hsv": {
+            "hue": 278.1,
+            "saturation": 0.167,
+            "value": 0.682,
+            "red_ratio": 0.122,
+            "yellow_ratio": 0.0,
+            "green_ratio": 0.0,
+            "white_ratio": 0.443,
+            "pale_ratio": 0.56,
+            "dark_ratio": 0.013,
+            "gray_ratio": 0.044,
+            "purple_ratio": 0.001,
+            "r": 169.0,
+            "g": 149.6,
+            "b": 155.7
+          },
+          "lab": {
+            "L": 70.6,
+            "a": 7.6,
+            "b": -9.0,
+            "L_median": 64.0,
+            "a_median": 9.2,
+            "b_median": -2.8
+          },
+          "S": 0.167,
+          "baseline_lab": {
+            "L": 65.9,
+            "a": 9.8,
+            "b": -8.3,
+            "L_median": 65.9,
+            "a_median": 9.8,
+            "b_median": -8.3
+          },
+          "bias": "實寒",
+          "pattern": "實寒",
+          "interpretation": "全臉實寒",
+          "included_cells": [
+            1,
+            2,
+            3,
+            5,
+            7,
+            8,
+            9,
+            10,
+            11
+          ],
+          "excluded_cells": [
+            4,
+            6
+          ],
+          "baseline_source": "personal_stored",
+          "teaching_normal": {
+            "L": 65.0,
+            "a_star": 12.0,
+            "b_star": 20.0,
+            "hex": "#E2AC8A",
+            "look": "紅黃隱隱，明潤含蓄",
+            "classes": [
+              {
+                "id": "normal",
+                "label": "正常",
+                "hex": "#E2AC8A",
+                "centroid": {
+                  "L": 65.0,
+                  "a_star": 12.0,
+                  "b_star": 20.0
+                }
+              },
+              {
+                "id": "damp_heat",
+                "label": "濕熱",
+                "hex": "#CFA060",
+                "centroid": {
+                  "L": 58.5,
+                  "a_star": 16.0,
+                  "b_star": 29.0
+                }
+              },
+              {
+                "id": "phlegm_damp",
+                "label": "寒濕",
+                "hex": "#A8906F",
+                "centroid": {
+                  "L": 54.0,
+                  "a_star": 8.0,
+                  "b_star": 24.0
+                }
+              },
+              {
+                "id": "excess_heat",
+                "label": "實熱",
+                "hex": "#C87058",
+                "centroid": {
+                  "L": 57.5,
+                  "a_star": 21.5,
+                  "b_star": 20.0
+                }
+              },
+              {
+                "id": "vacuity_heat",
+                "label": "虛熱",
+                "hex": "#EAB09E",
+                "centroid": {
+                  "L": 65.5,
+                  "a_star": 18.0,
+                  "b_star": 16.5
+                }
+              },
+              {
+                "id": "excess_cold",
+                "label": "實寒",
+                "hex": "#A2938A",
+                "centroid": {
+                  "L": 50.0,
+                  "a_star": 5.0,
+                  "b_star": 10.0
+                }
+              },
+              {
+                "id": "vacuity_cold",
+                "label": "虛寒",
+                "hex": "#F2D1BD",
+                "centroid": {
+                  "L": 76.0,
+                  "a_star": 6.0,
+                  "b_star": 14.0
+                }
+              }
+            ]
+          },
+          "thresholds": {
+            "shi_re_dL": -1.5,
+            "shi_re_da": 6.0,
+            "xu_re_dL_min": -1.0,
+            "xu_re_da_min": 3.5,
+            "xu_re_da_max": 6.0,
+            "shi_han_dL": -5.0,
+            "shi_han_db": -4.0,
+            "shi_han_da": -3.0,
+            "xu_han_dL": 6.0,
+            "xu_han_da": -3.0,
+            "xu_han_db": -2.0,
+            "damp_dL": -2.5,
+            "damp_db": 5.0,
+            "damp_dS": -0.04,
+            "damp_uneven": 6.0,
+            "sclera_heat_da": 6.0,
+            "sclera_red_s": 0.32,
+            "bloodshot_min": 0.025,
+            "bloodshot_max": 0.42,
+            "sclera_damp_db": 5.0,
+            "sclera_damp_dL": -2.5,
+            "sclera_vacuity_dL": 8.0,
+            "sclera_a_abs": 4.0,
+            "sclera_b_abs": 5.0,
+            "canthus_heat_da": 7.0,
+            "canthus_heat_s": 0.35,
+            "canthus_vacuity_da": -4.0,
+            "canthus_vacuity_dL": 4.0,
+            "canthus_a_low": 8.0,
+            "lid_damp_db": 5.0,
+            "lid_damp_dL": -2.5,
+            "inner_lid_dL": 6.0,
+            "inner_lid_da": -4.0,
+            "inner_lid_a_low": 8.0,
+            "eye_min_pixels": 8,
+            "_online_delta_e_adj": -0.08412917759246522,
+            "_online_applied": true
+          }
+        },
+        "color_health": {
+          "formula": "規格內（ΔE≤3）10→8；超出規格 7→4；嚴重門開啟且 ΔE≳0.65·ref 才 3→1；特殊疾病僅對應臟腑可留在 1–3，其餘地板 4；1 分須四模態同意。8–10 健康。",
+          "mode": "ref",
+          "ref": 20.0,
+          "severe_gate": true,
+          "d_min": 6.86,
+          "d_max": 43.46,
+          "tiny": 1.0,
+          "n_blocks": 17,
+          "organ_scores": {
+            "heart_score": 1,
+            "lung_score": 1,
+            "liver_score": 1,
+            "gallbladder_score": 1,
+            "small_intestine_score": 1,
+            "large_intestine_score": 1,
+            "stomach_score": 1,
+            "spleen_score": 1,
+            "kidney_score": 1
+          },
+          "organ_patterns": {
+            "heart": "虛證寒證",
+            "lung": "虛證寒證",
+            "liver": "虛證寒證",
+            "gallbladder": "虛證寒證",
+            "small_intestine": "虛證寒證",
+            "large_intestine": "虛證寒證",
+            "stomach": "實證寒證",
+            "spleen": "實證寒證",
+            "kidney": "實證寒證"
+          },
+          "blocks": [
+            {
+              "label": "face-1",
+              "organs": [],
+              "delta_e": 37.49,
+              "health_score": 1,
+              "class_label": "虛寒",
+              "api_pattern": "虛證寒證"
+            },
+            {
+              "label": "face-2",
+              "organs": [
+                "heart",
+                "lung"
+              ],
+              "delta_e": 43.46,
+              "health_score": 1,
+              "class_label": "虛寒",
+              "api_pattern": "虛證寒證"
+            },
+            {
+              "label": "face-3",
+              "organs": [],
+              "delta_e": 38.98,
+              "health_score": 1,
+              "class_label": "虛寒",
+              "api_pattern": "虛證寒證"
+            },
+            {
+              "label": "face-4-sclera",
+              "organs": [
+                "lung",
+                "liver",
+                "gallbladder"
+              ],
+              "delta_e": 6.86,
+              "health_score": 6,
+              "class_label": "濕氣",
+              "api_pattern": "濕氣"
+            },
+            {
+              "label": "face-5",
+              "organs": [
+                "heart"
+              ],
+              "delta_e": 25.88,
+              "health_score": 1,
+              "class_label": "實寒",
+              "api_pattern": "實證寒證"
+            },
+            {
+              "label": "face-6-sclera",
+              "organs": [
+                "lung",
+                "liver",
+                "gallbladder"
+              ],
+              "delta_e": 8.41,
+              "health_score": 5,
+              "class_label": "濕氣",
+              "api_pattern": "濕氣"
+            },
+            {
+              "label": "face-7",
+              "organs": [
+                "small_intestine",
+                "large_intestine"
+              ],
+              "delta_e": 29.63,
+              "health_score": 1,
+              "class_label": "虛寒",
+              "api_pattern": "虛證寒證"
+            },
+            {
+              "label": "face-8-gallbladder_left",
+              "organs": [
+                "gallbladder"
+              ],
+              "delta_e": 22.88,
+              "health_score": 1,
+              "class_label": "虛寒",
+              "api_pattern": "虛證寒證"
+            },
+            {
+              "label": "face-8-liver",
+              "organs": [
+                "liver"
+              ],
+              "delta_e": 31.88,
+              "health_score": 1,
+              "class_label": "虛寒",
+              "api_pattern": "虛證寒證"
+            },
+            {
+              "label": "face-8-gallbladder_right",
+              "organs": [
+                "gallbladder"
+              ],
+              "delta_e": 28.92,
+              "health_score": 1,
+              "class_label": "虛寒",
+              "api_pattern": "虛證寒證"
+            },
+            {
+              "label": "face-8-stomach_left",
+              "organs": [
+                "stomach"
+              ],
+              "delta_e": 23.01,
+              "health_score": 1,
+              "class_label": "實寒",
+              "api_pattern": "實證寒證"
+            },
+            {
+              "label": "face-8-spleen",
+              "organs": [
+                "spleen"
+              ],
+              "delta_e": 23.75,
+              "health_score": 1,
+              "class_label": "實寒",
+              "api_pattern": "實證寒證"
+            },
+            {
+              "label": "face-8-stomach_right",
+              "organs": [
+                "stomach"
+              ],
+              "delta_e": 23.39,
+              "health_score": 1,
+              "class_label": "實寒",
+              "api_pattern": "實證寒證"
+            },
+            {
+              "label": "face-9",
+              "organs": [
+                "small_intestine",
+                "large_intestine"
+              ],
+              "delta_e": 31.55,
+              "health_score": 1,
+              "class_label": "虛寒",
+              "api_pattern": "虛證寒證"
+            },
+            {
+              "label": "face-10",
+              "organs": [
+                "kidney"
+              ],
+              "delta_e": 27.93,
+              "health_score": 1,
+              "class_label": "實寒",
+              "api_pattern": "實證寒證"
+            },
+            {
+              "label": "face-12",
+              "organs": [
+                "spleen"
+              ],
+              "delta_e": 33.01,
+              "health_score": 1,
+              "class_label": "實寒",
+              "api_pattern": "實證寒證"
+            },
+            {
+              "label": "face-11",
+              "organs": [
+                "kidney"
+              ],
+              "delta_e": 26.5,
+              "health_score": 1,
+              "class_label": "實寒",
+              "api_pattern": "實證寒證"
+            }
+          ]
+        },
+        "disclaimer": "教學示範，非中醫診斷",
+        "online_calib": {
+          "thresh_applied": true,
+          "n": 128
+        }
+      },
+      "region_colors": {
+        "face_color": "基本色"
+      },
+      "color_label": "實寒",
+      "dominant_color": "#aa999e",
+      "color_temperature_k": 4188,
+      "cct_raw": 4294.0,
+      "brightness": 0.3157,
+      "brightness_raw": null
+    },
+    {
+      "shot_type": "tongue",
+      "tongue_grid": {
+        "zones": 5,
+        "sixth": "coating_overlay",
+        "sixth_note": "使用者列上中下左右五塊；第六層為全舌舌苔疊加（非再切一塊空間）。中區不拆中上／中下。",
+        "orientation": "tip_at_bottom_root_at_top",
+        "layout": [
+          {
+            "id": "top",
+            "label": "上",
+            "organs": "腎",
+            "anatomy": "舌根",
+            "left": 0.02,
+            "top": 0.08,
+            "right": 0.98,
+            "bottom": 0.36
+          },
+          {
+            "id": "center",
+            "label": "中",
+            "organs": "脾胃",
+            "anatomy": "舌中",
+            "left": 0.28,
+            "top": 0.36,
+            "right": 0.72,
+            "bottom": 0.64
+          },
+          {
+            "id": "bottom",
+            "label": "下",
+            "organs": "心肺",
+            "anatomy": "舌尖",
+            "left": 0.22,
+            "top": 0.64,
+            "right": 0.78,
+            "bottom": 0.92
+          },
+          {
+            "id": "left",
+            "label": "左",
+            "organs": "肝膽",
+            "anatomy": "舌左邊",
+            "left": 0.02,
+            "top": 0.36,
+            "right": 0.28,
+            "bottom": 0.64
+          },
+          {
+            "id": "right",
+            "label": "右",
+            "organs": "肝膽",
+            "anatomy": "舌右邊",
+            "left": 0.72,
+            "top": 0.36,
+            "right": 0.98,
+            "bottom": 0.64
+          }
+        ],
+        "cells": [
+          {
+            "id": "top",
+            "label": "上",
+            "organs": "腎",
+            "anatomy": "舌根",
+            "left": 0.02,
+            "top": 0.08,
+            "right": 0.98,
+            "bottom": 0.36,
+            "hex": "#604f66",
+            "hsv": {
+              "hue": 284.6,
+              "saturation": 0.239,
+              "value": 0.403,
+              "red_ratio": 0.0,
+              "yellow_ratio": 0.0,
+              "green_ratio": 0.0,
+              "white_ratio": 0.0,
+              "pale_ratio": 0.025,
+              "dark_ratio": 0.023,
+              "gray_ratio": 0.483,
+              "purple_ratio": 0.793,
+              "r": 96.0,
+              "g": 78.7,
+              "b": 102.0
+            },
+            "lab": {
+              "L": 35.8,
+              "a": 11.1,
+              "b": -10.8,
+              "L_median": 34.5,
+              "a_median": 11.0,
+              "b_median": -11.0
+            },
+            "lab_text": "",
+            "body": {
+              "hex": "#604f66",
+              "hsv": {
+                "hue": 284.6,
+                "saturation": 0.239,
+                "value": 0.403,
+                "red_ratio": 0.0,
+                "yellow_ratio": 0.0,
+                "green_ratio": 0.0,
+                "white_ratio": 0.0,
+                "pale_ratio": 0.025,
+                "dark_ratio": 0.023,
+                "gray_ratio": 0.483,
+                "purple_ratio": 0.793,
+                "r": 96.0,
+                "g": 78.7,
+                "b": 102.0
+              },
+              "lab": {
+                "L": 35.8,
+                "a": 11.1,
+                "b": -10.8,
+                "L_median": 34.5,
+                "a_median": 11.0,
+                "b_median": -11.0
+              },
+              "S": 0.239,
+              "pixel_count": 4765,
+              "delta_e": 30.93,
+              "health_score": 1
+            },
+            "coat": {
+              "hex": "#a494b0",
+              "hsv": {
+                "hue": 275.0,
+                "saturation": 0.165,
+                "value": 0.692,
+                "red_ratio": 0.0,
+                "yellow_ratio": 0.0,
+                "green_ratio": 0.0,
+                "white_ratio": 0.388,
+                "pale_ratio": 0.988,
+                "dark_ratio": 0.0,
+                "gray_ratio": 0.0,
+                "purple_ratio": 0.203,
+                "r": 163.5,
+                "g": 147.6,
+                "b": 175.8
+              },
+              "lab": {
+                "L": 63.2,
+                "a": 10.2,
+                "b": -12.5,
+                "L_median": 63.1,
+                "a_median": 11.0,
+                "b_median": -13.0
+              },
+              "S": 0.165,
+              "pixel_count": 320,
+              "delta_e": 22.47,
+              "health_score": 1
+            },
+            "body_ratio": 0.937,
+            "coat_ratio": 0.063,
+            "bias": "接近周圍",
+            "meaning": "舌根未見剝苔或厚白苔",
+            "reading": "接近周圍 → 舌根未見剝苔或厚白苔",
+            "interpretation": "舌根未見剝苔或厚白苔",
+            "delta_e": 30.93,
+            "health_score": 1,
+            "coat_delta_e": 22.47,
+            "coat_health_score": 1
+          },
+          {
+            "id": "center",
+            "label": "中",
+            "organs": "脾胃",
+            "anatomy": "舌中",
+            "left": 0.28,
+            "top": 0.36,
+            "right": 0.72,
+            "bottom": 0.64,
+            "hex": "#835e7b",
+            "hsv": {
+              "hue": 312.4,
+              "saturation": 0.284,
+              "value": 0.513,
+              "red_ratio": 0.0,
+              "yellow_ratio": 0.0,
+              "green_ratio": 0.0,
+              "white_ratio": 0.0,
+              "pale_ratio": 0.115,
+              "dark_ratio": 0.0,
+              "gray_ratio": 0.006,
+              "purple_ratio": 0.359,
+              "r": 130.5,
+              "g": 94.2,
+              "b": 122.7
+            },
+            "lab": {
+              "L": 44.5,
+              "a": 19.0,
+              "b": -10.0,
+              "L_median": 43.9,
+              "a_median": 19.0,
+              "b_median": -10.0
+            },
+            "lab_text": "",
+            "body": {
+              "hex": "#835e7b",
+              "hsv": {
+                "hue": 312.4,
+                "saturation": 0.284,
+                "value": 0.513,
+                "red_ratio": 0.0,
+                "yellow_ratio": 0.0,
+                "green_ratio": 0.0,
+                "white_ratio": 0.0,
+                "pale_ratio": 0.115,
+                "dark_ratio": 0.0,
+                "gray_ratio": 0.006,
+                "purple_ratio": 0.359,
+                "r": 130.5,
+                "g": 94.2,
+                "b": 122.7
+              },
+              "lab": {
+                "L": 44.5,
+                "a": 19.0,
+                "b": -10.0,
+                "L_median": 43.9,
+                "a_median": 19.0,
+                "b_median": -10.0
+              },
+              "S": 0.284,
+              "pixel_count": 962,
+              "delta_e": 23.89,
+              "health_score": 1
+            },
+            "coat": {
+              "hex": "#bdadcb",
+              "hsv": {
+                "hue": 271.5,
+                "saturation": 0.159,
+                "value": 0.799,
+                "red_ratio": 0.0,
+                "yellow_ratio": 0.0,
+                "green_ratio": 0.0,
+                "white_ratio": 0.68,
+                "pale_ratio": 0.774,
+                "dark_ratio": 0.0,
+                "gray_ratio": 0.0,
+                "purple_ratio": 0.115,
+                "r": 188.9,
+                "g": 172.7,
+                "b": 203.0
+              },
+              "lab": {
+                "L": 72.7,
+                "a": 10.4,
+                "b": -13.2,
+                "L_median": 72.2,
+                "a_median": 11.0,
+                "b_median": -13.0
+              },
+              "S": 0.159,
+              "pixel_count": 1333,
+              "delta_e": 22.31,
+              "health_score": 1
+            },
+            "body_ratio": 0.419,
+            "coat_ratio": 0.581,
+            "bias": "中性",
+            "meaning": "舌質未見明顯紅白偏色",
+            "reading": "中性 → 舌質未見明顯紅白偏色",
+            "interpretation": "中（脾胃）舌質中性 → 舌質未見明顯紅白偏色",
+            "delta_e": 23.89,
+            "health_score": 1,
+            "coat_delta_e": 22.31,
+            "coat_health_score": 1
+          },
+          {
+            "id": "bottom",
+            "label": "下",
+            "organs": "心肺",
+            "anatomy": "舌尖",
+            "left": 0.22,
+            "top": 0.64,
+            "right": 0.78,
+            "bottom": 0.92,
+            "hex": "#c48db3",
+            "hsv": {
+              "hue": 315.7,
+              "saturation": 0.286,
+              "value": 0.77,
+              "red_ratio": 0.001,
+              "yellow_ratio": 0.0,
+              "green_ratio": 0.0,
+              "white_ratio": 0.04,
+              "pale_ratio": 0.2,
+              "dark_ratio": 0.0,
+              "gray_ratio": 0.0,
+              "purple_ratio": 0.232,
+              "r": 195.9,
+              "g": 141.0,
+              "b": 179.5
+            },
+            "lab": {
+              "L": 65.1,
+              "a": 26.1,
+              "b": -11.4,
+              "L_median": 65.5,
+              "a_median": 25.0,
+              "b_median": -12.0
+            },
+            "lab_text": "",
+            "body": {
+              "hex": "#c48db3",
+              "hsv": {
+                "hue": 315.7,
+                "saturation": 0.286,
+                "value": 0.77,
+                "red_ratio": 0.001,
+                "yellow_ratio": 0.0,
+                "green_ratio": 0.0,
+                "white_ratio": 0.04,
+                "pale_ratio": 0.2,
+                "dark_ratio": 0.0,
+                "gray_ratio": 0.0,
+                "purple_ratio": 0.232,
+                "r": 195.9,
+                "g": 141.0,
+                "b": 179.5
+              },
+              "lab": {
+                "L": 65.1,
+                "a": 26.1,
+                "b": -11.4,
+                "L_median": 65.5,
+                "a_median": 25.0,
+                "b_median": -12.0
+              },
+              "S": 0.286,
+              "pixel_count": 1408,
+              "delta_e": 26.5,
+              "health_score": 1
+            },
+            "coat": {
+              "hex": "#ccb6d8",
+              "hsv": {
+                "hue": 278.6,
+                "saturation": 0.164,
+                "value": 0.849,
+                "red_ratio": 0.0,
+                "yellow_ratio": 0.0,
+                "green_ratio": 0.0,
+                "white_ratio": 0.778,
+                "pale_ratio": 0.703,
+                "dark_ratio": 0.0,
+                "gray_ratio": 0.0,
+                "purple_ratio": 0.17,
+                "r": 204.2,
+                "g": 181.9,
+                "b": 215.6
+              },
+              "lab": {
+                "L": 76.7,
+                "a": 12.9,
+                "b": -13.9,
+                "L_median": 76.5,
+                "a_median": 13.0,
+                "b_median": -14.0
+              },
+              "S": 0.164,
+              "pixel_count": 1607,
+              "delta_e": 24.59,
+              "health_score": 1
+            },
+            "body_ratio": 0.467,
+            "coat_ratio": 0.533,
+            "bias": "偏紅",
+            "meaning": "心火盛（實熱）",
+            "reading": "偏紅 → 心火盛（實熱）",
+            "interpretation": "舌尖偏紅，點刺 → 心火盛（實熱）",
+            "delta_e": 26.5,
+            "health_score": 1,
+            "coat_delta_e": 24.59,
+            "coat_health_score": 1
+          },
+          {
+            "id": "left",
+            "label": "左",
+            "organs": "肝膽",
+            "anatomy": "舌左邊",
+            "left": 0.02,
+            "top": 0.36,
+            "right": 0.28,
+            "bottom": 0.64,
+            "hex": "#987d9d",
+            "hsv": {
+              "hue": 288.3,
+              "saturation": 0.209,
+              "value": 0.624,
+              "red_ratio": 0.0,
+              "yellow_ratio": 0.0,
+              "green_ratio": 0.0,
+              "white_ratio": 0.011,
+              "pale_ratio": 0.663,
+              "dark_ratio": 0.0,
+              "gray_ratio": 0.0,
+              "purple_ratio": 0.784,
+              "r": 151.9,
+              "g": 125.4,
+              "b": 156.9
+            },
+            "lab": {
+              "L": 55.8,
+              "a": 14.8,
+              "b": -12.9,
+              "L_median": 53.3,
+              "a_median": 13.0,
+              "b_median": -13.0
+            },
+            "lab_text": "",
+            "body": {
+              "hex": "#987d9d",
+              "hsv": {
+                "hue": 288.3,
+                "saturation": 0.209,
+                "value": 0.624,
+                "red_ratio": 0.0,
+                "yellow_ratio": 0.0,
+                "green_ratio": 0.0,
+                "white_ratio": 0.011,
+                "pale_ratio": 0.663,
+                "dark_ratio": 0.0,
+                "gray_ratio": 0.0,
+                "purple_ratio": 0.784,
+                "r": 151.9,
+                "g": 125.4,
+                "b": 156.9
+              },
+              "lab": {
+                "L": 55.8,
+                "a": 14.8,
+                "b": -12.9,
+                "L_median": 53.3,
+                "a_median": 13.0,
+                "b_median": -13.0
+              },
+              "S": 0.209,
+              "pixel_count": 264,
+              "delta_e": 26.34,
+              "health_score": 1
+            },
+            "coat": {
+              "hex": "#b8a9c6",
+              "hsv": {
+                "hue": 272.6,
+                "saturation": 0.149,
+                "value": 0.777,
+                "red_ratio": 0.0,
+                "yellow_ratio": 0.0,
+                "green_ratio": 0.0,
+                "white_ratio": 0.643,
+                "pale_ratio": 0.833,
+                "dark_ratio": 0.0,
+                "gray_ratio": 0.0,
+                "purple_ratio": 0.054,
+                "r": 184.5,
+                "g": 169.3,
+                "b": 197.7
+              },
+              "lab": {
+                "L": 71.2,
+                "a": 9.7,
+                "b": -12.4,
+                "L_median": 73.3,
+                "a_median": 10.0,
+                "b_median": -12.0
+              },
+              "S": 0.149,
+              "pixel_count": 1131,
+              "delta_e": 21.26,
+              "health_score": 2
+            },
+            "body_ratio": 0.189,
+            "coat_ratio": 0.811,
+            "bias": "邊淡白",
+            "meaning": "肝血虛",
+            "reading": "邊淡白 → 肝血虛",
+            "interpretation": "舌邊淡白 → 肝血虛",
+            "delta_e": 26.34,
+            "health_score": 1,
+            "coat_delta_e": 21.26,
+            "coat_health_score": 2
+          },
+          {
+            "id": "right",
+            "label": "右",
+            "organs": "肝膽",
+            "anatomy": "舌右邊",
+            "left": 0.72,
+            "top": 0.36,
+            "right": 0.98,
+            "bottom": 0.64,
+            "hex": "#b58eb0",
+            "hsv": {
+              "hue": 305.7,
+              "saturation": 0.221,
+              "value": 0.716,
+              "red_ratio": 0.0,
+              "yellow_ratio": 0.0,
+              "green_ratio": 0.0,
+              "white_ratio": 0.006,
+              "pale_ratio": 0.509,
+              "dark_ratio": 0.0,
+              "gray_ratio": 0.0,
+              "purple_ratio": 0.509,
+              "r": 181.2,
+              "g": 141.8,
+              "b": 176.3
+            },
+            "lab": {
+              "L": 63.5,
+              "a": 19.7,
+              "b": -12.1,
+              "L_median": 65.5,
+              "a_median": 20.0,
+              "b_median": -12.0
+            },
+            "lab_text": "",
+            "body": {
+              "hex": "#b58eb0",
+              "hsv": {
+                "hue": 305.7,
+                "saturation": 0.221,
+                "value": 0.716,
+                "red_ratio": 0.0,
+                "yellow_ratio": 0.0,
+                "green_ratio": 0.0,
+                "white_ratio": 0.006,
+                "pale_ratio": 0.509,
+                "dark_ratio": 0.0,
+                "gray_ratio": 0.0,
+                "purple_ratio": 0.509,
+                "r": 181.2,
+                "g": 141.8,
+                "b": 176.3
+              },
+              "lab": {
+                "L": 63.5,
+                "a": 19.7,
+                "b": -12.1,
+                "L_median": 65.5,
+                "a_median": 20.0,
+                "b_median": -12.0
+              },
+              "S": 0.221,
+              "pixel_count": 173,
+              "delta_e": 26.54,
+              "health_score": 1
+            },
+            "coat": {
+              "hex": "#b9a7c8",
+              "hsv": {
+                "hue": 272.5,
+                "saturation": 0.165,
+                "value": 0.784,
+                "red_ratio": 0.0,
+                "yellow_ratio": 0.0,
+                "green_ratio": 0.0,
+                "white_ratio": 0.758,
+                "pale_ratio": 0.984,
+                "dark_ratio": 0.0,
+                "gray_ratio": 0.0,
+                "purple_ratio": 0.177,
+                "r": 184.6,
+                "g": 167.0,
+                "b": 199.6
+              },
+              "lab": {
+                "L": 70.8,
+                "a": 11.3,
+                "b": -14.2,
+                "L_median": 71.0,
+                "a_median": 11.0,
+                "b_median": -14.0
+              },
+              "S": 0.165,
+              "pixel_count": 1222,
+              "delta_e": 23.41,
+              "health_score": 1
+            },
+            "body_ratio": 0.124,
+            "coat_ratio": 0.876,
+            "bias": "偏白",
+            "meaning": "虛寒證",
+            "reading": "偏白 → 虛寒證",
+            "interpretation": "右（肝膽）舌質偏白 → 虛寒證",
+            "delta_e": 26.54,
+            "health_score": 1,
+            "coat_delta_e": 23.41,
+            "coat_health_score": 1
+          }
+        ],
+        "coating": {
+          "id": "coating",
+          "label": "舌苔",
+          "organs": "胃／膽／大腸",
+          "layer": 6,
+          "hex": "#c2b1d1",
+          "hsv": {
+            "hue": 270.4,
+            "saturation": 0.16,
+            "value": 0.821,
+            "red_ratio": 0.0,
+            "yellow_ratio": 0.0,
+            "green_ratio": 0.0,
+            "white_ratio": 0.741,
+            "pale_ratio": 0.731,
+            "dark_ratio": 0.0,
+            "gray_ratio": 0.0,
+            "purple_ratio": 0.121,
+            "r": 193.5,
+            "g": 177.1,
+            "b": 208.8
+          },
+          "lab": {
+            "L": 74.4,
+            "a": 10.6,
+            "b": -13.8,
+            "L_median": 74.5,
+            "a_median": 11.0,
+            "b_median": -14.0
+          },
+          "lab_text": "",
+          "S": 0.16,
+          "pixel_count": 2595,
+          "bias": "苔色中性",
+          "meaning": "未見黃／黑灰／少白苔",
+          "reading": "苔色中性 → 未見黃／黑灰／少白苔",
+          "interpretation": "舌苔苔色中性 → 未見黃／黑灰／少白苔",
+          "texture": {
+            "energy": 0.146,
+            "contrast": 1.9,
+            "highlight": 0.003
+          },
+          "box": {
+            "left": 0.24,
+            "top": 0.16,
+            "right": 0.76,
+            "bottom": 0.74
+          },
+          "delta_e": 23.2,
+          "health_score": 1
+        },
+        "measurements": [
+          {
+            "zone_id": "top",
+            "part": "body",
+            "label": "上",
+            "organs": "腎",
+            "hex": "#604f66",
+            "hsv": {
+              "hue": 284.6,
+              "saturation": 0.239,
+              "value": 0.403,
+              "red_ratio": 0.0,
+              "yellow_ratio": 0.0,
+              "green_ratio": 0.0,
+              "white_ratio": 0.0,
+              "pale_ratio": 0.025,
+              "dark_ratio": 0.023,
+              "gray_ratio": 0.483,
+              "purple_ratio": 0.793,
+              "r": 96.0,
+              "g": 78.7,
+              "b": 102.0
+            },
+            "lab": {
+              "L": 35.8,
+              "a": 11.1,
+              "b": -10.8,
+              "L_median": 34.5,
+              "a_median": 11.0,
+              "b_median": -11.0
+            },
+            "bias": "接近周圍",
+            "meaning": "舌根未見剝苔或厚白苔",
+            "reading": "接近周圍 → 舌根未見剝苔或厚白苔",
+            "delta_e": 30.93,
+            "health_score": 1
+          },
+          {
+            "zone_id": "top",
+            "part": "coat",
+            "label": "上",
+            "organs": "腎",
+            "hex": "#a494b0",
+            "hsv": {
+              "hue": 275.0,
+              "saturation": 0.165,
+              "value": 0.692,
+              "red_ratio": 0.0,
+              "yellow_ratio": 0.0,
+              "green_ratio": 0.0,
+              "white_ratio": 0.388,
+              "pale_ratio": 0.988,
+              "dark_ratio": 0.0,
+              "gray_ratio": 0.0,
+              "purple_ratio": 0.203,
+              "r": 163.5,
+              "g": 147.6,
+              "b": 175.8
+            },
+            "lab": {
+              "L": 63.2,
+              "a": 10.2,
+              "b": -12.5,
+              "L_median": 63.1,
+              "a_median": 11.0,
+              "b_median": -13.0
+            },
+            "S": 0.165,
+            "delta_e": 22.47,
+            "health_score": 1
+          },
+          {
+            "zone_id": "center",
+            "part": "body",
+            "label": "中",
+            "organs": "脾胃",
+            "hex": "#835e7b",
+            "hsv": {
+              "hue": 312.4,
+              "saturation": 0.284,
+              "value": 0.513,
+              "red_ratio": 0.0,
+              "yellow_ratio": 0.0,
+              "green_ratio": 0.0,
+              "white_ratio": 0.0,
+              "pale_ratio": 0.115,
+              "dark_ratio": 0.0,
+              "gray_ratio": 0.006,
+              "purple_ratio": 0.359,
+              "r": 130.5,
+              "g": 94.2,
+              "b": 122.7
+            },
+            "lab": {
+              "L": 44.5,
+              "a": 19.0,
+              "b": -10.0,
+              "L_median": 43.9,
+              "a_median": 19.0,
+              "b_median": -10.0
+            },
+            "bias": "中性",
+            "meaning": "舌質未見明顯紅白偏色",
+            "reading": "中性 → 舌質未見明顯紅白偏色",
+            "delta_e": 23.89,
+            "health_score": 1
+          },
+          {
+            "zone_id": "center",
+            "part": "coat",
+            "label": "中",
+            "organs": "脾胃",
+            "hex": "#bdadcb",
+            "hsv": {
+              "hue": 271.5,
+              "saturation": 0.159,
+              "value": 0.799,
+              "red_ratio": 0.0,
+              "yellow_ratio": 0.0,
+              "green_ratio": 0.0,
+              "white_ratio": 0.68,
+              "pale_ratio": 0.774,
+              "dark_ratio": 0.0,
+              "gray_ratio": 0.0,
+              "purple_ratio": 0.115,
+              "r": 188.9,
+              "g": 172.7,
+              "b": 203.0
+            },
+            "lab": {
+              "L": 72.7,
+              "a": 10.4,
+              "b": -13.2,
+              "L_median": 72.2,
+              "a_median": 11.0,
+              "b_median": -13.0
+            },
+            "S": 0.159,
+            "delta_e": 22.31,
+            "health_score": 1
+          },
+          {
+            "zone_id": "bottom",
+            "part": "body",
+            "label": "下",
+            "organs": "心肺",
+            "hex": "#c48db3",
+            "hsv": {
+              "hue": 315.7,
+              "saturation": 0.286,
+              "value": 0.77,
+              "red_ratio": 0.001,
+              "yellow_ratio": 0.0,
+              "green_ratio": 0.0,
+              "white_ratio": 0.04,
+              "pale_ratio": 0.2,
+              "dark_ratio": 0.0,
+              "gray_ratio": 0.0,
+              "purple_ratio": 0.232,
+              "r": 195.9,
+              "g": 141.0,
+              "b": 179.5
+            },
+            "lab": {
+              "L": 65.1,
+              "a": 26.1,
+              "b": -11.4,
+              "L_median": 65.5,
+              "a_median": 25.0,
+              "b_median": -12.0
+            },
+            "bias": "偏紅",
+            "meaning": "心火盛（實熱）",
+            "reading": "偏紅 → 心火盛（實熱）",
+            "delta_e": 26.5,
+            "health_score": 1
+          },
+          {
+            "zone_id": "bottom",
+            "part": "coat",
+            "label": "下",
+            "organs": "心肺",
+            "hex": "#ccb6d8",
+            "hsv": {
+              "hue": 278.6,
+              "saturation": 0.164,
+              "value": 0.849,
+              "red_ratio": 0.0,
+              "yellow_ratio": 0.0,
+              "green_ratio": 0.0,
+              "white_ratio": 0.778,
+              "pale_ratio": 0.703,
+              "dark_ratio": 0.0,
+              "gray_ratio": 0.0,
+              "purple_ratio": 0.17,
+              "r": 204.2,
+              "g": 181.9,
+              "b": 215.6
+            },
+            "lab": {
+              "L": 76.7,
+              "a": 12.9,
+              "b": -13.9,
+              "L_median": 76.5,
+              "a_median": 13.0,
+              "b_median": -14.0
+            },
+            "S": 0.164,
+            "delta_e": 24.59,
+            "health_score": 1
+          },
+          {
+            "zone_id": "left",
+            "part": "body",
+            "label": "左",
+            "organs": "肝膽",
+            "hex": "#987d9d",
+            "hsv": {
+              "hue": 288.3,
+              "saturation": 0.209,
+              "value": 0.624,
+              "red_ratio": 0.0,
+              "yellow_ratio": 0.0,
+              "green_ratio": 0.0,
+              "white_ratio": 0.011,
+              "pale_ratio": 0.663,
+              "dark_ratio": 0.0,
+              "gray_ratio": 0.0,
+              "purple_ratio": 0.784,
+              "r": 151.9,
+              "g": 125.4,
+              "b": 156.9
+            },
+            "lab": {
+              "L": 55.8,
+              "a": 14.8,
+              "b": -12.9,
+              "L_median": 53.3,
+              "a_median": 13.0,
+              "b_median": -13.0
+            },
+            "bias": "邊淡白",
+            "meaning": "肝血虛",
+            "reading": "邊淡白 → 肝血虛",
+            "delta_e": 26.34,
+            "health_score": 1
+          },
+          {
+            "zone_id": "left",
+            "part": "coat",
+            "label": "左",
+            "organs": "肝膽",
+            "hex": "#b8a9c6",
+            "hsv": {
+              "hue": 272.6,
+              "saturation": 0.149,
+              "value": 0.777,
+              "red_ratio": 0.0,
+              "yellow_ratio": 0.0,
+              "green_ratio": 0.0,
+              "white_ratio": 0.643,
+              "pale_ratio": 0.833,
+              "dark_ratio": 0.0,
+              "gray_ratio": 0.0,
+              "purple_ratio": 0.054,
+              "r": 184.5,
+              "g": 169.3,
+              "b": 197.7
+            },
+            "lab": {
+              "L": 71.2,
+              "a": 9.7,
+              "b": -12.4,
+              "L_median": 73.3,
+              "a_median": 10.0,
+              "b_median": -12.0
+            },
+            "S": 0.149,
+            "delta_e": 21.26,
+            "health_score": 2
+          },
+          {
+            "zone_id": "right",
+            "part": "body",
+            "label": "右",
+            "organs": "肝膽",
+            "hex": "#b58eb0",
+            "hsv": {
+              "hue": 305.7,
+              "saturation": 0.221,
+              "value": 0.716,
+              "red_ratio": 0.0,
+              "yellow_ratio": 0.0,
+              "green_ratio": 0.0,
+              "white_ratio": 0.006,
+              "pale_ratio": 0.509,
+              "dark_ratio": 0.0,
+              "gray_ratio": 0.0,
+              "purple_ratio": 0.509,
+              "r": 181.2,
+              "g": 141.8,
+              "b": 176.3
+            },
+            "lab": {
+              "L": 63.5,
+              "a": 19.7,
+              "b": -12.1,
+              "L_median": 65.5,
+              "a_median": 20.0,
+              "b_median": -12.0
+            },
+            "bias": "偏白",
+            "meaning": "虛寒證",
+            "reading": "偏白 → 虛寒證",
+            "delta_e": 26.54,
+            "health_score": 1
+          },
+          {
+            "zone_id": "right",
+            "part": "coat",
+            "label": "右",
+            "organs": "肝膽",
+            "hex": "#b9a7c8",
+            "hsv": {
+              "hue": 272.5,
+              "saturation": 0.165,
+              "value": 0.784,
+              "red_ratio": 0.0,
+              "yellow_ratio": 0.0,
+              "green_ratio": 0.0,
+              "white_ratio": 0.758,
+              "pale_ratio": 0.984,
+              "dark_ratio": 0.0,
+              "gray_ratio": 0.0,
+              "purple_ratio": 0.177,
+              "r": 184.6,
+              "g": 167.0,
+              "b": 199.6
+            },
+            "lab": {
+              "L": 70.8,
+              "a": 11.3,
+              "b": -14.2,
+              "L_median": 71.0,
+              "a_median": 11.0,
+              "b_median": -14.0
+            },
+            "S": 0.165,
+            "delta_e": 23.41,
+            "health_score": 1
+          },
+          {
+            "zone_id": "coating",
+            "part": "coating",
+            "label": "舌苔",
+            "organs": "胃／膽／大腸",
+            "hex": "#c2b1d1",
+            "hsv": {
+              "hue": 270.4,
+              "saturation": 0.16,
+              "value": 0.821,
+              "red_ratio": 0.0,
+              "yellow_ratio": 0.0,
+              "green_ratio": 0.0,
+              "white_ratio": 0.741,
+              "pale_ratio": 0.731,
+              "dark_ratio": 0.0,
+              "gray_ratio": 0.0,
+              "purple_ratio": 0.121,
+              "r": 193.5,
+              "g": 177.1,
+              "b": 208.8
+            },
+            "lab": {
+              "L": 74.4,
+              "a": 10.6,
+              "b": -13.8,
+              "L_median": 74.5,
+              "a_median": 11.0,
+              "b_median": -14.0
+            },
+            "S": 0.16,
+            "bias": "苔色中性",
+            "meaning": "未見黃／黑灰／少白苔",
+            "reading": "苔色中性 → 未見黃／黑灰／少白苔",
+            "delta_e": 23.2,
+            "health_score": 1
+          }
+        ],
+        "marks": [
+          {
+            "organ": "heart",
+            "pattern": "熱證",
+            "weight": 2.2,
+            "source": "body"
+          },
+          {
+            "organ": "heart",
+            "pattern": "實證",
+            "weight": 1.6,
+            "source": "body"
+          },
+          {
+            "organ": "lung",
+            "pattern": "熱證",
+            "weight": 1.2,
+            "source": "body"
+          },
+          {
+            "organ": "heart",
+            "pattern": "熱證",
+            "weight": 0.8,
+            "source": "body"
+          },
+          {
+            "organ": "liver",
+            "pattern": "虛證",
+            "weight": 1.8,
+            "source": "body"
+          },
+          {
+            "organ": "heart",
+            "pattern": "熱證",
+            "weight": 1.4,
+            "source": "body"
+          },
+          {
+            "organ": "heart",
+            "pattern": "實證",
+            "weight": 1.6,
+            "source": "body"
+          },
+          {
+            "organ": "kidney",
+            "pattern": "實證",
+            "weight": 1.6,
+            "source": "body"
+          },
+          {
+            "organ": "stomach",
+            "pattern": "實證",
+            "weight": 1.6,
+            "source": "body"
+          },
+          {
+            "organ": "heart",
+            "pattern": "寒證",
+            "weight": 1.8,
+            "source": "body"
+          },
+          {
+            "organ": "kidney",
+            "pattern": "寒證",
+            "weight": 1.8,
+            "source": "body"
+          },
+          {
+            "organ": "stomach",
+            "pattern": "寒證",
+            "weight": 1.8,
+            "source": "body"
+          }
+        ],
+        "organ_overlays": {
+          "heart": "strong-cold.png",
+          "lung": "strong-hot.png",
+          "liver": "weak-cold.png",
+          "kidney": "strong-cold.png",
+          "stomach": "strong-cold.png"
+        },
+        "body": {
+          "hex": "#7e5e7b",
+          "hsv": {
+            "hue": 297.3,
+            "saturation": 0.271,
+            "value": 0.512,
+            "red_ratio": 0.0,
+            "yellow_ratio": 0.0,
+            "green_ratio": 0.0,
+            "white_ratio": 0.006,
+            "pale_ratio": 0.08,
+            "dark_ratio": 0.067,
+            "gray_ratio": 0.25,
+            "purple_ratio": 0.538,
+            "r": 126.1,
+            "g": 94.5,
+            "b": 122.7
+          },
+          "lab": {
+            "L": 43.9,
+            "a": 16.9,
+            "b": -10.5,
+            "L_median": 43.5,
+            "a_median": 14.0,
+            "b_median": -11.0
+          },
+          "bias": "中性",
+          "meaning": "舌質未見明顯紅白偏色",
+          "pixel_count": 12494
+        },
+        "segmentation": {
+          "method": "hsv_lab_S_b_L_threshold_then_morph_open_close",
+          "body_ratio": 0.662,
+          "coat_ratio": 0.338,
+          "body": {
+            "hex": "#7e5e7b",
+            "hsv": {
+              "hue": 297.3,
+              "saturation": 0.271,
+              "value": 0.512,
+              "red_ratio": 0.0,
+              "yellow_ratio": 0.0,
+              "green_ratio": 0.0,
+              "white_ratio": 0.006,
+              "pale_ratio": 0.08,
+              "dark_ratio": 0.067,
+              "gray_ratio": 0.25,
+              "purple_ratio": 0.538,
+              "r": 126.1,
+              "g": 94.5,
+              "b": 122.7
+            },
+            "lab": {
+              "L": 43.9,
+              "a": 16.9,
+              "b": -10.5,
+              "L_median": 43.5,
+              "a_median": 14.0,
+              "b_median": -11.0
+            },
+            "S": 0.271,
+            "pixel_count": 12494
+          },
+          "coat": {
+            "hex": "#beabca",
+            "hsv": {
+              "hue": 276.1,
+              "saturation": 0.161,
+              "value": 0.795,
+              "red_ratio": 0.0,
+              "yellow_ratio": 0.0,
+              "green_ratio": 0.0,
+              "white_ratio": 0.685,
+              "pale_ratio": 0.824,
+              "dark_ratio": 0.0,
+              "gray_ratio": 0.0,
+              "purple_ratio": 0.144,
+              "r": 189.7,
+              "g": 170.7,
+              "b": 202.0
+            },
+            "lab": {
+              "L": 72.2,
+              "a": 11.5,
+              "b": -13.3,
+              "L_median": 72.5,
+              "a_median": 12.0,
+              "b_median": -13.0
+            },
+            "S": 0.161,
+            "pixel_count": 6386
+          },
+          "s_median": 0.211,
+          "L_median": 53.7,
+          "a_median": 13.0,
+          "b_median": -12.0
+        },
+        "center_coat": {
+          "L": 72.7,
+          "a": 10.4,
+          "b": -13.2,
+          "S": 0.159,
+          "pixel_count": 1333
+        },
+        "delta_a_tip_minus_center": 7.08,
+        "delta_a_threshold": 4.0,
+        "tip_heat_flag": true,
+        "tip_heat_flag_text": "心肺區偏紅，提示心火偏旺",
+        "liver_side_flags": [
+          "舌邊淡白 → 肝血虛"
+        ],
+        "liver_side_flag_text": "舌邊淡白 → 肝血虛",
+        "root_flags": [],
+        "root_flag_text": null,
+        "tongue_aspect": 0.739,
+        "tongue_thin": false,
+        "tip_speckle_ratio": 0.154,
+        "baseline": {
+          "L": 53.5,
+          "a": 15.0,
+          "b": -11.5,
+          "L_median": 53.7,
+          "a_median": 13.0,
+          "b_median": -12.0
+        },
+        "thresholds": {
+          "baseline": "whole_tongue_median_Lab; tip also vs mid-zone; center coat vs non-center peers",
+          "tip_heat_da_vs_center": 4.0,
+          "tip_heat_da_vs_baseline": 3.0,
+          "tip_speckle_da_vs_tip_median": 8.0,
+          "tip_speckle_min_ratio": 0.02,
+          "tip_speckle_max_ratio": 0.22,
+          "tip_vacuity_dL_vs_baseline": 8.0,
+          "tip_vacuity_da_vs_baseline": -4.0,
+          "center_cold_abs_b": 8.0,
+          "center_cold_db_vs_peer": 1.5,
+          "center_cold_dL_vs_peer": 4.0,
+          "center_cold_s_max": 0.22,
+          "center_heat_db_vs_peer": 6.0,
+          "center_scorch_dL_vs_peer": -5.0,
+          "body_red_da": 4.0,
+          "body_heat_a_min": 41.0,
+          "body_heat_red_ratio": 0.45,
+          "body_pale_da": -4.0,
+          "body_stasis_db": -6.0,
+          "coat_yellow_db": 5.0,
+          "delta_a_tip_minus_center": 4.0,
+          "side_heat_da_vs_center": 4.0,
+          "side_purple_db_vs_center": -3.5,
+          "side_pale_da_vs_center": -4.0,
+          "side_thin_aspect": 0.52,
+          "root_peel_coat_max": 0.18,
+          "root_peel_coat_gap": 0.2,
+          "root_yin_da": 8.0,
+          "root_yin_a_min": 40.0,
+          "root_yin_dL_gap": 8.0,
+          "root_thick_coat_min": 0.55,
+          "root_yang_coat_s_max": 0.28,
+          "root_yang_coat_b_max": 16.0,
+          "root_yang_dL_vs_center": 6.0,
+          "root_yang_da_vs_center": -4.0,
+          "coat_yellow_b": 18.0,
+          "coat_scorch_b": 28.0,
+          "coat_yellow_L_low": 58.0,
+          "coat_yellow_L_high": 78.0,
+          "coat_white_b": 10.0,
+          "coat_white_L": 72.0,
+          "coat_mirror_a": 28.0,
+          "coat_mirror_ratio_max": 0.12,
+          "coat_thick_energy": 0.35,
+          "coat_smooth_energy": 0.55,
+          "coat_crack_contrast": 9.0,
+          "coat_greasy_highlight_max": 0.03,
+          "coat_slip_highlight_min": 0.04,
+          "coat_mirror_highlight_min": 0.03,
+          "seg_white_s_rel": 0.85,
+          "seg_white_s_cap": 0.2,
+          "seg_yellow_db": 6.0,
+          "seg_yellow_dL_floor": -8.0,
+          "seg_body_da": 6.0,
+          "seg_body_s_min": 0.28,
+          "morph_kernel": 3,
+          "min_mask_pixels": 8,
+          "_online_delta_e_adj": 0.0,
+          "_online_applied": false
+        },
+        "body_color_health": {
+          "formula": "規格內（ΔE≤3）10→8；超出規格 7→4；嚴重門開啟且 ΔE≳0.65·ref 才 3→1；特殊疾病僅對應臟腑可留在 1–3，其餘地板 4；1 分須四模態同意。8–10 健康。",
+          "mode": "ref",
+          "ref": 20.0,
+          "severe_gate": true,
+          "d_min": 23.89,
+          "d_max": 30.93,
+          "tiny": 1.0,
+          "n_blocks": 5,
+          "organ_scores": {
+            "kidney_score": 1,
+            "spleen_score": 1,
+            "heart_score": 1,
+            "lung_score": 1,
+            "liver_score": 1,
+            "gallbladder_score": 1
+          },
+          "organ_patterns": {
+            "kidney": "實證寒證",
+            "spleen": "實證寒證",
+            "heart": "實證寒證",
+            "lung": "實證寒證",
+            "liver": "實證寒證",
+            "gallbladder": "實證寒證"
+          },
+          "blocks": [
+            {
+              "label": "top",
+              "organs": [
+                "kidney"
+              ],
+              "delta_e": 30.93,
+              "health_score": 1,
+              "class_label": "實寒",
+              "api_pattern": "實證寒證"
+            },
+            {
+              "label": "center",
+              "organs": [
+                "spleen"
+              ],
+              "delta_e": 23.89,
+              "health_score": 1,
+              "class_label": "實寒",
+              "api_pattern": "實證寒證"
+            },
+            {
+              "label": "bottom",
+              "organs": [
+                "heart",
+                "lung"
+              ],
+              "delta_e": 26.5,
+              "health_score": 1,
+              "class_label": "實寒",
+              "api_pattern": "實證寒證"
+            },
+            {
+              "label": "left",
+              "organs": [
+                "liver",
+                "gallbladder"
+              ],
+              "delta_e": 26.34,
+              "health_score": 1,
+              "class_label": "實寒",
+              "api_pattern": "實證寒證"
+            },
+            {
+              "label": "right",
+              "organs": [
+                "liver",
+                "gallbladder"
+              ],
+              "delta_e": 26.54,
+              "health_score": 1,
+              "class_label": "實寒",
+              "api_pattern": "實證寒證"
+            }
+          ]
+        },
+        "coat_color_health": {
+          "formula": "規格內（ΔE≤3）10→8；超出規格 7→4；嚴重門開啟且 ΔE≳0.65·ref 才 3→1；特殊疾病僅對應臟腑可留在 1–3，其餘地板 4；1 分須四模態同意。8–10 健康。",
+          "mode": "ref",
+          "ref": 24.0,
+          "severe_gate": true,
+          "d_min": 21.26,
+          "d_max": 24.59,
+          "tiny": 1.0,
+          "n_blocks": 6,
+          "organ_scores": {
+            "kidney_score": 1,
+            "stomach_score": 1,
+            "heart_score": 1,
+            "lung_score": 1,
+            "liver_score": 1,
+            "gallbladder_score": 1,
+            "large_intestine_score": 1
+          },
+          "organ_patterns": {
+            "kidney": "實證寒證",
+            "stomach": "實證寒證",
+            "heart": "實證寒證",
+            "lung": "實證寒證",
+            "liver": "實證寒證",
+            "gallbladder": "實證寒證",
+            "large_intestine": "實證寒證"
+          },
+          "blocks": [
+            {
+              "label": "top",
+              "organs": [
+                "kidney"
+              ],
+              "delta_e": 22.47,
+              "health_score": 1,
+              "class_label": "實寒",
+              "api_pattern": "實證寒證"
+            },
+            {
+              "label": "center",
+              "organs": [
+                "stomach"
+              ],
+              "delta_e": 22.31,
+              "health_score": 1,
+              "class_label": "實寒",
+              "api_pattern": "實證寒證"
+            },
+            {
+              "label": "bottom",
+              "organs": [
+                "heart",
+                "lung"
+              ],
+              "delta_e": 24.59,
+              "health_score": 1,
+              "class_label": "實寒",
+              "api_pattern": "實證寒證"
+            },
+            {
+              "label": "left",
+              "organs": [
+                "liver",
+                "gallbladder"
+              ],
+              "delta_e": 21.26,
+              "health_score": 2,
+              "class_label": "實寒",
+              "api_pattern": "實證寒證"
+            },
+            {
+              "label": "right",
+              "organs": [
+                "liver",
+                "gallbladder"
+              ],
+              "delta_e": 23.41,
+              "health_score": 1,
+              "class_label": "實寒",
+              "api_pattern": "實證寒證"
+            },
+            {
+              "label": "coating",
+              "organs": [
+                "stomach",
+                "gallbladder",
+                "large_intestine"
+              ],
+              "delta_e": 23.2,
+              "health_score": 1,
+              "class_label": "實寒",
+              "api_pattern": "實證寒證"
+            }
+          ]
+        },
+        "bianzheng": {
+          "label": "實寒",
+          "bias": "實寒",
+          "meaning": "青紫 → 寒邪凝滯",
+          "api_pattern": "實證寒證",
+          "overlay": "strong-cold.png",
+          "patterns": [
+            [
+              "實證",
+              1.6
+            ],
+            [
+              "寒證",
+              1.8
+            ]
+          ],
+          "targets": [
+            "heart",
+            "kidney",
+            "stomach"
+          ],
+          "body_delta_e": 25.09,
+          "coat_delta_e": 23.2,
+          "body_health": 1,
+          "coat_health": 1,
+          "coating_ratio": 0.338,
+          "coating_ratio_def": "coating_ratio = coat_pixels / (body_pixels + coat_pixels)；舌面有苔比例，不含裁切空白",
+          "discriminators": {
+            "heat_body_da": -6.1,
+            "mirror_coat": false,
+            "yellow_thick_coat": false,
+            "ischemic_low_a": true,
+            "vacuity_cold_high_L": false,
+            "excess_cold_low_L": true,
+            "damp_coat_low_L_high_b": false,
+            "greasy_texture": false
+          }
+        },
+        "teaching_normal": {
+          "body": {
+            "L": 53.0,
+            "a_star": 23.0,
+            "b_star": 12.0,
+            "hex": "#C86868",
+            "look": "淡紅舌，紅潤適中"
+          },
+          "coat": {
+            "L": 70.0,
+            "a_star": 4.0,
+            "b_star": 8.0,
+            "hex": "#D2C8C2",
+            "look": "薄白苔，半透明白"
+          }
+        },
+        "coating_ratio": 0.338,
+        "coating_ratio_def": "coating_ratio = coat_pixels / (body_pixels + coat_pixels)；舌面有苔比例，不含裁切空白",
+        "disclaimer": "教學示範，非中醫診斷"
+      },
+      "region_colors": {
+        "tongue_body_color": "實寒／青紫 → 寒邪凝滯",
+        "tongue_coat_color": "苔色中性／未見黃／黑灰／少白苔"
+      },
+      "color_temperature_k": 4188,
+      "cct_raw": null,
+      "brightness": 0.3157,
+      "brightness_raw": null
+    }
+  ],
+  "lighting": {
+    "color_temperature_k": 4188,
+    "brightness": 0.3157,
+    "brightness_gain": 1.2428,
+    "per_shot": {
+      "face": {
+        "color_temperature_k": 4188,
+        "brightness": 0.3157,
+        "brightness_gain": 1.2428
+      }
+    },
+    "device_key": "android:vivo-V2514",
+    "calib": {
+      "face": {
+        "device_key": "android:vivo-V2514",
+        "estimated_cct": 4294.0,
+        "compensated_cct": 4219.9,
+        "estimated_brightness": 0.3602,
+        "compensated_gain": 1.1839,
+        "n": 3,
+        "cct_bias_k": 16.6,
+        "brightness_gain_mul": 1.0055,
+        "mode": "learned",
+        "online": {
+          "online_cct_bias_k": -31.54,
+          "online_brightness_bias": 0.0498,
+          "online_n": 128,
+          "online_sources": [
+            "global",
+            "global_all",
+            "device",
+            "user",
+            "disease:高血壓"
+          ],
+          "compensated_cct": 4188.4,
+          "compensated_gain": 1.2428,
+          "ml_hook": {
+            "version": 1,
+            "ready": false,
+            "backend": null
+          }
+        }
+      }
+    }
+  },
+  "confounders": {
+    "tongue": {
+      "type": "food_stain_suspect",
+      "cause": "chocolate before shoot",
+      "lab_note": "L=43.9 a*=16.9 b*=-10.5 — purple/cold, not brown; still treat as confounder",
+      "fit_policy": "exclude tongue rows with food-stained/chocolate notes from micro-adjust fit; prefer face+coating"
+    }
+  }
+}

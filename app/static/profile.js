@@ -1,4 +1,5 @@
 const profileMsg = document.getElementById("profile-msg");
+fillHealthFlags(document, {});
 
 async function loadProfile() {
   const data = await api("/api/me?include_email=true");
@@ -7,6 +8,10 @@ async function loadProfile() {
     return;
   }
   const user = data.user;
+  window.__healthingUser = user || {};
+  applyPreferredLangFromUser(user);
+  // Reload flags for preferred lang so allergen/disease labels match the UI.
+  await loadHealthFlagOptions(getUiLang());
   document.getElementById("anon-id").textContent = user.user_id;
   document.getElementById("email").value = user.email || "";
   document.getElementById("nickname").value = user.nickname || "";
@@ -14,7 +19,9 @@ async function loadProfile() {
   document.getElementById("gender").value = user.gender || "";
   document.getElementById("height").value = user.height ?? "";
   document.getElementById("weight").value = user.weight ?? "";
+  fillHealthFlags(document, user);
   if (typeof updateProfileBmi === "function") updateProfileBmi();
+  applyUiLangChrome();
 }
 
 document.getElementById("profile-form").addEventListener("submit", async (event) => {
@@ -29,9 +36,11 @@ document.getElementById("profile-form").addEventListener("submit", async (event)
         gender: document.getElementById("gender").value,
         height: document.getElementById("height").value,
         weight: document.getElementById("weight").value,
+        preferred_lang: getUiLang(),
+        ...selectedHealthFlags(document),
       }),
     });
-    profileMsg.textContent = "已儲存";
+    profileMsg.textContent = uiText("saved");
     profileMsg.className = "status ok";
     window.location.href = "/";
   } catch (err) {
@@ -46,7 +55,11 @@ const updateProfileBmi = bindBmiInputs(
   document.getElementById("bmi-live"),
 );
 
-loadProfile().catch((err) => {
-  profileMsg.textContent = formatApiError(err);
-  profileMsg.className = "status err";
-});
+bindUiLang();
+loadHealthFlagOptions()
+  .then(() => fillHealthFlags(document, {}))
+  .then(() => loadProfile())
+  .catch((err) => {
+    profileMsg.textContent = formatApiError(err);
+    profileMsg.className = "status err";
+  });

@@ -1,0 +1,180 @@
+{
+  "rounds": [
+    {
+      "batch": "verify-pc-6500-record409",
+      "camera": "pc",
+      "kelvin": 6500,
+      "vs_baseline_dE": {
+        "face": 8.87,
+        "tongue": 18.8,
+        "coating": 9.67
+      },
+      "vs_ref_adj_dE": {
+        "face": 3.77,
+        "tongue": 11.33,
+        "coating": 4.34
+      },
+      "vs_pc_verify_dE": {},
+      "refit_hints": [
+        "tongue"
+      ],
+      "confounded": [],
+      "labels": {
+        "face": "基本色",
+        "tongue": "虛寒／淡白晄白 → 陽虛血虛",
+        "coating": "苔色中性／未見黃／黑灰／少白苔"
+      }
+    },
+    {
+      "batch": "verify-phone-6500-record410",
+      "camera": "phone",
+      "kelvin": 6500,
+      "vs_baseline_dE": {
+        "face": 5.67,
+        "tongue": 25.98,
+        "coating": 9.14
+      },
+      "vs_ref_adj_dE": {
+        "face": 6.31,
+        "tongue": 6.75,
+        "coating": 6.58
+      },
+      "vs_pc_verify_dE": {
+        "face": 7.38,
+        "tongue": 16.81,
+        "coating": 11.56
+      },
+      "refit_hints": [],
+      "confounded": [],
+      "labels": {
+        "face": "基本色",
+        "tongue": "虛寒／淡白晄白 → 陽虛血虛",
+        "coating": "苔色中性／未見黃／黑灰／少白苔"
+      }
+    },
+    {
+      "batch": "verify-pc-4200-record414",
+      "camera": "pc",
+      "kelvin": 4200,
+      "vs_baseline_dE": {
+        "face": 3.77,
+        "tongue": 11.33,
+        "coating": 4.34
+      },
+      "vs_ref_adj_dE": {
+        "face": 3.77,
+        "tongue": 11.33,
+        "coating": 4.34
+      },
+      "vs_pc_verify_dE": {},
+      "refit_hints": [
+        "tongue"
+      ],
+      "confounded": [],
+      "labels": {
+        "face": "基本色",
+        "tongue": "虛寒／舌質淡而偏亮",
+        "coating": "苔色中性／未見黃／黑灰／少白苔"
+      }
+    },
+    {
+      "batch": "verify-phone-4200-record417",
+      "camera": "phone",
+      "kelvin": 4200,
+      "vs_baseline_dE": {
+        "face": 7.97,
+        "tongue": 30.25,
+        "coating": 23.75
+      },
+      "vs_ref_adj_dE": {
+        "face": 6.31,
+        "tongue": 6.75,
+        "coating": 6.58
+      },
+      "vs_pc_verify_dE": {
+        "face": 7.1,
+        "tongue": 16.91,
+        "coating": 10.77
+      },
+      "refit_hints": [],
+      "confounded": [],
+      "labels": {
+        "face": "基本色",
+        "tongue": "虛寒／淡白晄白 → 陽虛血虛",
+        "coating": "苔色中性／未見黃／黑灰／少白苔"
+      }
+    },
+    {
+      "batch": "verify-pc-2700-record422",
+      "camera": "pc",
+      "kelvin": 2700,
+      "vs_baseline_dE": {
+        "face": 20.81,
+        "tongue": 16.15,
+        "coating": 13.44
+      },
+      "vs_ref_adj_dE": {
+        "face": 2.5,
+        "tongue": 11.33,
+        "coating": 4.34
+      },
+      "vs_pc_verify_dE": {},
+      "refit_hints": [
+        "tongue"
+      ],
+      "confounded": [],
+      "labels": {
+        "face": "基本色",
+        "tongue": "接近正常／近淡紅舌、薄白苔",
+        "coating": "苔色中性／未見黃／黑灰／少白苔"
+      }
+    },
+    {
+      "batch": "verify-phone-2700-record424",
+      "camera": "phone",
+      "kelvin": 2700,
+      "vs_baseline_dE": {
+        "face": 8.28,
+        "tongue": 41.65,
+        "coating": 16.95
+      },
+      "vs_ref_adj_dE": {
+        "face": 6.31,
+        "tongue": 6.82,
+        "coating": 4.22
+      },
+      "vs_pc_verify_dE": {
+        "face": 11.48,
+        "tongue": 25.29,
+        "coating": 14.28
+      },
+      "refit_hints": [],
+      "confounded": [],
+      "labels": {
+        "face": "基本色",
+        "tongue": "虛寒／淡白晄白 → 陽虛血虛",
+        "coating": "苔色中性／未見黃／黑灰／少白苔"
+      }
+    }
+  ],
+  "decision": {
+    "update_micro_adjust": true,
+    "updated": true,
+    "source": "verify_rounds_tongue_included",
+    "reasons": [
+      "User correction: ignore chocolate — all 6 verify shots same tongue state; tongue re-included.",
+      "Prior soft-gate fails (with tongue): face 0/6, tongue 3/6, coating 0/6 (counts after re-fit on verify set).",
+      "Re-fitted kelvin + phone→PC Lab offsets from verify log so PC↔phone and 3-kelvin centering match observed same-tongue state."
+    ],
+    "hint_counts_after_refit": {
+      "face": "0/6",
+      "tongue": "3/6",
+      "coating": "0/6"
+    },
+    "residual_concerns": {
+      "tongue": 3
+    },
+    "policy": "Tongue included; coeffs rewritten from verify rounds; no chocolate exclusion."
+  },
+  "chocolate_confounder": false
+}
