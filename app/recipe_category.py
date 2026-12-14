@@ -1,7 +1,8 @@
-"""Recipe dish-type for picker grouping: 主食 → 甜點 → 飲料.
+"""Recipe dish-type for picker filtering: 食品 → 點心 → 飲料.
 
 Prefs: auto-classify on create/ensure (keywords + optional model);
-default 主食 when unsure. Picker shows only these three buckets in order.
+default 食品 when unsure. Canonical UI+DB labels are 食品/點心/飲料.
+Legacy 主食→食品 and 甜點→點心 map through normalize_category.
 """
 
 from __future__ import annotations
@@ -10,23 +11,28 @@ import os
 import re
 from typing import Any
 
-# Canonical picker order (UI sections).
-PICKER_CATEGORIES = ("主食", "甜點", "飲料")
-DEFAULT_CATEGORY = "主食"
+# Canonical picker order (UI filter dropdown).
+PICKER_CATEGORIES = ("食品", "點心", "飲料")
+DEFAULT_CATEGORY = "食品"
 
-# Expand/fill may use finer labels; fold into picker buckets.
+# Expand/fill may use finer or legacy labels; fold into picker buckets.
 _ALIAS_TO_PICKER = {
-    "主食": "主食",
-    "湯品": "主食",
-    "小吃": "主食",
-    "開胃": "主食",
-    "甜點": "甜點",
+    "食品": "食品",
+    "主食": "食品",
+    "湯品": "食品",
+    "小吃": "食品",
+    "開胃": "食品",
+    "點心": "點心",
+    "甜點": "點心",
+    "甜点": "點心",
     "飲料": "飲料",
-    "dessert": "甜點",
+    "dessert": "點心",
+    "snack": "點心",
     "drink": "飲料",
     "beverage": "飲料",
-    "main": "主食",
-    "staple": "主食",
+    "main": "食品",
+    "staple": "食品",
+    "food": "食品",
 }
 
 _DRINK_RE = re.compile(
@@ -36,13 +42,13 @@ _DRINK_RE = re.compile(
     r"红茶|綠茶|烏龍|花茶|抹茶拿鐵|可可$|熱巧克力)",
     re.I,
 )
-_DESSERT_RE = re.compile(
-    r"(甜點|甜点|蛋糕|布丁|冰淇淋|雪糕|霜淇淋|巧克力蛋糕|餅乾|曲奇|馬卡龍|"
+_SNACK_RE = re.compile(
+    r"(點心|甜點|甜点|蛋糕|布丁|冰淇淋|雪糕|霜淇淋|巧克力蛋糕|餅乾|曲奇|馬卡龍|"
     r"慕斯|布朗尼|甜甜圈|蛋塔|蛋撻|豆花|仙草|愛玉|麻糬|和菓子|糖葫蘆|"
     r"奶酪|芝士蛋糕|提拉米蘇|鬆餅|華夫|可麗餅|泡芙|舒芙蕾|焦糖布丁|"
     r"dessert|cake|pudding|cookie|brownie|donut|doughnut|macaron|"
     r"tiramisu|mousse|parfait|gelato|icecream|ice\s*cream|waffle|crepe|"
-    r"pastry|tart(?!\s*ar)|mochi|菓子)",
+    r"pastry|tart(?!\s*ar)|mochi|菓子|snack)",
     re.I,
 )
 
@@ -66,9 +72,9 @@ def classify_recipe_category(
     hint: str | None = None,
     use_model: bool | None = None,
 ) -> str:
-    """Return 主食 / 甜點 / 飲料.
+    """Return 食品 / 點心 / 飲料.
 
-    Priority: explicit hint → keyword on name/recipe → optional model → 主食.
+    Priority: explicit hint → keyword on name/recipe → optional model → 食品.
     """
     if hint:
         return normalize_category(hint)
@@ -77,17 +83,17 @@ def classify_recipe_category(
     if not blob:
         return DEFAULT_CATEGORY
 
-    # Drink before dessert so 「奶茶蛋糕」 still drinks if name is drink-led;
+    # Drink before snack so 「奶茶蛋糕」 still drinks if name is drink-led;
     # prefer name-only signals when both match.
     name_only = str(name or "").strip()
     if name_only and _DRINK_RE.search(name_only):
         return "飲料"
-    if name_only and _DESSERT_RE.search(name_only):
-        return "甜點"
+    if name_only and _SNACK_RE.search(name_only):
+        return "點心"
     if _DRINK_RE.search(blob):
         return "飲料"
-    if _DESSERT_RE.search(blob):
-        return "甜點"
+    if _SNACK_RE.search(blob):
+        return "點心"
 
     if use_model is None:
         use_model = (os.getenv("RECIPE_CATEGORY_USE_MODEL") or "").strip().lower() in {
@@ -104,7 +110,7 @@ def classify_recipe_category(
 
 
 def _optional_model_classify(text: str) -> str | None:
-    """Best-effort Qwen one-shot; never raises; None → caller defaults to 主食."""
+    """Best-effort Qwen one-shot; never raises; None → caller defaults to 食品."""
     try:
         from .recipe_translate import has_qwen_key, _qwen_generate_json
     except Exception:
@@ -112,9 +118,9 @@ def _optional_model_classify(text: str) -> str | None:
     if not has_qwen_key() or not text:
         return None
     prompt = (
-        "Classify this dish into exactly one Chinese label: 主食, 甜點, or 飲料. "
-        "Soups, snacks, savory meals → 主食. Desserts/sweets → 甜點. "
-        "Drinks/beverages → 飲料. Reply JSON {\"category\":\"主食\"}.\n"
+        "Classify this dish into exactly one Chinese label: 食品, 點心, or 飲料. "
+        "Soups, snacks-as-meals, savory meals → 食品. Desserts/sweets/snacks → 點心. "
+        "Drinks/beverages → 飲料. Reply JSON {\"category\":\"食品\"}.\n"
         f"Dish: {text[:200]}"
     )
     try:
@@ -135,7 +141,7 @@ def sort_key_for_picker(category: str | None) -> int:
 
 
 def group_rows_for_picker(rows: list[dict[str, Any]], *, label_key: str = "name") -> list[dict[str, Any]]:
-    """Return [{category, items}] in 主食→甜點→飲料 order; skip empty groups."""
+    """Return [{category, items}] in 食品→點心→飲料 order; skip empty groups."""
     buckets: dict[str, list[dict[str, Any]]] = {c: [] for c in PICKER_CATEGORIES}
     for row in rows:
         cat = normalize_category(row.get("category"))

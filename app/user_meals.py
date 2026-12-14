@@ -59,6 +59,9 @@ def _normalize_slot(slot: str | None) -> str:
         "night": "晚餐",
         "中餐": "午餐",
     }
+    # Chinese aliases are exact; English aliases are lowercased keys.
+    if raw in aliases:
+        return aliases[raw]
     return aliases.get(raw.lower(), "午餐")
 
 

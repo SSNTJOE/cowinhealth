@@ -197,11 +197,14 @@ def ensure_recipe(
 
         research_country = wanted_country or _country_hint_for_name(wanted_name) or ""
         research = (research_fn or research_dish)(research_country, wanted_name, lang)
-        # User-picked picker category wins over keyword/model auto-classify.
+        # Popup/API category pick wins: stamp 食品/點心/飲料 onto research + fields.
+        from .recipe_category import classify_recipe_category, normalize_category
+
         user_category = (category or "").strip()
-        if user_category:
+        forced_category = normalize_category(user_category) if user_category else None
+        if forced_category:
             research = dict(research or {})
-            research["category"] = user_category
+            research["category"] = forced_category
         inferred = str(research.get("country") or "").strip()
         if not wanted_country:
             wanted_country = (
@@ -214,14 +217,21 @@ def ensure_recipe(
         foods_added = sync_foods_for_ingredients(fields.get("recipe") or "")
         # Enrich benefit/ban/nutrient from Foods.xls when ingredients matched.
         fields = enrich_from_foods(fields)
+        # Always persist a canonical picker category (selected dropdown or classify).
+        if forced_category:
+            fields["category"] = forced_category
+        else:
+            fields["category"] = classify_recipe_category(
+                fields.get("name_zh") or wanted_name,
+                recipe_text=fields.get("recipe") or "",
+                hint=str((research or {}).get("category") or "").strip() or None,
+            )
         updated = False
         if existing is not None:
             fields = _merge_fill_fields(existing, fields)
             # On backfill, keep an explicit user pick if provided.
-            if user_category:
-                from .recipe_category import normalize_category
-
-                fields["category"] = normalize_category(user_category)
+            if forced_category:
+                fields["category"] = forced_category
             row = update_recipe_row(str(existing["id"]), fields)
             updated = True
         else:
@@ -342,6 +352,10 @@ def _row_needs_fill(row: dict) -> bool:
             return True
         if not (row.get("nutrient") or "").strip():
             return True
+    # Thin ingredient lists (wiki overview pages) need a teaching fallback / re-research.
+    # Numeric nutrient blanks are filled by recipe_column_backfill BackgroundTasks.
+    if len(parse_ingredient_text(row.get("recipe") or "")) < 3:
+        return True
     return False
 
 
@@ -803,11 +817,12 @@ def research_dish(country: str, name: str, lang: str) -> dict:
     if len(pairs) < 3:
         pairs = extract_ingredients_from_text(_primary_research_blob(blob), food_index)
     pairs = _augment_cooking_fat(pairs, blob)
+    # Prefer curated teaching rows when wiki text is too thin (e.g. bubble tea).
+    fallback = _teaching_fallback(inferred_country, name, names)
+    if fallback and (not pairs or len(pairs) < 3):
+        fallback["country"] = inferred_country
+        return fallback
     if not pairs:
-        fallback = _teaching_fallback(inferred_country, name, names)
-        if fallback:
-            fallback["country"] = inferred_country
-            return fallback
         recipe_text = ""
         method = ""
         partial = True
@@ -1214,6 +1229,9 @@ _SEASONING_GRAMS = {
     # Teaching default ~½ tsp per dish (was 8 g; with iodized salt that overstated daily I/Na).
     "食鹽": 3,
     "鹽": 3,
+    # Kelp iodine ~24000 µg/100 g — keep teaching portions small (was 23–55 g).
+    "海帶": 5,
+    "昆布": 5,
     "醬油": 25,
     "麻油": 20,
     "花生油": 35,
@@ -1335,6 +1353,46 @@ def _teaching_fallback(country: str, name: str, titles: dict[str, str] | None = 
             "allergens": "、".join(n for n, _g in pairs if n in ALLERGEN_FOODS),
             "partial": False,
             "source": "教學備援（公開頁缺少可對應食材表之描述）",
+        }
+    # Bubble tea wiki pages rarely list gram-scaled milk/tapioca; seed a teaching row.
+    if dish in ("珍珠奶茶", "波霸奶茶") or dish.casefold() in {
+        "bubble tea",
+        "boba",
+        "boba milk tea",
+        "tapioca milk tea",
+    }:
+        pairs = _normalize_grams(
+            [
+                ("紅茶", 150),
+                ("牛奶", 200),
+                ("木薯", 100),
+                ("白糖", 30),
+                ("水", 20),
+            ],
+            total=500,
+        )
+        names = {
+            "name_zh": titles.get("name_zh") or titles.get("zh") or (
+                dish if any("\u4e00" <= ch <= "\u9fff" for ch in dish) else "珍珠奶茶"
+            ),
+            "name_en": titles.get("name_en") or titles.get("en") or "Bubble tea",
+            "name_ja": titles.get("name_ja") or titles.get("ja") or "タピオカミルクティー",
+            "name_ko": titles.get("name_ko") or titles.get("ko") or "버블티",
+        }
+        return {
+            **names,
+            "country": country or "Taiwan",
+            "ingredients": format_ingredients(pairs),
+            "method": (
+                "教學示範：粉圓煮至Q彈瀝乾；紅茶熱泡加糖溶解後兌牛奶，"
+                "加入粉圓即可。非醫療建議。"
+            ),
+            "benefit": "",
+            "ban": "",
+            "nutrient": "",
+            "allergens": "、".join(n for n, _g in pairs if n in ALLERGEN_FOODS),
+            "partial": False,
+            "source": "教學備援（公開頁缺少可對應食材克數）",
         }
     return None
 

@@ -29,6 +29,23 @@
             android:text="關閉" />
     </LinearLayout>
 
+    <!-- Order: category → filter → list → create -->
+    <TextView
+        android:id="@+id/recipeGridCategoryLabel"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:textSize="13sp"
+        android:textStyle="bold"
+        android:text="分類" />
+
+    <Spinner
+        android:id="@+id/recipeGridCategory"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:minHeight="44dp" />
+
     <EditText
         android:id="@+id/recipeGridFilter"
         android:layout_width="match_parent"
@@ -91,22 +108,6 @@
         android:inputType="text"
         android:imeOptions="actionDone"
         android:importantForAutofill="no" />
-
-    <TextView
-        android:id="@+id/recipeGridCategoryLabel"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
-        android:textSize="13sp"
-        android:textStyle="bold"
-        android:text="分類" />
-
-    <Spinner
-        android:id="@+id/recipeGridCategory"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
-        android:minHeight="44dp" />
 
     <Button
         android:id="@+id/recipeGridCreate"

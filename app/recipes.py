@@ -482,8 +482,17 @@ def _compute_nutrients_from_recipe_text(recipe_text: str) -> dict[str, float] | 
 
 
 def recipe_nutrient_map(row: dict | None) -> dict[str, float]:
+    """Prefer live parse of recipe text so meal-add tracks salt/kelp caps.
+
+    Stored catalog nutrient columns can lag after teaching-portion caps
+    (食鹽 ~3 g, 海帶 ~5 g). Recompute from ingredients when parse succeeds;
+    fall back to stored has_nutrients only when text yields nothing.
+    """
     if not row:
         return empty_totals()
+    computed = _compute_nutrients_from_recipe_text(row.get("recipe") or "")
+    if computed is not None:
+        return computed
     if row.get("has_nutrients"):
         nutrients = row.get("nutrients") or {}
         out = empty_totals()
@@ -493,9 +502,6 @@ def recipe_nutrient_map(row: dict | None) -> dict[str, float]:
             except (TypeError, ValueError):
                 out[key] = 0.0
         return out
-    computed = _compute_nutrients_from_recipe_text(row.get("recipe") or "")
-    if computed is not None:
-        return computed
     return empty_totals()
 
 
@@ -1363,6 +1369,10 @@ def public_recipe(
         "id": int(row["id"]),
         "country": working.get("country") or row.get("country") or "",
         "name": localized_name(row, code),
+        "name_zh": row.get("name_zh") or "",
+        "name_en": row.get("name_en") or "",
+        "name_ja": row.get("name_ja") or "",
+        "name_ko": row.get("name_ko") or "",
         "recipe": working.get("recipe") or "",
         "method": working.get("method") or "",
         "benefit": benefit,
@@ -1408,6 +1418,11 @@ def public_recipe_list_item(row: dict, lang: str, score: int) -> dict:
         "id": int(row["id"]),
         "country": row.get("country") or "",
         "name": localized_name(row, code),
+        # Keep all title columns so web/App can follow UI lang without a refetch gap.
+        "name_zh": row.get("name_zh") or "",
+        "name_en": row.get("name_en") or "",
+        "name_ja": row.get("name_ja") or "",
+        "name_ko": row.get("name_ko") or "",
         "category": _recipe_category(row.get("category")),
         "benefit_match": score > 0,
         "benefit_score": score,

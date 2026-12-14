@@ -3,7 +3,7 @@
 Salt: replace 食鹽/鹽 N克 where N > CAP with CAP (default 3), then recompute
 recipe iodine via recipe_nutrient_map / apply delta, refresh user_meals nutrients.
 
-Category: set catalog_recipes.category via keyword classify (default 主食).
+Category: set catalog_recipes.category via keyword classify (default 食品).
 """
 
 from __future__ import annotations

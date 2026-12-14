@@ -9,6 +9,9 @@ it overstated daily cumulative iodine when recipes list 8–16 g salt per servin
 
 Teaching salt portion: default / cap ~3 g per dish (was often 8–16 g in
 auto-filled recipes). Even at 26.5 µg I/g, 10–16 g salt alone exceeds RDA.
+
+Teaching kelp portion: cap ~5 g per dish (catalog had 23–55 g 海帶/昆布;
+at 24000 µg I/100 g that alone is thousands of µg).
 """
 
 from __future__ import annotations
@@ -28,7 +31,12 @@ SALT_IODINE_G_PER_100G = SALT_IODINE_UG_PER_100G / 1_000_000.0  # 0.00265
 LEGACY_SALT_IODINE_UG_PER_100G = 4500.0
 LEGACY_SALT_IODINE_UG_PER_G = LEGACY_SALT_IODINE_UG_PER_100G / 100.0  # 45.0
 
+# Teaching portion caps (grams per dish).
+SALT_CAP_G = 3.0
+KELP_CAP_G = 5.0
+
 SALT_FOOD_NAMES = frozenset({"食鹽", "鹽", "鹽巴"})
+KELP_FOOD_NAMES = frozenset({"海帶", "昆布"})
 
 SALT_ELEMENT_BLURB = (
     "vitamins none, enzymes none significant, fiber none, "
