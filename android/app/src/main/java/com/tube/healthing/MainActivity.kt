@@ -30,14 +30,17 @@ import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.AutoCompleteTextView
 import android.widget.Button
+import android.widget.EditText
 import android.widget.Filter
 import android.widget.GridLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 // SearchLinks / BodyMap helpers used for labeled links + organ map UX
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
@@ -98,6 +101,11 @@ class MainActivity : AppCompatActivity() {
     private var recipeLoadToken = 0
     /** True while a country recipe list request is in flight (web recipeListLoading parity). */
     @Volatile private var recipeListLoading = false
+    /** In-memory country list cache (key = country|lang|byBody|scores|patterns). */
+    private val recipeCountryCache = object : LinkedHashMap<String, List<JSONObject>>(8, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<JSONObject>>?): Boolean =
+            size > 8
+    }
     /** Invalidates in-flight global name searches so they cannot rewrite recipePick while editing. */
     private var recipeNameSearchGen = 0
     private var recipeEnsureToken = 0
@@ -108,6 +116,18 @@ class MainActivity : AppCompatActivity() {
     private val recipeUiHandler = Handler(Looper.getMainLooper())
     private var recipeNameSearchRunnable: Runnable? = null
     private var recipeEnsureRunnable: Runnable? = null
+    /** Country recipe multi-column picker (replaces single-row dropdown after country select). */
+    private var recipeGridDialog: AlertDialog? = null
+    /** Custom dialog content — prefer over dialog.findViewById (can miss the setView root). */
+    private var recipeGridRoot: View? = null
+    private var recipeGridFilterQuery = ""
+    /** Sticky grid status (error) when not loading and list is empty. */
+    private var recipeGridErrorMessage: String? = null
+    /**
+     * When true, recipeCountry TextWatcher skips reload/grid open.
+     * Used for programmatic fills (recipe lookup, catalog country correction).
+     */
+    private var suppressCountryRecipeReload = false
     private var lastScoresJson = ""
     private var lastPatternsJson = ""
     private var judgmentReady = false
@@ -125,15 +145,23 @@ class MainActivity : AppCompatActivity() {
     private var cameraProvider: ProcessCameraProvider? = null
     private var startingCamera = false
     private var cameraBindGeneration = 0
+    /** True only while user armed a shoot preview; false after capture or when idle. */
+    private var cameraWanted = false
     private var flagAllergyOptions: List<String> = emptyList()
     private val stepsReader by lazy { StepsReader(this, prefs) }
     private var pendingStepsAction: String? = null
-    private val mealSlotValues = listOf("早餐", "午餐", "晚餐", "點心")
+    private val mealSlotValues = listOf("早餐", "午餐", "晚餐", "點心", "餐點")
     private var mealSelectedDate: LocalDate = LocalDate.now()
     private var mealViewYear: Int = LocalDate.now().year
     private var mealViewMonth: Int = LocalDate.now().monthValue
     private var mealMonthData: JSONObject? = null
+    private var mealTrendData: JSONObject? = null
     private var mealDayData: JSONObject? = null
+    private val recipePickerCategories = listOf("食品", "點心", "飲料")
+    private val mealTrendDays = 90
+    /** Optional user pick from recipe-grid create; blank → server auto-classify. */
+    private var pendingRecipeCategory: String? = null
+    private var mealEditId: Int? = null
     private var mealLoadToken = 0
     private var mealNearbyLat: Double? = null
     private var mealNearbyLng: Double? = null
@@ -142,7 +170,14 @@ class MainActivity : AppCompatActivity() {
 
     private val permission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { granted -> if (granted) startCamera() }
+    ) { granted ->
+        if (granted) {
+            if (cameraWanted) startCamera()
+        } else {
+            cameraWanted = false
+            Toast.makeText(this, "需要相機權限才能拍攝", Toast.LENGTH_LONG).show()
+        }
+    }
 
     private val locationPermission = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -280,7 +315,9 @@ class MainActivity : AppCompatActivity() {
         binding.shotTongue.setOnClickListener { captureAligned("tongue") }
         binding.shotStool.setOnClickListener { captureAligned("stool") }
         binding.shotUrine.setOnClickListener { captureAligned("urine") }
-        showAlign("face")
+        // Guides only — do not open camera until a shoot button is pressed.
+        alignKind = CameraFacing.FACE
+        applyAlignGuides(alignKind)
         binding.faceDetailToggle.setOnClickListener {
             faceDetailExpanded = !faceDetailExpanded
             applyFaceTongueDetailVisibility()
@@ -303,17 +340,14 @@ class MainActivity : AppCompatActivity() {
         }
         // Show bundled 臟腑圖 immediately (server media is optional overlay source).
         loadBodyImage()
-
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
-            != PackageManager.PERMISSION_GRANTED
-        ) {
-            permission.launch(Manifest.permission.CAMERA)
-        }
+        // Camera permission is requested on first shoot press, not on enter.
     }
 
     override fun onResume() {
         super.onResume()
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
+        // Restore preview only if user already armed a shoot session.
+        if (cameraWanted &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
             == PackageManager.PERMISSION_GRANTED
         ) {
             startCamera()
@@ -326,6 +360,18 @@ class MainActivity : AppCompatActivity() {
         cameraProvider?.unbindAll()
         imageCapture = null
         super.onPause()
+    }
+
+    /** Release preview after a successful capture (or when user is idle). */
+    private fun stopCameraSession() {
+        cameraWanted = false
+        cameraBindGeneration += 1
+        startingCamera = false
+        try {
+            cameraProvider?.unbindAll()
+        } catch (_: Exception) {
+        }
+        imageCapture = null
     }
 
     private fun ensureLoginFieldsEditable() {
@@ -918,8 +964,8 @@ class MainActivity : AppCompatActivity() {
         applyAlignGuides(alignKind)
         val facingChanged = previousFacing != CameraFacing.facingString(this, alignKind)
         val kindChanged = previousKind != alignKind
-        // Always rebind when mode or lens changes, and when preview was never bound
-        // (first face/tongue after launch must open front without a prior rear bind).
+        cameraWanted = true
+        // Rebind when mode/lens changes, or when preview was never bound / was released.
         if (facingChanged || kindChanged || imageCapture == null) {
             startCamera()
         }
@@ -960,7 +1006,18 @@ class MainActivity : AppCompatActivity() {
 
     private fun captureAligned(kind: String) {
         val mode = CameraFacing.normalize(kind)
-        if (alignKind != mode) {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            cameraWanted = true
+            alignKind = mode
+            applyAlignGuides(mode)
+            permission.launch(Manifest.permission.CAMERA)
+            Toast.makeText(this, t("alignReadyGeneric"), Toast.LENGTH_SHORT).show()
+            return
+        }
+        // First press (or after prior capture closed the session): open/align only.
+        if (alignKind != mode || imageCapture == null || !cameraWanted) {
             showAlign(mode)
             val message = when (mode) {
                 CameraFacing.FACE -> t("alignReadyFace")
@@ -978,6 +1035,7 @@ class MainActivity : AppCompatActivity() {
     private fun capture(kind: String) {
         val mode = CameraFacing.normalize(kind)
         val capture = imageCapture ?: run {
+            cameraWanted = true
             startCamera()
             val lens = if (CameraFacing.isFront(this, mode)) "前置" else "後置"
             Toast.makeText(this, "鏡頭啟動中（$mode 用${lens}鏡頭），請稍候再按一次", Toast.LENGTH_SHORT).show()
@@ -1025,6 +1083,8 @@ class MainActivity : AppCompatActivity() {
                             Thread { submitCircleShot(mode, file) }.start()
                         }
                     }
+                    // Close preview after capture; next shoot press re-opens.
+                    runOnUiThread { stopCameraSession() }
                 }
                 override fun onError(exception: ImageCaptureException) {
                     runOnUiThread { Toast.makeText(this@MainActivity, exception.message, Toast.LENGTH_LONG).show() }
@@ -1059,6 +1119,7 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread {
                 applyFlagOptions(flags)
                 applyUser(me.optJSONObject("user"), flags)
+                synchronized(recipeCountryCache) { recipeCountryCache.clear() }
                 Toast.makeText(this, t("toastSavedProfile"), Toast.LENGTH_SHORT).show()
                 refreshRecipeChoices(keepSelection = true)
             }
@@ -1163,11 +1224,13 @@ class MainActivity : AppCompatActivity() {
                 applyCircleShotResult(json, kind)
             }
         } catch (e: Exception) {
-            // Timeout/network: keep old text intentionally visible, but say so clearly.
+            // Must clear 「分析中…」 — toast-only left the spinner line forever.
+            val detail = friendlyNetworkError(e)
             runOnUiThread {
+                showCircleFailed(kind, detail)
                 Toast.makeText(
                     this,
-                    t("toastCircleTimeoutKeep") + "\n" + friendlyNetworkError(e),
+                    t("toastCircleTimeoutFail") + "\n" + detail,
                     Toast.LENGTH_LONG,
                 ).show()
             }
@@ -1176,11 +1239,31 @@ class MainActivity : AppCompatActivity() {
 
     /** Swap this modality line to 「分析中…」 immediately after capture (before network). */
     private fun showCircleAnalyzing(kind: String) {
+        replaceCircleModalityLine(
+            kind,
+            if (kind == CameraFacing.URINE || kind == "urine") {
+                t("circleAnalyzingUrine")
+            } else {
+                t("circleAnalyzingStool")
+            },
+        )
+        Toast.makeText(this, t("toastCircleBusy"), Toast.LENGTH_SHORT).show()
+    }
+
+    /** Replace stuck 「分析中…」 with a visible fail line after timeout/network error. */
+    private fun showCircleFailed(kind: String, detail: String) {
+        val focusUrine = kind == CameraFacing.URINE || kind == "urine"
+        val base = if (focusUrine) t("circleFailedUrine") else t("circleFailedStool")
+        val line = if (detail.isBlank()) base else "$base（$detail）"
+        replaceCircleModalityLine(kind, line)
+    }
+
+    /** Force-replace one stool/urine line in the day panel (analyzing or fail). */
+    private fun replaceCircleModalityLine(kind: String, lineText: String) {
         val focus = when (kind) {
             CameraFacing.URINE, "urine" -> "urine"
             else -> "stool"
         }
-        val analyzing = if (focus == "urine") t("circleAnalyzingUrine") else t("circleAnalyzingStool")
         val panel = circlePanelZh.ifBlank { binding.circleResult.text?.toString().orEmpty() }
         val merged = linkedMapOf<String, String>()
         panel.lineSequence().forEach { line ->
@@ -1193,14 +1276,13 @@ class MainActivity : AppCompatActivity() {
                 t.startsWith("脈") -> merged["pulse"] = t
             }
         }
-        merged[focus] = analyzing
+        merged[focus] = lineText
         setCirclePanelText(
             listOfNotNull(
                 merged["tongue_body"], merged["tongue_coat"],
                 merged["stool"], merged["urine"], merged["pulse"],
             ).joinToString("\n"),
         )
-        Toast.makeText(this, t("toastCircleBusy"), Toast.LENGTH_SHORT).show()
     }
 
     /** Force-replace this modality line from live /api/record (like web lastDayLines). */
@@ -1557,11 +1639,11 @@ class MainActivity : AppCompatActivity() {
 
     private fun applyLangChrome() {
         val lang = currentLang()
-        binding.appSub.text = t("appSub")
+        binding.appSub.visibility = android.view.View.GONE
         binding.langLabel.text = t("langLabel")
         maybeShowLocaleSuggest()
         binding.server.hint = t("serverHint")
-        binding.serverNote.text = t("serverNote")
+        binding.serverNote.visibility = android.view.View.GONE
         binding.serverApply.text = t("serverApply")
         binding.password.hint = t("password")
         binding.captchaNote.text = t("captchaNote")
@@ -1707,6 +1789,7 @@ class MainActivity : AppCompatActivity() {
             t("mealLunch"),
             t("mealDinner"),
             t("mealSnack"),
+            t("mealCustom"),
         )
         val selected = binding.mealSlot.selectedItemPosition.coerceIn(0, mealSlotValues.lastIndex)
         binding.mealSlot.adapter = ArrayAdapter(
@@ -1715,6 +1798,42 @@ class MainActivity : AppCompatActivity() {
             labels,
         )
         binding.mealSlot.setSelection(selected)
+        syncMealEditChrome()
+    }
+
+    private fun mealSlotAllowsMultiple(slot: String): Boolean = slot.trim() == "餐點"
+
+    private fun syncMealEditChrome() {
+        binding.mealAdd.text = if (mealEditId != null) t("mealSaveEdit") else t("mealAdd")
+    }
+
+    private fun clearMealEditMode() {
+        mealEditId = null
+        syncMealEditChrome()
+    }
+
+    private fun beginMealEdit(meal: JSONObject) {
+        val mealId = meal.optInt("meal_id", -1)
+        if (mealId < 0) return
+        mealEditId = mealId
+        val slot = meal.optString("meal_slot")
+        val slotIndex = mealSlotValues.indexOf(slot).coerceAtLeast(0)
+        binding.mealSlot.setSelection(slotIndex.coerceIn(0, mealSlotValues.lastIndex))
+        val servings = meal.optDouble("servings", 1.0)
+        binding.mealServings.setText(
+            if (servings == servings.toInt().toDouble()) servings.toInt().toString() else servings.toString(),
+        )
+        val recipeId = meal.optInt("recipe_id", -1)
+        if (recipeId >= 0) {
+            selectedRecipeId = recipeId
+            binding.recipePick.setText(meal.optString("recipe_name"))
+            val country = meal.optString("country")
+            if (country.isNotBlank()) {
+                setRecipeCountryProgrammatically(country)
+            }
+        }
+        syncMealEditChrome()
+        Toast.makeText(this, t("mealEdit"), Toast.LENGTH_SHORT).show()
     }
 
     private fun showMealIdleState() {
@@ -1752,7 +1871,7 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
-    private fun bindMealCharts(day: JSONObject?, month: JSONObject?, emptyHint: String) {
+    private fun bindMealCharts(day: JSONObject?, trendOrMonth: JSONObject?, emptyHint: String) {
         MealNutrientCharts.bindIntakeBar(
             binding.mealIntakeChart,
             day,
@@ -1765,7 +1884,7 @@ class MainActivity : AppCompatActivity() {
         )
         MealNutrientCharts.bindSurplusTrend(
             binding.mealTrendChart,
-            month,
+            trendOrMonth,
             day,
             emptyHint,
             context = this,
@@ -1784,9 +1903,11 @@ class MainActivity : AppCompatActivity() {
         try {
             rememberServer()
             val month = api.mealsMonth(mealViewYear, mealViewMonth)
+            val trend = runCatching { api.mealsTrend(mealTrendDays) }.getOrNull()
             val day = api.mealsDay(mealSelectedDate.toString(), currentLang())
             if (token != mealLoadToken) return
             mealMonthData = month
+            if (trend != null) mealTrendData = trend
             mealDayData = day
             runOnUiThread {
                 if (token != mealLoadToken) return@runOnUiThread
@@ -1816,7 +1937,7 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread {
                 if (token != mealLoadToken) return@runOnUiThread
                 renderMealCalendarGrid()
-                bindMealCharts(mealDayData, mealMonthData, t("mealChartEmpty"))
+                bindMealCharts(mealDayData, mealTrendData ?: mealMonthData, t("mealChartEmpty"))
             }
         } catch (e: Exception) {
             if (token != mealLoadToken) return
@@ -1995,6 +2116,11 @@ class MainActivity : AppCompatActivity() {
                     }
                     mainCol.addView(methodLink)
                 }
+                val actions = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                // Edit control removed (HIRE-93): row edit button did nothing useful.
                 val remove = Button(this).apply {
                     text = t("mealRemove")
                     setOnClickListener {
@@ -2002,8 +2128,9 @@ class MainActivity : AppCompatActivity() {
                         if (mealId >= 0) Thread { deleteMealById(mealId) }.start()
                     }
                 }
+                actions.addView(remove)
                 row.addView(mainCol)
-                row.addView(remove)
+                row.addView(actions)
                 binding.mealList.addView(row)
             }
         }
@@ -2016,7 +2143,7 @@ class MainActivity : AppCompatActivity() {
         }
         if (hasTargets > 0 || hasMeals || monthHasMeals) {
             binding.mealNutrientEmpty.visibility = View.GONE
-            bindMealCharts(day, mealMonthData, t("mealChartEmpty"))
+            bindMealCharts(day, mealTrendData ?: mealMonthData, t("mealChartEmpty"))
         } else {
             binding.mealNutrientEmpty.text = t("mealChartEmpty")
             binding.mealNutrientEmpty.visibility = View.VISIBLE
@@ -2188,20 +2315,38 @@ class MainActivity : AppCompatActivity() {
             val slotIndex = binding.mealSlot.selectedItemPosition.coerceIn(0, mealSlotValues.lastIndex)
             val slot = mealSlotValues[slotIndex]
             val servings = binding.mealServings.text?.toString()?.trim()?.toDoubleOrNull() ?: 1.0
-            val posted = api.addMeal(
-                selectedRecipeId,
-                mealSelectedDate.toString(),
-                slot,
-                servings,
-                currentLang(),
-            )
+            val editingId = mealEditId
+            val posted = if (editingId != null) {
+                api.updateMeal(
+                    editingId,
+                    selectedRecipeId,
+                    mealSelectedDate.toString(),
+                    slot,
+                    servings,
+                    currentLang(),
+                )
+            } else {
+                api.addMeal(
+                    selectedRecipeId,
+                    mealSelectedDate.toString(),
+                    slot,
+                    servings,
+                    currentLang(),
+                    replaceSlot = !mealSlotAllowsMultiple(slot),
+                )
+            }
             mealDayData = unwrapDay(posted) ?: posted.optJSONObject("day") ?: mealDayData
             val month = runCatching { api.mealsMonth(mealViewYear, mealViewMonth) }.getOrNull()
             if (month != null) mealMonthData = month
             runOnUiThread {
+                clearMealEditMode()
                 renderMealCalendarGrid()
                 renderMealDay()
-                Toast.makeText(this, t("mealAdded"), Toast.LENGTH_SHORT).show()
+                Toast.makeText(
+                    this,
+                    if (editingId != null) t("mealUpdated") else t("mealAdded"),
+                    Toast.LENGTH_SHORT,
+                ).show()
             }
             refreshStepsSummaryOnly()
         } catch (e: Exception) {
@@ -2217,6 +2362,7 @@ class MainActivity : AppCompatActivity() {
             val month = runCatching { api.mealsMonth(mealViewYear, mealViewMonth) }.getOrNull()
             if (month != null) mealMonthData = month
             runOnUiThread {
+                if (mealEditId == mealId) clearMealEditMode()
                 renderMealCalendarGrid()
                 renderMealDay()
                 Toast.makeText(this, t("mealDeleted"), Toast.LENGTH_SHORT).show()
@@ -2527,6 +2673,7 @@ class MainActivity : AppCompatActivity() {
                 val country = selectedCountry()
                 if (country.isNotBlank()) requestRecipes(country, keepSelection = true)
                 else refreshRecipeChoices(keepSelection = true)
+                refreshOpenRecipeGridChrome()
                 if (apiTokenMissing()) showMealIdleState()
                 refreshTrend()
             }
@@ -2569,13 +2716,14 @@ class MainActivity : AppCompatActivity() {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(s: Editable?) {
+                if (suppressCountryRecipeReload) return
                 val name = s?.toString()?.trim().orEmpty()
                 if (name.isEmpty()) {
                     (binding.recipeCountry.adapter as? ArrayAdapter<*>)?.filter?.filter("")
                 }
                 if (name == loadedCountry && name.isNotEmpty()) return
                 if (name in countryNames) {
-                    // Country changed: clear prior dish and reload this country's recipes.
+                    // Explicit user country pick: clear prior dish, reload, open grid.
                     cancelRecipeDebounce()
                     recipeNameSearchGen += 1
                     selectedRecipeId = -1
@@ -2585,7 +2733,7 @@ class MainActivity : AppCompatActivity() {
                     ensureRecipePickEditable()
                     binding.recipePick.setText("", false)
                     binding.recipePick.dismissDropDown()
-                    requestRecipes(name, keepSelection = false, preserveTypedName = false)
+                    requestRecipes(name, keepSelection = false, preserveTypedName = false, openGrid = true)
                 } else {
                     // Country cleared / incomplete: drop dish + in-flight loads so an old
                     // country's selection cannot stick while the user retypes country.
@@ -2596,6 +2744,7 @@ class MainActivity : AppCompatActivity() {
                     recipeNameSearchGen += 1
                     selectedRecipeId = -1
                     recipeRows = emptyList()
+                    dismissRecipeGridDialog()
                     ensureRecipePickEditable()
                     binding.recipePick.dismissDropDown()
                     binding.recipePick.setText("", false)
@@ -2657,6 +2806,28 @@ class MainActivity : AppCompatActivity() {
         binding.recipePick.isCursorVisible = true
     }
 
+    /**
+     * Programmatic country fill (recipe match / catalog correction).
+     * Never opens the recipe grid — only explicit user country edits do.
+     */
+    private fun setRecipeCountryProgrammatically(country: String) {
+        val name = country.trim()
+        if (name.isEmpty()) return
+        if (name !in countryNames) {
+            countryNames = listOf(name) + countryNames
+            bindSearch(binding.recipeCountry, countryNames, prefix = true)
+        }
+        suppressCountryRecipeReload = true
+        try {
+            loadedCountry = name
+            if (binding.recipeCountry.text?.toString()?.trim() != name) {
+                binding.recipeCountry.setText(name, false)
+            }
+        } finally {
+            suppressCountryRecipeReload = false
+        }
+    }
+
     /** User picked a dropdown row (possibly `name（country）` from global search). */
     private fun applyRecipePickSelection(label: String) {
         val row = recipeRows.firstOrNull { recipeLabelWithCountry(it) == label }
@@ -2669,14 +2840,9 @@ class MainActivity : AppCompatActivity() {
         selectedRecipeId = row.optInt("id", -1)
         val country = row.optString("country").trim()
         val base = recipeLabel(row)
-        // Explicit pick may fill country; set loadedCountry first so the watcher does not reload.
+        // Dish pick may fill country — do not treat that as a country-select grid open.
         if (country.isNotEmpty() && selectedCountry().isEmpty()) {
-            if (country !in countryNames) {
-                countryNames = listOf(country) + countryNames
-                bindSearch(binding.recipeCountry, countryNames, prefix = true)
-            }
-            loadedCountry = country
-            binding.recipeCountry.setText(country, false)
+            setRecipeCountryProgrammatically(country)
         }
         binding.recipePick.setText(base, false)
         showRecipeDetail(base)
@@ -2697,13 +2863,17 @@ class MainActivity : AppCompatActivity() {
         if (label.isEmpty()) {
             (binding.recipePick.adapter as? ArrayAdapter<*>)?.filter?.filter("")
             selectedRecipeId = -1
-            // Country-change clears the dish field on purpose; keep an in-flight country
-            // list load so the new country's recipes can still populate the dropdown.
-            if (!recipeListLoading) {
+            // Empty dish is normal after country pick / list apply (setText("")).
+            // Never wipe country recipeRows here — that raced with applyRecipeRowsToUi
+            // (clearLoading then setText → watcher deleted the just-loaded Taiwan list
+            // and the grid showed only「沒有符合的食譜」).
+            if (!recipeListLoading && selectedCountry().isEmpty()) {
                 recipeRows = emptyList()
                 bindSearch(binding.recipePick, emptyList(), revealAll = true)
             }
-            if (!recipeEnsureBusy && !recipeListLoading) binding.recipeDetail.text = ""
+            if (!recipeEnsureBusy && !recipeListLoading && selectedCountry().isEmpty()) {
+                binding.recipeDetail.text = ""
+            }
             return
         }
         val exact = findRecipeByTypedName(label)
@@ -2776,13 +2946,17 @@ class MainActivity : AppCompatActivity() {
 
     private fun revealRecipeList() {
         val country = selectedCountry()
-        // While country list is importing/loading, keep dropdown closed and show status under recipe.
-        if (country.isNotBlank() && (recipeListLoading || recipeRows.isEmpty())) {
-            if (recipeListLoading && loadedCountry == country) {
-                showRecipeListLoadingStatus()
+        // Country selected → multi-column grid popup (not a single-row dropdown).
+        if (country.isNotBlank()) {
+            if (recipeListLoading || recipeRows.isEmpty()) {
+                if (recipeListLoading && loadedCountry == country) {
+                    showRecipeListLoadingStatus(openGrid = true)
+                    return
+                }
+                requestRecipes(country, keepSelection = true, preserveTypedName = true, openGrid = true)
                 return
             }
-            requestRecipes(country, keepSelection = true, preserveTypedName = true)
+            showRecipeGridDialog()
             return
         }
         if (recipeRows.isEmpty()) {
@@ -2798,17 +2972,271 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun recipeListLoadingMessage(): String = t(
-        "載入該國食譜中…",
-        "Loading recipes for this country…",
-        "この国のレシピを読み込み中…",
-        "이 국가 레시피 불러오는 중…"
-    )
-
-    private fun showRecipeListLoadingStatus() {
-        recipeListLoading = true
-        if (!recipeEnsureBusy) setRecipeStatus(recipeListLoadingMessage())
+    private fun dismissRecipeGridDialog() {
+        recipeGridDialog?.dismiss()
+        recipeGridDialog = null
+        recipeGridRoot = null
+        recipeGridFilterQuery = ""
     }
+
+    /** Centered grid overlay: loading → sticky error → empty copy. */
+    private fun recipeGridStatusText(): String {
+        if (recipeListLoading) return recipeListLoadingMessage()
+        val err = recipeGridErrorMessage?.trim().orEmpty()
+        if (err.isNotEmpty()) return err
+        return t("recipeGridEmpty")
+    }
+
+    private fun applyRecipeGridStatus(emptyView: TextView?, matchedEmpty: Boolean) {
+        if (emptyView == null) return
+        if (matchedEmpty) {
+            emptyView.visibility = View.VISIBLE
+            emptyView.text = recipeGridStatusText()
+        } else {
+            emptyView.visibility = View.GONE
+        }
+    }
+
+    private fun showRecipeGridDialog() {
+        val country = selectedCountry()
+        if (country.isBlank()) return
+        val existing = recipeGridDialog
+        if (existing != null && existing.isShowing && recipeGridRoot != null) {
+            // Country reload / reopen: reset category + filter for the full 食品 list.
+            recipeGridRoot?.findViewById<EditText>(R.id.recipeGridFilter)?.setText("")
+            recipeGridRoot?.findViewById<Spinner>(R.id.recipeGridCategory)?.setSelection(0)
+            recipeGridFilterQuery = ""
+            refreshRecipeGridDialog()
+            return
+        }
+        val view = layoutInflater.inflate(R.layout.dialog_recipe_grid, null)
+        recipeGridRoot = view
+        val titleView = view.findViewById<TextView>(R.id.recipeGridTitle)
+        val closeBtn = view.findViewById<Button>(R.id.recipeGridClose)
+        val filterInput = view.findViewById<EditText>(R.id.recipeGridFilter)
+        val grid = view.findViewById<GridLayout>(R.id.recipeGrid)
+        val emptyView = view.findViewById<TextView>(R.id.recipeGridEmpty)
+        val missingHint = view.findViewById<TextView>(R.id.recipeGridMissingHint)
+        val newName = view.findViewById<EditText>(R.id.recipeGridNewName)
+        val categoryLabel = view.findViewById<TextView>(R.id.recipeGridCategoryLabel)
+        val categorySpinner = view.findViewById<Spinner>(R.id.recipeGridCategory)
+        val createBtn = view.findViewById<Button>(R.id.recipeGridCreate)
+        titleView.text = t("recipeGridTitle").replace("{country}", country)
+        closeBtn.text = t("recipeGridClose")
+        filterInput.hint = t("recipeGridFilter")
+        // Prefer loading copy immediately — dialog covers recipeDetail.
+        emptyView.visibility = View.VISIBLE
+        emptyView.text = recipeGridStatusText()
+        missingHint.text = t("recipeGridMissingHint")
+        newName.hint = t("recipeGridCreateName")
+        categoryLabel?.text = t("recipeCatLabel")
+        val catLabels = listOf(
+            t("recipeCatStaple"),
+            t("recipeCatDessert"),
+            t("recipeCatDrink"),
+        )
+        val catValues = listOf("食品", "點心", "飲料")
+        categorySpinner?.adapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_dropdown_item,
+            catLabels,
+        )
+        categorySpinner?.setSelection(0)
+        createBtn.text = t("recipeEnsure")
+        val typed = recipeNamePlain(binding.recipePick.text?.toString().orEmpty())
+        if (typed.isNotEmpty() && findRecipeByTypedName(typed) == null) {
+            newName.setText(typed)
+        }
+        // Clear filter for country-wide list (empty input = show all rows).
+        filterInput.setText("")
+        recipeGridFilterQuery = ""
+        val dialog = AlertDialog.Builder(this)
+            .setView(view)
+            .create()
+        recipeGridDialog = dialog
+        fun normalizePickerCat(raw: String): String {
+            val text = raw.trim()
+            return when {
+                text in recipePickerCategories -> text
+                text == "主食" -> "食品"
+                text == "甜點" || text == "甜点" -> "點心"
+                else -> "食品"
+            }
+        }
+        fun selectedPickerCat(): String {
+            val idx = categorySpinner?.selectedItemPosition ?: 0
+            return catValues.getOrNull(idx) ?: "食品"
+        }
+        fun paintGrid() {
+            val q = filterInput.text?.toString()?.trim().orEmpty()
+            recipeGridFilterQuery = q
+            val selectedCat = selectedPickerCat()
+            val matched = recipeRows.filter { row ->
+                normalizePickerCat(row.optString("category")) == selectedCat &&
+                    (q.isEmpty() || recipeLabel(row).contains(q, ignoreCase = true))
+            }
+            grid.removeAllViews()
+            grid.columnCount = 2
+            matched.forEach { row ->
+                val label = recipeLabel(row)
+                val btn = Button(this).apply {
+                    text = label
+                    isAllCaps = false
+                    textSize = 13f
+                    minHeight = TypedValue.applyDimension(
+                        TypedValue.COMPLEX_UNIT_DIP, 48f, resources.displayMetrics
+                    ).toInt()
+                    setOnClickListener {
+                        applyRecipePickSelection(label)
+                        dismissRecipeGridDialog()
+                    }
+                }
+                val lp = GridLayout.LayoutParams().apply {
+                    width = 0
+                    height = ViewGroup.LayoutParams.WRAP_CONTENT
+                    columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
+                    setMargins(4, 4, 4, 4)
+                }
+                grid.addView(btn, lp)
+            }
+            applyRecipeGridStatus(emptyView, matched.isEmpty())
+        }
+        filterInput.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) { paintGrid() }
+        })
+        categorySpinner?.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(
+                parent: android.widget.AdapterView<*>?,
+                view: View?,
+                position: Int,
+                id: Long,
+            ) {
+                paintGrid()
+            }
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+        }
+        closeBtn.setOnClickListener { dismissRecipeGridDialog() }
+        createBtn.setOnClickListener {
+            val name = recipeNamePlain(newName.text?.toString().orEmpty())
+            if (name.isEmpty()) {
+                Toast.makeText(this, "請先輸入要建立的食譜名稱", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            val catIdx = categorySpinner?.selectedItemPosition ?: 0
+            pendingRecipeCategory = catValues.getOrNull(catIdx) ?: "食品"
+            binding.recipePick.setText(name, false)
+            dismissRecipeGridDialog()
+            Thread { ensureTypedRecipe() }.start()
+        }
+        dialog.setOnDismissListener {
+            if (recipeGridDialog === dialog) {
+                recipeGridDialog = null
+                recipeGridRoot = null
+            }
+        }
+        paintGrid()
+        dialog.show()
+        dialog.window?.setLayout(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            (resources.displayMetrics.heightPixels * 0.82).toInt()
+        )
+        // Re-paint after window layout so the centered overlay is visible immediately.
+        refreshRecipeGridDialog()
+    }
+
+    private fun refreshRecipeGridDialog() {
+        val root = recipeGridRoot ?: return
+        val dialog = recipeGridDialog ?: return
+        if (!dialog.isShowing && root.parent == null) return
+        val grid = root.findViewById<GridLayout>(R.id.recipeGrid) ?: return
+        val emptyView = root.findViewById<TextView>(R.id.recipeGridEmpty)
+        val filterInput = root.findViewById<EditText>(R.id.recipeGridFilter)
+        val titleView = root.findViewById<TextView>(R.id.recipeGridTitle)
+        val country = selectedCountry()
+        if (titleView != null && country.isNotEmpty()) {
+            titleView.text = t("recipeGridTitle").replace("{country}", country)
+        }
+        // Prefer the live filter field; blank means show the full selected-category list.
+        val q = filterInput?.text?.toString()?.trim().orEmpty()
+        recipeGridFilterQuery = q
+        val categorySpinner = root.findViewById<Spinner>(R.id.recipeGridCategory)
+        val selectedCat = when (categorySpinner?.selectedItemPosition ?: 0) {
+            1 -> "點心"
+            2 -> "飲料"
+            else -> "食品"
+        }
+        fun normalizePickerCat(raw: String): String {
+            val text = raw.trim()
+            return when {
+                text in recipePickerCategories -> text
+                text == "主食" -> "食品"
+                text == "甜點" || text == "甜点" -> "點心"
+                else -> "食品"
+            }
+        }
+        val matched = recipeRows.filter { row ->
+            normalizePickerCat(row.optString("category")) == selectedCat &&
+                (q.isEmpty() || recipeLabel(row).contains(q, ignoreCase = true))
+        }
+        grid.removeAllViews()
+        matched.forEach { row ->
+            val label = recipeLabel(row)
+            val btn = Button(this).apply {
+                text = label
+                isAllCaps = false
+                textSize = 13f
+                minHeight = TypedValue.applyDimension(
+                    TypedValue.COMPLEX_UNIT_DIP, 48f, resources.displayMetrics
+                ).toInt()
+                setOnClickListener {
+                    applyRecipePickSelection(label)
+                    dismissRecipeGridDialog()
+                }
+            }
+            val lp = GridLayout.LayoutParams().apply {
+                width = 0
+                height = ViewGroup.LayoutParams.WRAP_CONTENT
+                columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
+                setMargins(4, 4, 4, 4)
+            }
+            grid.addView(btn, lp)
+        }
+        applyRecipeGridStatus(emptyView, matched.isEmpty())
+    }
+
+    private fun recipeListLoadingMessage(): String = t("recipeListLoading")
+
+    private fun showRecipeListLoadingStatus(openGrid: Boolean = false) {
+        recipeListLoading = true
+        recipeGridErrorMessage = null
+        if (!recipeEnsureBusy) setRecipeStatus(recipeListLoadingMessage())
+        // Show centered overlay in the picker while DB/API is in flight.
+        if (openGrid || recipeGridDialog?.isShowing == true) {
+            showRecipeGridDialog()
+        } else {
+            refreshRecipeGridDialog()
+        }
+    }
+
+    private fun recipeCacheKey(countryName: String, byBody: Boolean): String {
+        val scores = if (judgmentReady) lastScoresJson else ""
+        val patterns = if (judgmentReady) lastPatternsJson else ""
+        return listOf(
+            countryName.trim(),
+            currentLang(),
+            if (byBody) "1" else "0",
+            scores,
+            patterns,
+        ).joinToString("\u0001")
+    }
+
+    private fun recipeRowHasDetail(row: JSONObject): Boolean =
+        row.optString("recipe").isNotBlank() ||
+            row.optString("method").isNotBlank() ||
+            row.optString("benefit").isNotBlank() ||
+            row.has("nutrients")
 
     private fun bindSearch(
         field: AutoCompleteTextView,
@@ -3218,15 +3646,43 @@ class MainActivity : AppCompatActivity() {
 
     /** Body-map stickers + side callouts with pattern text (心 · 實熱), same as web. */
     private fun placeBodyOverlays(json: JSONObject) {
+        // Merge nested + flattened score/pattern columns (records often flatten).
+        val nestedScores = json.optJSONObject("scores")
+        val nestedPatterns = json.optJSONObject("patterns")
+        val scores = JSONObject()
+        val patterns = JSONObject()
+        organPatterns.forEach { (patternKey, _) ->
+            val scoreKey = patternKey.removeSuffix("_pattern") + "_score"
+            val scoreValue = when {
+                nestedScores != null && nestedScores.has(scoreKey) -> nestedScores.opt(scoreKey)
+                json.has(scoreKey) -> json.opt(scoreKey)
+                else -> null
+            }
+            val scoreInt = when (scoreValue) {
+                null, JSONObject.NULL -> null
+                is Number -> scoreValue.toInt()
+                else -> scoreValue.toString().trim().toIntOrNull()
+            }
+            if (scoreInt != null && scoreInt in 1..10) {
+                scores.put(scoreKey, scoreInt)
+            }
+            val patternValue = when {
+                nestedPatterns != null && nestedPatterns.has(patternKey) ->
+                    nestedPatterns.optString(patternKey)
+                json.has(patternKey) -> json.optString(patternKey)
+                else -> ""
+            }
+            if (patternValue.isNotBlank()) patterns.put(patternKey, patternValue)
+        }
         applyBodyOverlays(
             binding.bodyMap,
             binding.bodyImage,
             json.optJSONObject("overlays"),
-            json.optJSONObject("scores"),
+            scores,
             female,
             api::mediaUrl,
             http,
-            json.optJSONObject("patterns"),
+            patterns,
             currentLang(),
         )
     }
@@ -3285,13 +3741,20 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread {
                 bindSearch(binding.recipeCountry, names, prefix = true)
                 if (currentCountry.isNotEmpty() && currentCountry !in names) {
-                    loadedCountry = ""
-                    selectedRecipeId = -1
-                    recipeRows = emptyList()
-                    binding.recipeCountry.setText("", false)
-                    binding.recipePick.setText("", false)
-                    bindSearch(binding.recipePick, emptyList(), revealAll = true)
-                    binding.recipeDetail.text = ""
+                    // Country list rebind dropped this value — clear quietly (no grid).
+                    suppressCountryRecipeReload = true
+                    try {
+                        loadedCountry = ""
+                        selectedRecipeId = -1
+                        recipeRows = emptyList()
+                        dismissRecipeGridDialog()
+                        binding.recipeCountry.setText("", false)
+                        binding.recipePick.setText("", false)
+                        bindSearch(binding.recipePick, emptyList(), revealAll = true)
+                        binding.recipeDetail.text = ""
+                    } finally {
+                        suppressCountryRecipeReload = false
+                    }
                 }
             }
             names
@@ -3301,12 +3764,32 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** Match server recipe_name_base: strip ★, trailing (tag), and ·/./． commentary. */
     private fun recipeNamePlain(label: String): String {
-        return label.trim()
-            .replace(Regex("\\s*★\\s*$"), "")
-            .replace(Regex("（[^）]+）\\s*$"), "")
-            .replace(Regex("\\s*\\([^)]+\\)\\s*$"), "")
-            .trim()
+        var text = label.trim().replace(Regex("\\s*★\\s*$"), "").trim()
+        for (i in 0 until 8) {
+            val prev = text
+            val paren = text.replace(Regex("[\\(（][^\\)）]*[\\)）]\\s*$"), "").trim()
+            if (paren.isNotEmpty()) text = paren
+            for (sep in listOf("·", ".", "．")) {
+                val idx = text.indexOf(sep)
+                if (idx <= 0) continue
+                val base = text.substring(0, idx).trim()
+                val rest = text.substring(idx + sep.length).trim()
+                if (base.isEmpty() || rest.isEmpty()) continue
+                if (
+                    sep == "."
+                    && Regex("^[vV]?\\d+$").matches(base)
+                    && rest.firstOrNull()?.isDigit() == true
+                ) {
+                    continue
+                }
+                text = base
+                break
+            }
+            if (text == prev) break
+        }
+        return text.replace("海顯", "海鮮")
     }
 
     private fun findRecipeByTypedName(typed: String): JSONObject? {
@@ -3414,6 +3897,16 @@ class MainActivity : AppCompatActivity() {
             }
             return
         }
+        if (country.isBlank() || country !in countryNames) {
+            if (!quiet) {
+                runOnUiThread {
+                    Toast.makeText(this, t("recipePickCountryToCreate"), Toast.LENGTH_LONG).show()
+                    binding.recipeCountry.requestFocus()
+                    showCountryMenu()
+                }
+            }
+            return
+        }
         val existing = findRecipeByTypedName(name)
         // Full-column check — text-only rows (null kcal etc.) must still hit ensure
         // so schedule_recipe_column_backfill re-queues.
@@ -3448,7 +3941,9 @@ class MainActivity : AppCompatActivity() {
                     else -> country
                 }
             }
-            val data = api.ensureRecipe(ensureCountry, name, currentLang())
+            val category = pendingRecipeCategory
+            pendingRecipeCategory = null
+            val data = api.ensureRecipe(ensureCountry, name, currentLang(), category)
             if (token != recipeEnsureToken) return
             runOnUiThread {
                 if (token != recipeEnsureToken) return@runOnUiThread
@@ -3510,15 +4005,16 @@ class MainActivity : AppCompatActivity() {
                         binding.recipeCountry.text?.toString()?.trim().orEmpty()
                     }
                     if (resolvedCountry.isNotEmpty()) {
-                        if (resolvedCountry !in countryNames) {
-                            countryNames = listOf(resolvedCountry) + countryNames
-                            bindSearch(binding.recipeCountry, countryNames, prefix = true)
-                        }
-                        binding.recipeCountry.setText(resolvedCountry, false)
-                        loadedCountry = resolvedCountry
-                        // Wrong-country → catalog hit: reload that country's full list.
+                        // Catalog may fill/correct country — never open the grid here.
+                        setRecipeCountryProgrammatically(resolvedCountry)
+                        // Wrong-country → catalog hit: reload list quietly (no grid popup).
                         if (countryCorrected) {
-                            requestRecipes(resolvedCountry, keepSelection = true, preserveTypedName = true)
+                            requestRecipes(
+                                resolvedCountry,
+                                keepSelection = true,
+                                preserveTypedName = true,
+                                openGrid = false,
+                            )
                         }
                     }
                     // Merge created row into local list so detail can render immediately.
@@ -3558,7 +4054,8 @@ class MainActivity : AppCompatActivity() {
     private fun requestRecipes(
         countryName: String,
         keepSelection: Boolean = false,
-        preserveTypedName: Boolean = false
+        preserveTypedName: Boolean = false,
+        openGrid: Boolean = false
     ) {
         if (countryName.isBlank()) return
         val keepId = if (keepSelection) selectedRecipeId else -1
@@ -3576,14 +4073,137 @@ class MainActivity : AppCompatActivity() {
         }
         val token = ++recipeLoadToken
         loadedCountry = countryName
-        // Web loadRecipesForCountry: close combo, empty adapter, show recipeListLoading under detail.
-        binding.recipePick.dismissDropDown()
-        recipeRows = emptyList()
-        ensureRecipePickEditable()
-        bindSearch(binding.recipePick, emptyList(), revealAll = true)
-        showRecipeListLoadingStatus()
         val byBody = binding.recipeBodyAdvice.isChecked
-        Thread { loadRecipes(countryName, token, keepId, byBody, typedName, preserveTypedName) }.start()
+        val cacheKey = recipeCacheKey(countryName, byBody)
+        val cached = synchronized(recipeCountryCache) { recipeCountryCache[cacheKey] }
+        // Country-wide list: never carry a prior grid filter into the new country.
+        recipeGridFilterQuery = ""
+        binding.recipePick.dismissDropDown()
+        if (cached != null && cached.isNotEmpty()) {
+            // Instant paint from memory; still refresh in background.
+            recipeRows = ArrayList(cached)
+            ensureRecipePickEditable()
+            bindSearch(binding.recipePick, cached.map { recipeLabel(it) }, revealAll = true)
+            recipeListLoading = false
+            applyCountryRecipeSelection(
+                rows = cached,
+                keepId = keepId,
+                typedName = if (preserveTypedName || keepId >= 0) typedName else "",
+                byBody = byBody,
+            )
+            if (openGrid) {
+                showRecipeGridDialog()
+            } else if (recipeGridDialog?.isShowing == true) {
+                refreshRecipeGridDialog()
+            }
+        } else {
+            recipeRows = emptyList()
+            ensureRecipePickEditable()
+            bindSearch(binding.recipePick, emptyList(), revealAll = true)
+            // Open dialog first with centered 「讀取食譜資料庫」 before the network call.
+            showRecipeListLoadingStatus(openGrid = openGrid)
+        }
+        Thread {
+            loadRecipes(countryName, token, keepId, byBody, typedName, preserveTypedName, openGrid)
+        }.start()
+    }
+
+    /** Fetch all pages for one fields mode (list or full). */
+    private fun fetchRecipePages(
+        countryName: String,
+        token: Int,
+        scores: String,
+        patterns: String,
+        byBody: Boolean,
+        fields: String,
+        pageSize: Int = 500,
+    ): ArrayList<JSONObject> {
+        val rows = ArrayList<JSONObject>()
+        var offset = 0
+        while (true) {
+            if (token != recipeLoadToken) return rows
+            val data = api.recipes(
+                countryName, currentLang(), scores, patterns, female, byBody,
+                limit = pageSize, offset = offset, fields = fields
+            )
+            if (token != recipeLoadToken) return rows
+            val arr = data.optJSONArray("recipes") ?: JSONArray()
+            for (i in 0 until arr.length()) {
+                val row = arr.optJSONObject(i) ?: continue
+                rows.add(row)
+            }
+            if (!data.optBoolean("has_more", false)) break
+            val nextOffset = data.optInt("offset", offset) + arr.length()
+            if (nextOffset <= offset || arr.length() == 0) break
+            offset = nextOffset
+        }
+        return rows
+    }
+
+    private fun mergeRecipeRowsById(
+        base: List<JSONObject>,
+        richer: List<JSONObject>,
+    ): ArrayList<JSONObject> {
+        val byId = LinkedHashMap<Int, JSONObject>()
+        for (row in base) {
+            val id = row.optInt("id", -1)
+            if (id >= 0) byId[id] = row
+        }
+        for (row in richer) {
+            val id = row.optInt("id", -1)
+            if (id >= 0) byId[id] = row
+        }
+        // Preserve list order from base when possible.
+        val out = ArrayList<JSONObject>(byId.size)
+        val seen = HashSet<Int>()
+        for (row in base) {
+            val id = row.optInt("id", -1)
+            val merged = if (id >= 0) byId[id] else row
+            if (merged != null) {
+                out.add(merged)
+                if (id >= 0) seen.add(id)
+            }
+        }
+        for ((id, row) in byId) {
+            if (id !in seen) out.add(row)
+        }
+        return out
+    }
+
+    private fun applyRecipeRowsToUi(
+        countryName: String,
+        token: Int,
+        rows: List<JSONObject>,
+        keepId: Int,
+        typedName: String,
+        preserveTypedName: Boolean,
+        byBody: Boolean,
+        openGrid: Boolean,
+        clearLoading: Boolean,
+    ) {
+        if (token != recipeLoadToken) return
+        if (selectedCountry() != countryName) return
+        val labels = rows.map { recipeLabel(it) }
+        recipeRows = ArrayList(rows)
+        ensureRecipePickEditable()
+        bindSearch(binding.recipePick, labels, revealAll = true)
+        // Keep recipeListLoading true through dish-field updates so onRecipePickTextChanged
+        // cannot wipe recipeRows, then clear and paint the grid.
+        applyCountryRecipeSelection(
+            rows = rows,
+            keepId = keepId,
+            typedName = if (preserveTypedName || keepId >= 0) typedName else "",
+            byBody = byBody,
+        )
+        if (clearLoading) {
+            recipeListLoading = false
+            recipeGridErrorMessage = null
+        }
+        if (openGrid || recipeGridDialog?.isShowing == true) {
+            showRecipeGridDialog()
+        } else {
+            refreshRecipeGridDialog()
+        }
     }
 
     private fun loadRecipes(
@@ -3592,86 +4212,69 @@ class MainActivity : AppCompatActivity() {
         keepId: Int,
         byBody: Boolean,
         typedName: String = "",
-        preserveTypedName: Boolean = false
+        preserveTypedName: Boolean = false,
+        openGrid: Boolean = false
     ) {
         if (countryName.isBlank()) return
         try {
             rememberServer()
             val scores = if (judgmentReady) lastScoresJson else ""
             val patterns = if (judgmentReady) lastPatternsJson else ""
-            val pageSize = 80
-            val rows = ArrayList<JSONObject>()
-            val labels = ArrayList<String>()
-            var offset = 0
-            var firstPageApplied = false
-            while (true) {
-                if (token != recipeLoadToken) return
-                val data = api.recipes(
-                    countryName, currentLang(), scores, patterns, female, byBody,
-                    limit = pageSize, offset = offset
+            // Phase 1: slim id/name list (~20× smaller) — grid paints immediately.
+            val listRows = fetchRecipePages(
+                countryName, token, scores, patterns, byBody, fields = "list"
+            )
+            if (token != recipeLoadToken) return
+            runOnUiThread {
+                applyRecipeRowsToUi(
+                    countryName, token, listRows, keepId, typedName,
+                    preserveTypedName, byBody, openGrid, clearLoading = true
                 )
-                if (token != recipeLoadToken) return
-                val arr = data.optJSONArray("recipes") ?: JSONArray()
-                for (i in 0 until arr.length()) {
-                    val row = arr.optJSONObject(i) ?: continue
-                    rows.add(row)
-                    labels.add(recipeLabel(row))
+            }
+            // Phase 2: full detail hydrate (server pick-cache makes this cheap).
+            val fullRows = fetchRecipePages(
+                countryName, token, scores, patterns, byBody, fields = "full"
+            )
+            if (token != recipeLoadToken) return
+            val merged = mergeRecipeRowsById(listRows, fullRows)
+            val cacheKey = recipeCacheKey(countryName, byBody)
+            synchronized(recipeCountryCache) {
+                recipeCountryCache[cacheKey] = ArrayList(merged)
+            }
+            runOnUiThread {
+                applyRecipeRowsToUi(
+                    countryName, token, merged, keepId, typedName,
+                    preserveTypedName, byBody, openGrid, clearLoading = true
+                )
+                // Typed dish may only match after full hydrate.
+                if (preserveTypedName && typedName.isNotEmpty() && selectedRecipeId < 0) {
+                    applyCountryRecipeSelection(
+                        rows = merged,
+                        keepId = keepId,
+                        typedName = typedName,
+                        byBody = byBody,
+                    )
                 }
-                val pageRows = ArrayList(rows)
-                val pageLabels = ArrayList(labels)
-                val isFirstPage = !firstPageApplied
-                val hasMore = data.optBoolean("has_more", false)
-                runOnUiThread {
-                    if (token != recipeLoadToken) return@runOnUiThread
-                    // User cleared/changed country while this load was in flight — do not touch recipePick.
-                    if (selectedCountry() != countryName) return@runOnUiThread
-                    recipeRows = ArrayList(pageRows)
-                    ensureRecipePickEditable()
-                    bindSearch(binding.recipePick, pageLabels, revealAll = true)
-                    if (isFirstPage) {
-                        recipeListLoading = false
-                        applyCountryRecipeSelection(
-                            rows = pageRows,
-                            keepId = keepId,
-                            typedName = if (preserveTypedName || keepId >= 0) typedName else "",
-                            byBody = byBody,
-                        )
-                        // After first page: open dropdown so recipes are visible immediately.
-                        if (pageRows.isNotEmpty()) {
-                            binding.recipePick.post {
-                                synchronized(this@MainActivity) { recipeShowAllPasses = 2 }
-                                revealRecipeList()
-                            }
-                        }
-                    } else if (pageRows.isNotEmpty() && binding.recipePick.hasFocus()) {
-                        // Later pages: refresh adapter; reopen if still focused on recipe.
-                        binding.recipePick.post {
-                            synchronized(this@MainActivity) { recipeShowAllPasses = 2 }
-                            revealRecipeList()
-                        }
-                    }
-                    // Typed dish may land on a later page — re-check once full list is in.
-                    if (!hasMore && preserveTypedName && typedName.isNotEmpty() && selectedRecipeId < 0) {
-                        applyCountryRecipeSelection(
-                            rows = pageRows,
-                            keepId = keepId,
-                            typedName = typedName,
-                            byBody = byBody,
-                        )
-                    }
-                }
-                firstPageApplied = true
-                if (!hasMore) break
-                val nextOffset = data.optInt("offset", offset) + arr.length()
-                if (nextOffset <= offset || arr.length() == 0) break
-                offset = nextOffset
             }
         } catch (e: Exception) {
             runOnUiThread {
                 if (token == recipeLoadToken) {
                     recipeListLoading = false
+                    recipeGridErrorMessage = e.message?.trim().orEmpty().ifBlank {
+                        t(
+                            "讀取食譜失敗，請檢查伺服器位址後重試",
+                            "Could not load recipes — check the server URL and retry",
+                            "レシピの読み込みに失敗しました。サーバーURLを確認して再試行してください",
+                            "레시피를 불러오지 못했습니다. 서버 주소를 확인한 뒤 다시 시도하세요"
+                        )
+                    }
+                    if (openGrid || recipeGridDialog?.isShowing == true) {
+                        showRecipeGridDialog()
+                    } else {
+                        refreshRecipeGridDialog()
+                    }
                     if (!recipeEnsureBusy) {
-                        setRecipeStatus(e.message ?: recipeListLoadingMessage())
+                        setRecipeStatus(recipeGridErrorMessage ?: "")
                     }
                 }
                 Toast.makeText(this, e.message, Toast.LENGTH_LONG).show()
@@ -3721,10 +4324,9 @@ class MainActivity : AppCompatActivity() {
         if (currentPlain.isNotEmpty()) {
             // User typed while load ran with empty snapshot — leave their text.
             if (!recipeEnsureBusy) setRecipeStatus("")
-        } else {
-            binding.recipePick.setText("", false)
         }
-        // Clear loading; show empty-state copy or blank when list is ready.
+        // Do not setText("") when already empty — avoids a redundant TextWatcher pass.
+        // Clear detail status; show empty-state copy only when the country list is truly empty.
         if (currentPlain.isEmpty() && !recipeEnsureBusy) {
             setRecipeStatus(
                 if (rows.isEmpty()) {
@@ -3799,19 +4401,25 @@ class MainActivity : AppCompatActivity() {
                 bindSearch(binding.recipePick, labels, revealAll = true)
                 val exact = findRecipeByTypedName(plain)
                 if (exact != null) {
-                    // Do NOT auto-fill country here: that undoes a user clear and kicks
-                    // requestRecipes → setText, which sticks the recipe field. Country is
-                    // applied only when the user picks a dropdown row.
                     selectedRecipeId = exact.optInt("id", -1)
+                    // Fill country when a typed dish resolves (without opening the country grid).
+                    val hitCountry = exact.optString("country").trim()
+                    if (hitCountry.isNotEmpty() && selectedCountry().isEmpty()) {
+                        setRecipeCountryProgrammatically(hitCountry)
+                    }
                     showRecipeDetail(recipeLabel(exact))
-                    if (rows.size > 1) {
-                        binding.recipePick.post { revealRecipeList() }
+                    if (rows.size > 1 && selectedCountry().isEmpty()) {
+                        binding.recipePick.post {
+                            synchronized(this@MainActivity) { recipeShowAllPasses = 2 }
+                            binding.recipePick.showDropDown()
+                        }
                     }
                     return@runOnUiThread
                 }
                 // Leave recipePick alone — setText(plain) fought delete/retype and stuck the field.
                 if (rows.isNotEmpty()) {
                     if (!recipeEnsureBusy) binding.recipeDetail.text = ""
+                    // No country yet: show name-search dropdown only (never the country grid).
                     binding.recipePick.post { revealRecipeList() }
                 } else if (!recipeEnsureBusy) {
                     showRecipeCreateHint()
@@ -3823,9 +4431,54 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun recipeLocalizedName(row: JSONObject): String {
+        val key = when (currentLang()) {
+            "en" -> "name_en"
+            "ja" -> "name_ja"
+            "ko" -> "name_ko"
+            else -> "name_zh"
+        }
+        return row.optString(key).ifBlank { row.optString("name") }
+            .ifBlank { row.optString("name_zh") }
+            .ifBlank { row.optString("name_en") }
+            .ifBlank { row.optString("name_ja") }
+            .ifBlank { row.optString("name_ko") }
+            .trim()
+    }
+
     private fun recipeLabel(row: JSONObject): String {
         val star = if (row.optBoolean("benefit_match")) " ★" else ""
-        return row.optString("name") + star
+        return recipeLocalizedName(row) + star
+    }
+
+    private fun refreshOpenRecipeGridChrome() {
+        val root = recipeGridRoot ?: return
+        val dialog = recipeGridDialog ?: return
+        if (!dialog.isShowing) return
+        val country = selectedCountry()
+        root.findViewById<TextView>(R.id.recipeGridTitle)?.text =
+            if (country.isNotBlank()) t("recipeGridTitle").replace("{country}", country)
+            else t("recipeGridTitleGeneric")
+        root.findViewById<Button>(R.id.recipeGridClose)?.text = t("recipeGridClose")
+        root.findViewById<EditText>(R.id.recipeGridFilter)?.hint = t("recipeGridFilter")
+        root.findViewById<TextView>(R.id.recipeGridMissingHint)?.text = t("recipeGridMissingHint")
+        root.findViewById<EditText>(R.id.recipeGridNewName)?.hint = t("recipeGridCreateName")
+        root.findViewById<TextView>(R.id.recipeGridCategoryLabel)?.text = t("recipeCatLabel")
+        root.findViewById<Button>(R.id.recipeGridCreate)?.text = t("recipeEnsure")
+        val spinner = root.findViewById<Spinner>(R.id.recipeGridCategory)
+        val keep = spinner?.selectedItemPosition ?: 0
+        val catLabels = listOf(
+            t("recipeCatStaple"),
+            t("recipeCatDessert"),
+            t("recipeCatDrink"),
+        )
+        spinner?.adapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_dropdown_item,
+            catLabels,
+        )
+        spinner?.setSelection(keep.coerceIn(0, catLabels.lastIndex))
+        refreshRecipeGridDialog()
     }
 
     private fun clearAffiliatePanels() {
@@ -3976,6 +4629,40 @@ class MainActivity : AppCompatActivity() {
             return
         }
         selectedRecipeId = row.optInt("id", -1)
+        if (!recipeRowHasDetail(row)) {
+            // Slim list row — detail still hydrating; show status, keep selection.
+            if (!recipeEnsureBusy) setRecipeStatus(recipeListLoadingMessage())
+            clearAffiliatePanels()
+            val country = selectedCountry()
+            val byBody = binding.recipeBodyAdvice.isChecked
+            if (country.isNotBlank()) {
+                val token = recipeLoadToken
+                val scoresSnap = if (judgmentReady) lastScoresJson else ""
+                val patternsSnap = if (judgmentReady) lastPatternsJson else ""
+                Thread {
+                    try {
+                        rememberServer()
+                        val fullRows = fetchRecipePages(
+                            country, token, scoresSnap, patternsSnap, byBody, fields = "full"
+                        )
+                        if (token != recipeLoadToken) return@Thread
+                        val merged = mergeRecipeRowsById(recipeRows, fullRows)
+                        synchronized(recipeCountryCache) {
+                            recipeCountryCache[recipeCacheKey(country, byBody)] = ArrayList(merged)
+                        }
+                        runOnUiThread {
+                            if (token != recipeLoadToken) return@runOnUiThread
+                            recipeRows = merged
+                            val labelNow = recipeNamePlain(binding.recipePick.text?.toString().orEmpty())
+                            if (labelNow.isNotEmpty()) showRecipeDetail(labelNow)
+                        }
+                    } catch (_: Exception) {
+                        // Keep loading/error status from the in-flight country load.
+                    }
+                }.start()
+            }
+            return
+        }
         // Grid / free-text pick of incomplete row → ensure so backfill re-queues.
         val rid = selectedRecipeId
         if (

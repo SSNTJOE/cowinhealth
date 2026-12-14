@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import re
+import threading
+import time
 from functools import lru_cache
 
 from .config import ROOT
@@ -9,6 +11,12 @@ from .nutrient_targets import RECIPE_NUTRIENT_HEADERS, RECIPE_TO_TARGET, empty_t
 from .syndrome import ORGAN_META
 
 RECIPE_PATH = ROOT / "Recipe.xls"
+
+# Short-lived scored/picked lists so page-2+ and App list→full hydrate skip re-filter.
+_FILTER_PICK_LOCK = threading.Lock()
+_FILTER_PICK_CACHE: dict[tuple, tuple[float, list[tuple[int, dict]]]] = {}
+_FILTER_PICK_TTL_SEC = 60.0
+_FILTER_PICK_MAX = 48
 
 
 def active_recipe_path():
@@ -28,6 +36,20 @@ SPLIT_MARKS = ("、", ",", ";", "/", "，")
 LANGS = ("zh", "en", "ja", "ko")
 NAME_FIELDS = {"zh": "name_zh", "en": "name_en", "ja": "name_ja", "ko": "name_ko"}
 SKIP_PATTERNS = {"", "健康", "未定", "待觀察", "色差基準", "基本色"}
+# Unit-test / ensure-mock leftovers must never appear in user-facing lists.
+_FIXTURE_NAME_MARKERS = (
+    "單元測試假菜",
+    "unit test fake",
+    "unittest fake",
+)
+_FIXTURE_NAME_EXACT = frozenset(
+    {
+        "mock dish",
+        "fake dish",
+        "test dish",
+        "fixture recipe",
+    }
+)
 COMPACT_ALIASES = {
     "實熱": "實熱",
     "實熱色": "實熱",
@@ -77,6 +99,7 @@ COLUMN_FIELDS = (
     ("ban", "禁忌"),
     ("nutrient", "元素"),
     ("allergens", "過敏原"),
+    ("category", "分類"),
 )
 NUTRIENT_FIELDS = (
     ("kcal", "熱量(大卡)"),
@@ -108,6 +131,154 @@ CONTRAINDICATION_ORGANS = (
 )
 UTERUS_ORGAN = ("uterus", "子宮", "uterus_score", "uterus_pattern")
 FILTER_PATTERNS = frozenset({"實熱", "實寒", "虛熱", "虛寒"})
+
+
+def is_fixture_recipe(row: dict | None) -> bool:
+    """True for unit-test / mock dishes that must not show in country grids."""
+    if not row:
+        return False
+    names: list[str] = []
+    for key in ("name_zh", "name_en", "name_ja", "name_ko", "name"):
+        value = str(row.get(key) or "").strip()
+        if value:
+            names.append(value)
+    if not names:
+        return False
+    for name in names:
+        folded = name.casefold()
+        if folded in _FIXTURE_NAME_EXACT:
+            return True
+        for marker in _FIXTURE_NAME_MARKERS:
+            if marker.casefold() in folded:
+                return True
+    # Ensure-mock research stub used in _test_recipe_ensure.py
+    method = str(row.get("method") or "").strip()
+    if method == "炒熟盛盤（測試）" and any("單元測試假菜" in n for n in names):
+        return True
+    return False
+
+
+# Catalog variants share a dish stem then commentary after · / . / ．
+# or a trailing (tag) / （tag） such as （Albania2）.
+# e.g. 海鮮炒麵 / 海鮮炒麵·晚膳 / 海鮮炒麵.燉煮3 / 保加利亞烤盤（Albania2） → one stem.
+_RECIPE_NAME_VARIANT_SEPS = ("·", ".", "．")
+_RECIPE_NAME_PAREN_RE = re.compile(r"[\(（][^\)）]*[\)）]\s*$")
+# Only clear same-family typos used when grouping / renaming to stem.
+_RECIPE_STEM_TYPOS = (("海顯", "海鮮"),)
+
+
+def recipe_stem_typo_fix(stem: str) -> str:
+    """Apply obvious same-family typo fixes on an already-stripped stem."""
+    text = str(stem or "")
+    for src, dst in _RECIPE_STEM_TYPOS:
+        if src in text:
+            text = text.replace(src, dst)
+    return text
+
+
+def recipe_name_base(name: str | None) -> str:
+    """Strip ·/./． commentary and trailing (tag) suffixes; return plain dish stem."""
+    text = str(name or "").strip()
+    if not text:
+        return ""
+    for _ in range(8):
+        prev = text
+        paren_stripped = _RECIPE_NAME_PAREN_RE.sub("", text).strip()
+        if paren_stripped:
+            text = paren_stripped
+        for sep in _RECIPE_NAME_VARIANT_SEPS:
+            if sep not in text:
+                continue
+            base, _sep, rest = text.partition(sep)
+            base = base.strip()
+            rest = rest.strip()
+            if not base or not rest:
+                continue
+            # Keep decimals / dotted versions (3.14, v1.2) intact.
+            if (
+                sep == "."
+                and base.replace("v", "").replace("V", "").isdigit()
+                and rest[:1].isdigit()
+            ):
+                continue
+            text = base
+            break
+        if text == prev:
+            break
+    return recipe_stem_typo_fix(text)
+
+def recipe_row_base_key(row: dict | None, lang: str = "zh") -> str:
+    """Stable dedupe key: country + zh (or localized) name stem."""
+    if not row:
+        return ""
+    country = str(row.get("country") or "").strip().casefold()
+    zh = str(row.get("name_zh") or "").strip()
+    label = zh or localized_name(row, lang) or str(row.get("name") or "").strip()
+    base = recipe_name_base(label).casefold()
+    if not base:
+        rid = row.get("id")
+        return f"{country}#id:{rid}" if rid is not None else country
+    return f"{country}::{base}"
+
+
+def _variant_plain_rank(row: dict, lang: str) -> tuple:
+    """Lower is better: exact base name, then shorter, then lower id."""
+    zh = str(row.get("name_zh") or "").strip()
+    label = zh or localized_name(row, lang) or str(row.get("name") or "").strip()
+    base = recipe_name_base(label)
+    is_plain = 0 if label == base else 1
+    try:
+        rid = int(row.get("id") or 0)
+    except (TypeError, ValueError):
+        rid = 0
+    return (is_plain, len(label), rid)
+
+
+def dedupe_scored_recipes(
+    items: list[tuple[int, dict]],
+    lang: str = "zh",
+) -> list[tuple[int, dict]]:
+    """Keep one row per country+base name; prefer plain stem over ·suffix variants."""
+    best: dict[str, tuple[tuple, int, dict]] = {}
+    for score, row in items:
+        key = recipe_row_base_key(row, lang)
+        if not key:
+            key = f"#row:{id(row)}"
+        rank = (_variant_plain_rank(row, lang), -int(score or 0))
+        cur = best.get(key)
+        if cur is None or rank < cur[0]:
+            best[key] = (rank, int(score or 0), row)
+    winners = [(score, row) for _rank, score, row in best.values()]
+    winners.sort(key=lambda item: (-item[0], localized_name(item[1], lang)))
+    return winners
+
+
+def dedupe_ranked_recipes(
+    items: list[tuple[int, int, dict]],
+    lang: str = "zh",
+) -> list[tuple[int, int, dict]]:
+    """Like dedupe_scored_recipes for (match_rank, benefit, row) name-search hits."""
+    best: dict[str, tuple[tuple, int, int, dict]] = {}
+    for match_rank, benefit, row in items:
+        key = recipe_row_base_key(row, lang)
+        if not key:
+            key = f"#row:{id(row)}"
+        rank = (-int(match_rank or 0), _variant_plain_rank(row, lang), -int(benefit or 0))
+        cur = best.get(key)
+        if cur is None or rank < cur[0]:
+            best[key] = (rank, int(match_rank or 0), int(benefit or 0), row)
+    winners = [
+        (match_rank, benefit, row) for _rank, match_rank, benefit, row in best.values()
+    ]
+    winners.sort(
+        key=lambda item: (
+            -item[0],
+            -item[1],
+            localized_name(item[2], lang),
+            item[2].get("country") or "",
+        )
+    )
+    return winners
 
 
 def split_tokens(text: str | None) -> list[str]:
@@ -311,8 +482,17 @@ def _compute_nutrients_from_recipe_text(recipe_text: str) -> dict[str, float] | 
 
 
 def recipe_nutrient_map(row: dict | None) -> dict[str, float]:
+    """Prefer live parse of recipe text so meal-add tracks salt/kelp caps.
+
+    Stored catalog nutrient columns can lag after teaching-portion caps
+    (食鹽 ~3 g, 海帶 ~5 g). Recompute from ingredients when parse succeeds;
+    fall back to stored has_nutrients only when text yields nothing.
+    """
     if not row:
         return empty_totals()
+    computed = _compute_nutrients_from_recipe_text(row.get("recipe") or "")
+    if computed is not None:
+        return computed
     if row.get("has_nutrients"):
         nutrients = row.get("nutrients") or {}
         out = empty_totals()
@@ -322,21 +502,73 @@ def recipe_nutrient_map(row: dict | None) -> dict[str, float]:
             except (TypeError, ValueError):
                 out[key] = 0.0
         return out
-    computed = _compute_nutrients_from_recipe_text(row.get("recipe") or "")
-    if computed is not None:
-        return computed
     return empty_totals()
 
 
 def invalidate_recipe_cache() -> None:
     """Drop row caches after Recipe.xls / MySQL catalog changes."""
     _rows_cached.cache_clear()
+    with _FILTER_PICK_LOCK:
+        _FILTER_PICK_CACHE.clear()
     try:
         from .shared_catalog import invalidate_recipe_mysql_cache
 
         invalidate_recipe_mysql_cache()
     except Exception:
         pass
+
+
+def warm_recipe_catalog(countries: tuple[str, ...] = ("Taiwan", "Japan", "China")) -> None:
+    """Prefetch foods + a few country slices so the first phone select is not cold-MySQL."""
+    try:
+        foods_index()
+    except Exception:
+        pass
+    for name in countries:
+        try:
+            recipe_rows_for_country(name)
+        except Exception:
+            continue
+
+
+def _filter_pick_cache_key(
+    country: str,
+    lang: str,
+    organ_tags: list[str],
+    allergy_tokens: list[str],
+    condition_tokens: list[str],
+    by_body: bool,
+) -> tuple:
+    return (
+        (country or "").strip().casefold(),
+        normalize_lang(lang),
+        tuple(organ_tags or ()),
+        tuple(allergy_tokens or ()),
+        tuple(condition_tokens or ()),
+        bool(by_body),
+    )
+
+
+def _get_cached_picked(key: tuple) -> list[tuple[int, dict]] | None:
+    now = time.monotonic()
+    with _FILTER_PICK_LOCK:
+        hit = _FILTER_PICK_CACHE.get(key)
+        if not hit:
+            return None
+        stamped, picked = hit
+        if now - stamped > _FILTER_PICK_TTL_SEC:
+            _FILTER_PICK_CACHE.pop(key, None)
+            return None
+        return list(picked)
+
+
+def _store_cached_picked(key: tuple, picked: list[tuple[int, dict]]) -> None:
+    now = time.monotonic()
+    with _FILTER_PICK_LOCK:
+        if len(_FILTER_PICK_CACHE) >= _FILTER_PICK_MAX:
+            oldest = min(_FILTER_PICK_CACHE.items(), key=lambda item: item[1][0])[0]
+            _FILTER_PICK_CACHE.pop(oldest, None)
+        _FILTER_PICK_CACHE[key] = (now, list(picked))
 
 
 def countries(prefix: str | None = None) -> list[str]:
@@ -402,6 +634,8 @@ def usable_countries(
     seen: set[str] = set()
     ordered: list[str] = []
     for row in recipe_rows():
+        if is_fixture_recipe(row):
+            continue
         name = row.get("country") or ""
         if not name or name in seen:
             continue
@@ -1135,12 +1369,17 @@ def public_recipe(
         "id": int(row["id"]),
         "country": working.get("country") or row.get("country") or "",
         "name": localized_name(row, code),
+        "name_zh": row.get("name_zh") or "",
+        "name_en": row.get("name_en") or "",
+        "name_ja": row.get("name_ja") or "",
+        "name_ko": row.get("name_ko") or "",
         "recipe": working.get("recipe") or "",
         "method": working.get("method") or "",
         "benefit": benefit,
         "ban": ban,
         "nutrient": nutrient_display,
         "allergens": working.get("allergens") or "",
+        "category": _recipe_category(working.get("category") or row.get("category")),
         "nutrients": mapped,
         "has_nutrients": bool(working.get("has_nutrients")) or bool(line),
         "nutrient_line": line,
@@ -1166,6 +1405,39 @@ def public_recipe(
     return payload
 
 
+def _recipe_category(raw) -> str:
+    from .recipe_category import normalize_category
+
+    return normalize_category(raw)
+
+
+def public_recipe_list_item(row: dict, lang: str, score: int) -> dict:
+    """Slim picker row: id + localized name + category for grid grouping."""
+    code = normalize_lang(lang)
+    return {
+        "id": int(row["id"]),
+        "country": row.get("country") or "",
+        "name": localized_name(row, code),
+        # Keep all title columns so web/App can follow UI lang without a refetch gap.
+        "name_zh": row.get("name_zh") or "",
+        "name_en": row.get("name_en") or "",
+        "name_ja": row.get("name_ja") or "",
+        "name_ko": row.get("name_ko") or "",
+        "category": _recipe_category(row.get("category")),
+        "benefit_match": score > 0,
+        "benefit_score": score,
+        "lang": code,
+        "fields": "list",
+    }
+
+
+def _normalize_recipe_fields(fields: str | None) -> str:
+    value = (fields or "full").strip().lower()
+    if value in {"list", "names", "grid", "summary"}:
+        return "list"
+    return "full"
+
+
 def filter_recipes(
     country: str,
     lang: str = "zh",
@@ -1178,31 +1450,46 @@ def filter_recipes(
     by_body: bool = False,
     limit: int | None = None,
     offset: int = 0,
+    fields: str | None = None,
 ) -> dict:
     del pattern_labels  # tags without a 1–5 score must not filter
     wanted = (country or "").strip()
     if not wanted:
         raise ValueError("請選擇國家")
     lang = normalize_lang(lang)
+    field_mode = _normalize_recipe_fields(fields)
     # Off: allergens (and listed conditions) only. On: also today's 1–5 organ patterns, including 脾／胃.
     organ_tags, condition_tokens, allergy_tokens = _filter_context(
         patterns, allergies, conditions, scores, female, by_body
     )
     foods = foods_index()
-    matched: list[tuple[int, dict[str, str]]] = []
-    safe: list[tuple[int, dict[str, str]]] = []
-    for row in recipe_rows_for_country(wanted):
-        if recipe_excluded(row, allergy_tokens, condition_tokens, organ_tags, foods):
-            continue
-        score = benefit_score(recipe_filter_benefit_blob(row, foods), organ_tags)
-        item = (score, row)
-        if score > 0:
-            matched.append(item)
-        else:
-            safe.append(item)
-    matched.sort(key=lambda item: (-item[0], localized_name(item[1], lang)))
-    safe.sort(key=lambda item: localized_name(item[1], lang))
-    picked = matched + safe
+    cache_key = _filter_pick_cache_key(
+        wanted, lang, organ_tags, allergy_tokens, condition_tokens, by_body
+    )
+    picked = _get_cached_picked(cache_key)
+    matched_count = 0
+    if picked is None:
+        matched: list[tuple[int, dict[str, str]]] = []
+        safe: list[tuple[int, dict[str, str]]] = []
+        for row in recipe_rows_for_country(wanted):
+            if is_fixture_recipe(row):
+                continue
+            if recipe_excluded(row, allergy_tokens, condition_tokens, organ_tags, foods):
+                continue
+            score = benefit_score(recipe_filter_benefit_blob(row, foods), organ_tags)
+            item = (score, row)
+            if score > 0:
+                matched.append(item)
+            else:
+                safe.append(item)
+        matched.sort(key=lambda item: (-item[0], localized_name(item[1], lang)))
+        safe.sort(key=lambda item: localized_name(item[1], lang))
+        # Collapse 海鮮炒麵·晚膳 / ·燉煮3 style variants to one dish (prefer plain stem).
+        picked = dedupe_scored_recipes(matched + safe, lang)
+        matched_count = len(matched)
+        _store_cached_picked(cache_key, picked)
+    else:
+        matched_count = sum(1 for score, _row in picked if score > 0)
     total = len(picked)
     start = max(0, int(offset or 0))
     page_limit = None if limit is None else max(1, int(limit))
@@ -1210,31 +1497,35 @@ def filter_recipes(
         page = picked[start : start + page_limit]
     else:
         page = picked[start:]
-    # List/dropdown path: skip per-row Foods.xls rewrite; reuse one foods index.
-    from .health_labels import fetch_recipe_translations
+    if field_mode == "list":
+        recipes = [public_recipe_list_item(row, lang, score) for score, row in page]
+    else:
+        # List/dropdown path: skip per-row Foods.xls rewrite; reuse one foods index.
+        from .health_labels import fetch_recipe_translations
 
-    tr_map = fetch_recipe_translations(
-        [int(row.get("id") or 0) for _score, row in page],
-        lang,
-    )
-    recipes = [
-        public_recipe(
-            row, lang, score, simplify=False, foods=foods, translations=tr_map
+        tr_map = fetch_recipe_translations(
+            [int(row.get("id") or 0) for _score, row in page],
+            lang,
         )
-        for score, row in page
-    ]
+        recipes = [
+            public_recipe(
+                row, lang, score, simplify=False, foods=foods, translations=tr_map
+            )
+            for score, row in page
+        ]
     end = start + len(recipes)
     return {
         "country": wanted,
         "lang": lang,
         "by_body": bool(by_body),
         "patterns": organ_tags,
+        "fields": field_mode,
         "count": len(recipes),
         "total": total,
         "offset": start,
         "limit": page_limit,
         "has_more": end < total,
-        "benefit_matches": len(matched),
+        "benefit_matches": matched_count,
         "recipes": recipes,
         "disclaimer": TEACHING_DISCLAIMER,
     }
@@ -1275,10 +1566,12 @@ def find_recipes_by_name(
     by_body: bool = False,
     limit: int = 40,
     offset: int = 0,
+    fields: str | None = None,
 ) -> dict:
     """Search Recipe.xls across all countries by dish name (exact preferred)."""
     needle = (name or "").strip().casefold()
     lang = normalize_lang(lang)
+    field_mode = _normalize_recipe_fields(fields)
     organ_tags, condition_tokens, allergy_tokens = _filter_context(
         patterns, allergies, conditions, scores, female, by_body
     )
@@ -1286,6 +1579,8 @@ def find_recipes_by_name(
     ranked: list[tuple[int, int, dict]] = []
     if needle:
         for row in recipe_rows():
+            if is_fixture_recipe(row):
+                continue
             rank = _name_match_rank(row, needle, lang)
             if rank <= 0:
                 continue
@@ -1293,9 +1588,7 @@ def find_recipes_by_name(
                 continue
             benefit = benefit_score(recipe_filter_benefit_blob(row, foods), organ_tags)
             ranked.append((rank, benefit, row))
-        ranked.sort(
-            key=lambda item: (-item[0], -item[1], localized_name(item[2], lang), item[2].get("country") or "")
-        )
+        ranked = dedupe_ranked_recipes(ranked, lang)
     total = len(ranked)
     start = max(0, int(offset or 0))
     page_limit = None if limit is None else max(1, int(limit))
@@ -1303,24 +1596,30 @@ def find_recipes_by_name(
         page = ranked[start : start + page_limit]
     else:
         page = ranked[start:]
-    from .health_labels import fetch_recipe_translations
+    if field_mode == "list":
+        recipes = [
+            public_recipe_list_item(row, lang, benefit) for _rank, benefit, row in page
+        ]
+    else:
+        from .health_labels import fetch_recipe_translations
 
-    tr_map = fetch_recipe_translations(
-        [int(row.get("id") or 0) for _rank, _benefit, row in page],
-        lang,
-    )
-    recipes = [
-        public_recipe(
-            row, lang, benefit, simplify=False, foods=foods, translations=tr_map
+        tr_map = fetch_recipe_translations(
+            [int(row.get("id") or 0) for _rank, _benefit, row in page],
+            lang,
         )
-        for _rank, benefit, row in page
-    ]
+        recipes = [
+            public_recipe(
+                row, lang, benefit, simplify=False, foods=foods, translations=tr_map
+            )
+            for _rank, benefit, row in page
+        ]
     end = start + len(recipes)
     return {
         "name": (name or "").strip(),
         "lang": lang,
         "by_body": bool(by_body),
         "patterns": organ_tags,
+        "fields": field_mode,
         "count": len(recipes),
         "total": total,
         "offset": start,
@@ -1424,6 +1723,8 @@ def search_diet_safe_recipes(
     ranked: list[tuple[int, int, dict]] = []
     safe_fallback: list[tuple[int, int, dict]] = []
     for row in recipe_rows():
+        if is_fixture_recipe(row):
+            continue
         if recipe_excluded(row, allergy_tokens, condition_tokens, organ_tags, foods):
             continue
         benefit = benefit_score(recipe_filter_benefit_blob(row, foods), organ_tags)
@@ -1434,14 +1735,7 @@ def search_diet_safe_recipes(
             ranked.append(item)
     # Prefer keyword hits; if none, still return hard-filtered catalog rows.
     pool = ranked if ranked else safe_fallback
-    pool.sort(
-        key=lambda item: (
-            -item[0],
-            -item[1],
-            localized_name(item[2], lang),
-            item[2].get("country") or "",
-        )
-    )
+    pool = dedupe_ranked_recipes(pool, lang)
     page_limit = max(1, min(int(limit or 12), 40))
     page = pool[:page_limit]
     from .health_labels import fetch_recipe_translations

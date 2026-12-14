@@ -90,12 +90,15 @@ class ApiClient(
         callSec = 120,
     )
 
-    /** Circle-only: small JPEG + server fast path; tighter than full face/tongue record. */
+    /**
+     * Circle-only: small JPEG + server fast path.
+     * Hard callTimeout so urine/stool never leave 「分析中…」 waiting on a hung socket.
+     */
     private val circleClient = buildClient(
-        connectSec = 12,
-        readSec = 45,
-        writeSec = 30,
-        callSec = 60,
+        connectSec = 10,
+        readSec = 40,
+        writeSec = 25,
+        callSec = 45,
     )
 
     /** Recipe research/create can take minutes; keep a longer client for ensure only. */
@@ -393,6 +396,7 @@ class ApiClient(
         name: String = "",
         limit: Int? = 80,
         offset: Int = 0,
+        fields: String = "full",
     ): JSONObject {
         val url = "$baseUrl/api/recipes".toHttpUrl().newBuilder()
             .addQueryParameter("lang", lang)
@@ -406,6 +410,8 @@ class ApiClient(
         if (scores.isNotBlank()) url.addQueryParameter("scores", scores)
         if (patterns.isNotBlank()) url.addQueryParameter("patterns", patterns)
         if (limit != null) url.addQueryParameter("limit", limit.coerceIn(1, 500).toString())
+        val fieldsTrim = fields.trim().ifBlank { "full" }
+        if (fieldsTrim != "full") url.addQueryParameter("fields", fieldsTrim)
         val req = Request.Builder().url(url.build()).auth().get().build()
         recipesClient.newCall(req).execute().use { resp ->
             val json = JSONObject(resp.body?.string().orEmpty().ifBlank { "{}" })
@@ -506,7 +512,44 @@ class ApiClient(
         }
     }
 
+    fun mealsTrend(days: Int = 90): JSONObject {
+        val url = "$baseUrl/api/meals/trend".toHttpUrl().newBuilder()
+            .addQueryParameter("days", days.toString())
+            .build()
+        val req = Request.Builder().url(url).auth().get().build()
+        client.newCall(req).execute().use { resp ->
+            val json = JSONObject(resp.body?.string().orEmpty().ifBlank { "{}" })
+            if (!resp.isSuccessful) throw RuntimeException(errorDetail(json, "讀取營養差額趨勢失敗"))
+            return json
+        }
+    }
+
     fun addMeal(
+        recipeId: Int,
+        mealDate: String,
+        mealSlot: String,
+        servings: Double = 1.0,
+        lang: String = "zh",
+        replaceSlot: Boolean = true,
+    ): JSONObject {
+        val body = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("recipe_id", recipeId.toString())
+            .addFormDataPart("meal_date", mealDate)
+            .addFormDataPart("meal_slot", mealSlot)
+            .addFormDataPart("servings", servings.toString())
+            .addFormDataPart("lang", lang)
+            .addFormDataPart("replace_slot", if (replaceSlot) "1" else "0")
+            .build()
+        val req = Request.Builder().url("$baseUrl/api/meals").auth().post(body).build()
+        client.newCall(req).execute().use { resp ->
+            val json = JSONObject(resp.body?.string().orEmpty().ifBlank { "{}" })
+            if (!resp.isSuccessful) throw RuntimeException(errorDetail(json, "加入飲食失敗"))
+            return json
+        }
+    }
+
+    fun updateMeal(
+        mealId: Int,
         recipeId: Int,
         mealDate: String,
         mealSlot: String,
@@ -520,10 +563,10 @@ class ApiClient(
             .addFormDataPart("servings", servings.toString())
             .addFormDataPart("lang", lang)
             .build()
-        val req = Request.Builder().url("$baseUrl/api/meals").auth().post(body).build()
+        val req = Request.Builder().url("$baseUrl/api/meals/$mealId").auth().patch(body).build()
         client.newCall(req).execute().use { resp ->
             val json = JSONObject(resp.body?.string().orEmpty().ifBlank { "{}" })
-            if (!resp.isSuccessful) throw RuntimeException(errorDetail(json, "加入飲食失敗"))
+            if (!resp.isSuccessful) throw RuntimeException(errorDetail(json, "更新飲食失敗"))
             return json
         }
     }
@@ -573,13 +616,20 @@ class ApiClient(
     }
 
     /** Create / research a recipe into Recipe.xls via the same API the website uses. */
-    fun ensureRecipe(country: String, name: String, lang: String): JSONObject {
+    fun ensureRecipe(
+        country: String,
+        name: String,
+        lang: String,
+        category: String? = null,
+    ): JSONObject {
         val body = MultipartBody.Builder().setType(MultipartBody.FORM)
             .addFormDataPart("country", country)
             .addFormDataPart("name", name)
             .addFormDataPart("lang", lang)
-            .build()
-        val req = Request.Builder().url("$baseUrl/api/recipes/ensure").auth().post(body).build()
+        if (!category.isNullOrBlank()) {
+            body.addFormDataPart("category", category)
+        }
+        val req = Request.Builder().url("$baseUrl/api/recipes/ensure").auth().post(body.build()).build()
         ensureClient.newCall(req).execute().use { resp ->
             val json = JSONObject(resp.body?.string().orEmpty().ifBlank { "{}" })
             if (!resp.isSuccessful) throw RuntimeException(errorDetail(json, "建立食譜失敗"))

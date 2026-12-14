@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import base64
 import logging
 import json
@@ -114,6 +115,19 @@ def startup():
         invalidate_foods_mysql_cache()
     except Exception:
         logger.exception("startup affiliate seed failed")
+    # Warm foods + a few country slices off the request path (first App country pick).
+    try:
+        import threading
+
+        from .recipes import warm_recipe_catalog
+
+        threading.Thread(
+            target=warm_recipe_catalog,
+            name="warm-recipe-catalog",
+            daemon=True,
+        ).start()
+    except Exception:
+        logger.exception("startup recipe catalog warm failed")
 
 
 GENDER_VALUES = {"female", "male", "other"}
@@ -978,12 +992,15 @@ def api_recipes(
     by_body: bool = False,
     limit: int | None = None,
     offset: int = 0,
+    fields: str | None = None,
 ):
     """List recipes for a country (or search by name).
 
     Pagination: ``limit`` / ``offset`` (default country page = 80 so App dropdowns
     fill before phone timeouts; pass a larger limit or page to load the rest).
-    Long fields COALESCE from ``recipe_translations`` when lang ≠ zh.
+    ``fields=list`` returns slim picker rows (id/name) for fast grid paint;
+    omit or ``fields=full`` for detail payloads. Long fields COALESCE from
+    ``recipe_translations`` when lang ≠ zh.
     """
     from .locale import resolve_ui_lang
 
@@ -1005,6 +1022,7 @@ def api_recipes(
                 by_body=by_body,
                 limit=page_limit,
                 offset=page_offset,
+                fields=fields,
                 **args,
             )
         else:
@@ -1015,6 +1033,7 @@ def api_recipes(
                 by_body=by_body,
                 limit=page_limit,
                 offset=page_offset,
+                fields=fields,
                 **args,
             )
     except ValueError as exc:
@@ -1034,6 +1053,7 @@ def _api_recipes_create_or_ensure(
     lang: str | None,
     request: Request | None = None,
     background_tasks: BackgroundTasks | None = None,
+    category: str | None = None,
 ):
     """Find or create a recipe row; country may be blank (lookup / infer / Global).
 
@@ -1047,6 +1067,9 @@ def _api_recipes_create_or_ensure(
     After resolve/create, hard-filter against the signed-in user's allergies and
     special diseases (same recipe_excluded rules as /api/recipes) so diet article
     / video candidates are never shown or used when unsafe.
+
+    Optional ``category`` (食品/點心/飲料) is a user pick for the recipe grid;
+    when blank, ensure auto-classifies (default 食品). Legacy 主食/甜點 map in.
     """
     from .locale import resolve_ui_lang
     from .recipe_column_backfill import schedule_recipe_column_backfill
@@ -1064,7 +1087,12 @@ def _api_recipes_create_or_ensure(
     else:
         lang = normalize_lang(lang)
     try:
-        result = ensure_recipe(country=country or "", name=name, lang=lang)
+        result = ensure_recipe(
+            country=country or "",
+            name=name,
+            lang=lang,
+            category=category,
+        )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except FileNotFoundError as exc:
@@ -1138,9 +1166,15 @@ def api_recipes_ensure(
     country: str = Form(""),
     name: str = Form(...),
     lang: str | None = Form(None),
+    category: str | None = Form(None),
 ):
     return _api_recipes_create_or_ensure(
-        country, name, lang, request, background_tasks=background_tasks
+        country,
+        name,
+        lang,
+        request,
+        background_tasks=background_tasks,
+        category=category,
     )
 
 
@@ -1151,10 +1185,16 @@ def api_recipes_create(
     country: str = Form(""),
     name: str = Form(...),
     lang: str | None = Form(None),
+    category: str | None = Form(None),
 ):
     """Alias of /api/recipes/ensure — country optional; missing rows are researched."""
     return _api_recipes_create_or_ensure(
-        country, name, lang, request, background_tasks=background_tasks
+        country,
+        name,
+        lang,
+        request,
+        background_tasks=background_tasks,
+        category=category,
     )
 
 
@@ -1250,11 +1290,15 @@ async def api_meals_add(request: Request):
     meal_slot = payload.get("meal_slot") or payload.get("meal_type") or payload.get("slot")
     servings_raw = payload.get("servings", 1)
     lang = str(payload.get("lang") or "zh")
-    replace_raw = payload.get("replace_slot", True)
-    if isinstance(replace_raw, str):
-        replace_slot = replace_raw.strip().lower() not in {"0", "false", "no", "off"}
+    multi = user_meals.slot_allows_multiple(meal_slot)
+    if "replace_slot" in payload:
+        replace_raw = payload.get("replace_slot")
+        if isinstance(replace_raw, str):
+            replace_slot = replace_raw.strip().lower() not in {"0", "false", "no", "off"}
+        else:
+            replace_slot = bool(replace_raw)
     else:
-        replace_slot = bool(replace_raw)
+        replace_slot = not multi
 
     try:
         servings = float(servings_raw)
@@ -1278,6 +1322,63 @@ async def api_meals_add(request: Request):
         if "Recipe.xls" in detail or "daily_nutrient" in detail:
             detail = "找不到食譜或營養建議資料檔"
         raise HTTPException(status_code=404, detail=detail) from exc
+    user = fetch_user(user_id) or {}
+    from .locale import resolve_ui_lang
+
+    ui_lang = resolve_ui_lang(request, lang, preferred_lang=user.get("preferred_lang"))
+    summary = user_activity.attach_activity_to_day(
+        user_meals.day_summary(user_id, user, meal["meal_date"], lang=ui_lang),
+        user_id,
+    )
+    return {"ok": True, "meal": meal, "day": summary}
+
+
+@app.patch("/api/meals/{meal_id}")
+async def api_meals_update(request: Request, meal_id: int):
+    """Edit recipe / slot / servings / date for an existing meal entry."""
+    user_id = require_user(request)
+    content_type = (request.headers.get("content-type") or "").lower()
+    payload: dict = {}
+    if "application/json" in content_type:
+        body = await request.json()
+        if isinstance(body, dict):
+            payload = body
+    else:
+        form = await request.form()
+        payload = {key: form.get(key) for key in form.keys()}
+
+    meal_date = payload.get("meal_date")
+    meal_slot = payload.get("meal_slot") or payload.get("meal_type") or payload.get("slot")
+    recipe_id = payload.get("recipe_id")
+    servings_raw = payload.get("servings")
+    lang = str(payload.get("lang") or "zh")
+    servings = None
+    if servings_raw is not None and str(servings_raw).strip() != "":
+        try:
+            servings = float(servings_raw)
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(status_code=400, detail="份量不正確") from exc
+
+    try:
+        meal = user_meals.update_meal(
+            user_id,
+            meal_id,
+            recipe_id=recipe_id,
+            meal_date=meal_date,
+            meal_slot=meal_slot,
+            servings=servings,
+            lang=lang,
+        )
+    except ValueError as exc:
+        detail = str(exc)
+        status = 404 if "找不到這筆飲食紀錄" in detail else 400
+        raise HTTPException(status_code=status, detail=detail) from exc
+    except FileNotFoundError as exc:
+        detail = str(exc) or "找不到食譜"
+        if "Recipe.xls" in detail or "daily_nutrient" in detail:
+            detail = "找不到食譜或營養建議資料檔"
+        raise HTTPException(status_code=404, detail=detail) from exc
+
     user = fetch_user(user_id) or {}
     from .locale import resolve_ui_lang
 
@@ -1697,11 +1798,12 @@ async def analyze(
     images = await collect_images(
         face, tongue, face_base64, tongue_base64, image, image_base64, shot_type
     )
-    # App circle re-shot: skip week-advice + deviation xls (keep same-day modality merge).
-    circle_fast_flag = str(circle_fast or "").strip().lower() in {"1", "true", "yes"}
+    # Stool/urine-only: always skip week-advice + deviation xls (keep same-day merge).
+    # circle_fast form kept for older App clients; missing flag used to re-run heavy advice.
+    _ = str(circle_fast or "").strip().lower() in {"1", "true", "yes"}
     shot_kinds = {s for s, _ in images}
     circle_only = bool(shot_kinds) and shot_kinds.issubset({"stool", "urine"})
-    use_circle_fast = circle_fast_flag and circle_only
+    use_circle_fast = circle_only
     pulse = None
     if pulse_json:
         try:
@@ -1750,26 +1852,44 @@ async def analyze(
         profile_age = None
     profile_height = float(profile["height"]) if (profile or {}).get("height") is not None else None
     profile_weight = float(profile["weight"]) if (profile or {}).get("weight") is not None else None
-    result = analyze_session(
-        images,
-        symptoms or "",
-        discomfort or "",
-        pulse,
-        personal_lab=personal_lab,
-        confirm_with_pulse=confirm_with_pulse or carried_pulse,
-        female=(profile or {}).get("gender") == "female",
-        color_temperature_k=color_temperature_k,
-        prior_session=prior_session,
-        conditions=condition_list,
-        allergies=allergy_list,
-        confounders=confounders,
-        lighting_calib=lighting_calib,
-        device_hint=hint,
-        user_id=user_id,
-        age=profile_age,
-        height_cm=profile_height,
-        weight_kg=profile_weight,
-    )
+    # Bound Lab+merge so a hung worker cannot leave the App on 「分析中…」 forever.
+    analyze_timeout_s = 40.0 if use_circle_fast else 120.0
+    try:
+        result = await asyncio.wait_for(
+            asyncio.to_thread(
+                analyze_session,
+                images,
+                symptoms or "",
+                discomfort or "",
+                pulse,
+                personal_lab=personal_lab,
+                confirm_with_pulse=confirm_with_pulse or carried_pulse,
+                female=(profile or {}).get("gender") == "female",
+                color_temperature_k=color_temperature_k,
+                prior_session=prior_session,
+                conditions=condition_list,
+                allergies=allergy_list,
+                confounders=confounders,
+                lighting_calib=lighting_calib,
+                device_hint=hint,
+                user_id=user_id,
+                age=profile_age,
+                height_cm=profile_height,
+                weight_kg=profile_weight,
+            ),
+            timeout=analyze_timeout_s,
+        )
+    except TimeoutError as exc:
+        logger.exception(
+            "analyze_session timed out after %.0fs (circle_fast=%s kinds=%s)",
+            analyze_timeout_s,
+            use_circle_fast,
+            sorted(shot_kinds),
+        )
+        raise HTTPException(
+            status_code=504,
+            detail="分析逾時，請重拍（尿尿／大便）或稍後再試",
+        ) from exc
     # Persist learned lighting compensation for this user+device.
     updated_calib = result.get("lighting_calib_json")
     if updated_calib is not None:

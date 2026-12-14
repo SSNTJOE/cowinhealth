@@ -121,6 +121,27 @@ def main() -> None:
     assert rejected.get("recipe") is None
     assert "中文" in (rejected.get("note") or "")
 
+    # Variant create/ensure must stem to base and hit existing — never research/insert .suffix.
+    def boom_research(*_a, **_k):
+        raise AssertionError("variant ensure must not research")
+
+    before_stem = len(recipes.recipe_rows())
+    stemmed = recipe_ensure.ensure_recipe(
+        "Taiwan", "海鮮炒麵.晚膳", "zh", research_fn=boom_research
+    )
+    assert stemmed.get("created") is False, stemmed
+    assert stemmed.get("name_stemmed") is True, stemmed
+    assert stemmed.get("name") == "海鮮炒麵", stemmed
+    assert stemmed.get("requested_name") == "海鮮炒麵.晚膳", stemmed
+    assert (stemmed.get("recipe") or {}).get("name") == "海鮮炒麵", stemmed
+    paren = recipe_ensure.ensure_recipe(
+        "Albania", "保加利亞烤盤（Albania2）", "zh", research_fn=boom_research
+    )
+    assert paren.get("created") is False, paren
+    assert paren.get("name_stemmed") is True, paren
+    assert (paren.get("recipe") or {}).get("name") == "保加利亞烤盤", paren
+    assert len(recipes.recipe_rows()) == before_stem
+
     try:
         from app.main import app
 

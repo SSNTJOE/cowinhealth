@@ -283,6 +283,119 @@ def add_meal(
     )
 
 
+def update_meal(
+    user_id: str,
+    meal_id: int,
+    *,
+    recipe_id: int | str | None = None,
+    meal_date: str | date | None = None,
+    meal_slot: str | None = None,
+    servings: float | str | None = None,
+    lang: str = "zh",
+) -> dict:
+    """Edit an existing meal row (recipe / date / slot / servings)."""
+    conn = connect()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT meal_id, meal_date, meal_slot, recipe_id, recipe_name, country,
+                       servings, nutrients_json, created_at
+                FROM user_meals
+                WHERE meal_id = %s AND user_id = %s
+                """,
+                (int(meal_id), user_id),
+            )
+            existing = cur.fetchone()
+            if not existing:
+                raise ValueError("找不到這筆飲食紀錄")
+
+            day = _parse_day(meal_date) if meal_date is not None else existing["meal_date"]
+            if isinstance(day, str):
+                day = _parse_day(day)
+            slot = (
+                _normalize_slot(meal_slot)
+                if meal_slot is not None and str(meal_slot).strip() != ""
+                else (existing.get("meal_slot") or "午餐")
+            )
+            amount = (
+                _parse_servings(servings)
+                if servings is not None and str(servings).strip() != ""
+                else float(existing["servings"] if existing.get("servings") is not None else 1.0)
+            )
+
+            use_recipe_id = existing.get("recipe_id")
+            if recipe_id is not None and str(recipe_id).strip() != "":
+                use_recipe_id = recipe_id
+            row = recipe_by_id(use_recipe_id) if use_recipe_id is not None else None
+            if not row:
+                raise ValueError("找不到食譜")
+            base = recipe_nutrient_map(row)
+            nutrients = _scale_nutrients(base, amount)
+            name = str(
+                row.get("name_zh") or localized_name(row, "zh") or localized_name(row, lang) or ""
+            ).strip()
+            country = row.get("country") or ""
+
+            # Fixed slots still keep a single row when editing into them.
+            if slot not in MULTI_ENTRY_SLOTS:
+                cur.execute(
+                    """
+                    DELETE FROM user_meals
+                    WHERE user_id = %s AND meal_date = %s AND meal_slot = %s
+                      AND meal_id <> %s
+                    """,
+                    (user_id, day, slot, int(meal_id)),
+                )
+
+            cur.execute(
+                """
+                UPDATE user_meals
+                SET meal_date = %s,
+                    meal_slot = %s,
+                    recipe_id = %s,
+                    recipe_name = %s,
+                    country = %s,
+                    servings = %s,
+                    nutrients_json = %s
+                WHERE meal_id = %s AND user_id = %s
+                """,
+                (
+                    day,
+                    slot,
+                    int(row["id"]),
+                    name,
+                    country,
+                    amount,
+                    json.dumps(nutrients, ensure_ascii=False),
+                    int(meal_id),
+                    user_id,
+                ),
+            )
+            cur.execute(
+                """
+                SELECT meal_id, meal_date, meal_slot, recipe_id, recipe_name, country,
+                       servings, nutrients_json, created_at
+                FROM user_meals WHERE meal_id = %s
+                """,
+                (int(meal_id),),
+            )
+            saved = cur.fetchone()
+            cur.execute(
+                "SELECT conditions_json, allergies_json, medical_history FROM users WHERE user_id = %s",
+                (user_id,),
+            )
+            profile_row = cur.fetchone() or {}
+    finally:
+        conn.close()
+    return _serialize_meal(
+        saved,
+        conditions=user_conditions(profile_row),
+        allergies=user_allergies(profile_row),
+        lang=lang,
+    )
+
+
 def delete_meal(user_id: str, meal_id: int) -> bool:
     conn = connect()
     try:

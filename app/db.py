@@ -175,6 +175,11 @@ EXTRA_COLUMNS = [
         "VARCHAR(100) NULL COMMENT '關聯 affiliate_links.slug'",
     ),
     (
+        "catalog_recipes",
+        "category",
+        "VARCHAR(16) NULL DEFAULT '食品' COMMENT 'picker: 食品|點心|飲料'",
+    ),
+    (
         "catalog_foods",
         "affiliate_slug",
         "VARCHAR(100) NULL COMMENT '關聯 affiliate_links.slug'",

@@ -103,6 +103,7 @@ def ensure_recipe(
     name: str,
     lang: str = "zh",
     *,
+    category: str | None = None,
     research_fn: ResearchFn | None = None,
 ) -> dict:
     """Return existing recipe, backfill incomplete rows, or append a researched row.
@@ -116,41 +117,61 @@ def ensure_recipe(
        scripts soft-fail without writing.
     Country may be empty: same global lookup, then research with inferred country
     (fallback ``Global``).
+
+    Create/ensure always uses the plain dish stem: ``.suffix`` / ``·suffix`` /
+    trailing ``(tag)`` are stripped before lookup or insert so variants like
+    ``海鮮炒麵.晚膳`` cannot re-enter the catalog.
     """
+    from .recipes import recipe_name_base
+
     wanted_country = (country or "").strip()
-    wanted_name = (name or "").strip()
-    if not wanted_name:
+    raw_name = (name or "").strip()
+    if not raw_name:
         raise ValueError("請輸入食譜名稱")
+    wanted_name = recipe_name_base(raw_name) or raw_name
+    name_stemmed = wanted_name != raw_name
     lang = normalize_lang(lang)
+
+    def _with_stem_meta(payload: dict) -> dict:
+        if name_stemmed:
+            payload = dict(payload)
+            payload["name_stemmed"] = True
+            payload["requested_name"] = raw_name
+            payload["name"] = wanted_name
+        return payload
 
     existing, country_corrected = _resolve_existing_recipe(wanted_country, wanted_name, lang)
     if existing is not None:
         wanted_country = (existing.get("country") or "").strip() or wanted_country
     if existing is not None and not _row_needs_fill(existing):
         note = COUNTRY_CORRECTED_NOTE if country_corrected else ""
-        return {
-            "created": False,
-            "partial": False,
-            "country_corrected": country_corrected,
-            "recipe": public_recipe(existing, lang, 0),
-            "foods_added": [],
-            "note": note,
-            "disclaimer": TEACHING_DISCLAIMER,
-        }
+        return _with_stem_meta(
+            {
+                "created": False,
+                "partial": False,
+                "country_corrected": country_corrected,
+                "recipe": public_recipe(existing, lang, 0),
+                "foods_added": [],
+                "note": note,
+                "disclaimer": TEACHING_DISCLAIMER,
+            }
+        )
 
     # Miss in catalog: reject unsupported scripts before any web create.
     if not name_script_supported(wanted_name):
-        return {
-            "created": False,
-            "rejected": True,
-            "reason": "unsupported_lang",
-            "partial": False,
-            "country_corrected": False,
-            "recipe": None,
-            "foods_added": [],
-            "note": UNSUPPORTED_LANG_NOTE,
-            "disclaimer": TEACHING_DISCLAIMER,
-        }
+        return _with_stem_meta(
+            {
+                "created": False,
+                "rejected": True,
+                "reason": "unsupported_lang",
+                "partial": False,
+                "country_corrected": False,
+                "recipe": None,
+                "foods_added": [],
+                "note": UNSUPPORTED_LANG_NOTE,
+                "disclaimer": TEACHING_DISCLAIMER,
+            }
+        )
 
     if not _WRITE_LOCK.acquire(blocking=False):
         raise RuntimeError("另一筆食譜正在建立中，請稍後再試")
@@ -162,18 +183,28 @@ def ensure_recipe(
             wanted_country = (existing.get("country") or "").strip() or wanted_country
         if existing is not None and not _row_needs_fill(existing):
             note = COUNTRY_CORRECTED_NOTE if country_corrected else ""
-            return {
-                "created": False,
-                "partial": False,
-                "country_corrected": country_corrected,
-                "recipe": public_recipe(existing, lang, 0),
-                "foods_added": [],
-                "note": note,
-                "disclaimer": TEACHING_DISCLAIMER,
-            }
+            return _with_stem_meta(
+                {
+                    "created": False,
+                    "partial": False,
+                    "country_corrected": country_corrected,
+                    "recipe": public_recipe(existing, lang, 0),
+                    "foods_added": [],
+                    "note": note,
+                    "disclaimer": TEACHING_DISCLAIMER,
+                }
+            )
 
         research_country = wanted_country or _country_hint_for_name(wanted_name) or ""
         research = (research_fn or research_dish)(research_country, wanted_name, lang)
+        # Popup/API category pick wins: stamp 食品/點心/飲料 onto research + fields.
+        from .recipe_category import classify_recipe_category, normalize_category
+
+        user_category = (category or "").strip()
+        forced_category = normalize_category(user_category) if user_category else None
+        if forced_category:
+            research = dict(research or {})
+            research["category"] = forced_category
         inferred = str(research.get("country") or "").strip()
         if not wanted_country:
             wanted_country = (
@@ -186,9 +217,21 @@ def ensure_recipe(
         foods_added = sync_foods_for_ingredients(fields.get("recipe") or "")
         # Enrich benefit/ban/nutrient from Foods.xls when ingredients matched.
         fields = enrich_from_foods(fields)
+        # Always persist a canonical picker category (selected dropdown or classify).
+        if forced_category:
+            fields["category"] = forced_category
+        else:
+            fields["category"] = classify_recipe_category(
+                fields.get("name_zh") or wanted_name,
+                recipe_text=fields.get("recipe") or "",
+                hint=str((research or {}).get("category") or "").strip() or None,
+            )
         updated = False
         if existing is not None:
             fields = _merge_fill_fields(existing, fields)
+            # On backfill, keep an explicit user pick if provided.
+            if forced_category:
+                fields["category"] = forced_category
             row = update_recipe_row(str(existing["id"]), fields)
             updated = True
         else:
@@ -198,16 +241,18 @@ def ensure_recipe(
         note_parts = [UPDATE_NOTE if updated else CREATE_NOTE]
         if partial:
             note_parts.append(PARTIAL_NOTE)
-        return {
-            "created": not updated,
-            "updated": updated,
-            "partial": partial,
-            "country_corrected": country_corrected,
-            "recipe": public_recipe(row, lang, 0),
-            "foods_added": foods_added,
-            "note": " ".join(note_parts),
-            "disclaimer": TEACHING_DISCLAIMER,
-        }
+        return _with_stem_meta(
+            {
+                "created": not updated,
+                "updated": updated,
+                "partial": partial,
+                "country_corrected": country_corrected,
+                "recipe": public_recipe(row, lang, 0),
+                "foods_added": foods_added,
+                "note": " ".join(note_parts),
+                "disclaimer": TEACHING_DISCLAIMER,
+            }
+        )
     finally:
         _WRITE_LOCK.release()
 
@@ -384,28 +429,37 @@ def _normalize_dish_key(name: str) -> str:
 
 
 def _name_lookup_candidates(name: str) -> list[str]:
-    """Exact typed form plus normalized noodle-script variants for SQL/XLS lookup."""
+    """Exact typed form plus stem + noodle-script variants for SQL/XLS lookup."""
+    from .recipes import recipe_name_base
+
     raw = (name or "").strip()
     if not raw:
         return []
     out: list[str] = []
     seen: set[str] = set()
-    for candidate in (
-        raw,
-        raw.replace("面", "麵").replace("麺", "麵"),
-        raw.replace("麵", "面").replace("麺", "面"),
-        raw.replace("麵", "麺").replace("面", "麺"),
-    ):
-        key = candidate.strip()
-        if key and key not in seen:
-            seen.add(key)
-            out.append(key)
+    seeds = [raw]
+    stem = recipe_name_base(raw)
+    if stem and stem != raw:
+        seeds.append(stem)
+    for seed in seeds:
+        for candidate in (
+            seed,
+            seed.replace("面", "麵").replace("麺", "麵"),
+            seed.replace("麵", "面").replace("麺", "面"),
+            seed.replace("麵", "麺").replace("面", "麺"),
+        ):
+            key = candidate.strip()
+            if key and key not in seen:
+                seen.add(key)
+                out.append(key)
     return out
 
 
 def _score_name_row(
     row: dict[str, str], needle: str, needle_norm: str, name_field: str
 ) -> tuple | None:
+    from .recipes import recipe_name_base
+
     labels = {
         "lang": (row.get(name_field) or "").strip().casefold(),
         "zh": (row.get("name_zh") or "").strip().casefold(),
@@ -414,12 +468,19 @@ def _score_name_row(
         "ko": (row.get("name_ko") or "").strip().casefold(),
     }
     norms = {key: _normalize_dish_key(val) for key, val in labels.items() if val}
+    needle_stem = recipe_name_base(needle).casefold()
+    stems = {
+        key: recipe_name_base(val).casefold()
+        for key, val in labels.items()
+        if val
+    }
     exact = any(label == needle for label in labels.values() if label)
     fuzzy = bool(needle_norm) and any(val == needle_norm for val in norms.values())
-    if not exact and not fuzzy:
+    stem_hit = bool(needle_stem) and any(val == needle_stem for val in stems.values())
+    if not exact and not fuzzy and not stem_hit:
         return None
     return (
-        0 if exact else 1,
+        0 if exact else (1 if fuzzy else 2),
         0 if labels.get("lang") == needle or norms.get("lang") == needle_norm else 1,
         0 if labels.get("zh") == needle or norms.get("zh") == needle_norm else 1,
         0 if labels.get("en") == needle or norms.get("en") == needle_norm else 1,
@@ -431,6 +492,8 @@ def _score_name_row(
         else 1,
         0 if (row.get("recipe") or "").strip() else 1,
         0 if (row.get("method") or "").strip() else 1,
+        # Prefer plain stem rows over ·suffix / (tag) variants.
+        0 if (row.get("name_zh") or "").strip() == recipe_name_base(row.get("name_zh")) else 1,
         row.get("country") or "",
         str(row.get("id") or ""),
     )
@@ -558,16 +621,22 @@ def build_row_fields(
     lang: str,
     research: dict,
 ) -> dict[str, str]:
+    from .recipes import recipe_name_base
+
+    stem = recipe_name_base(name) or (name or "").strip()
     names = {
-        "name_zh": str(research.get("name_zh") or (name if lang == "zh" else "")).strip(),
-        "name_en": str(research.get("name_en") or (name if lang == "en" else "")).strip(),
-        "name_ja": str(research.get("name_ja") or (name if lang == "ja" else "")).strip(),
-        "name_ko": str(research.get("name_ko") or (name if lang == "ko" else "")).strip(),
+        "name_zh": str(research.get("name_zh") or (stem if lang == "zh" else "")).strip(),
+        "name_en": str(research.get("name_en") or (stem if lang == "en" else "")).strip(),
+        "name_ja": str(research.get("name_ja") or (stem if lang == "ja" else "")).strip(),
+        "name_ko": str(research.get("name_ko") or (stem if lang == "ko" else "")).strip(),
     }
+    for key, value in list(names.items()):
+        cleaned = recipe_name_base(value) or value
+        names[key] = cleaned
     if not names["name_zh"] and lang == "zh":
-        names["name_zh"] = name
+        names["name_zh"] = stem
     if not any(names.values()):
-        names[NAME_FIELDS.get(lang, "name_zh")] = name
+        names[NAME_FIELDS.get(lang, "name_zh")] = stem
 
     ingredients = research.get("ingredients") or []
     if isinstance(ingredients, str):
@@ -581,6 +650,14 @@ def build_row_fields(
     if not allergens and pairs:
         allergens = "、".join(n for n, _g in pairs if n in ALLERGEN_FOODS)
 
+    from .recipe_category import classify_recipe_category
+
+    category = classify_recipe_category(
+        names["name_zh"] or stem,
+        recipe_text=recipe_text,
+        hint=str(research.get("category") or "").strip() or None,
+    )
+
     return {
         "country": country,
         "name_zh": names["name_zh"],
@@ -593,6 +670,7 @@ def build_row_fields(
         "ban": str(research.get("ban") or "").strip(),
         "nutrient": str(research.get("nutrient") or "").strip(),
         "allergens": allergens,
+        "category": category,
     }
 
 
@@ -1148,8 +1226,12 @@ def extract_ingredients_from_text(
 
 
 _SEASONING_GRAMS = {
-    "食鹽": 8,
-    "鹽": 8,
+    # Teaching default ~½ tsp per dish (was 8 g; with iodized salt that overstated daily I/Na).
+    "食鹽": 3,
+    "鹽": 3,
+    # Kelp iodine ~24000 µg/100 g — keep teaching portions small (was 23–55 g).
+    "海帶": 5,
+    "昆布": 5,
     "醬油": 25,
     "麻油": 20,
     "花生油": 35,
