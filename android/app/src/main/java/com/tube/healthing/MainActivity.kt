@@ -352,6 +352,10 @@ class MainActivity : AppCompatActivity() {
         ) {
             startCamera()
         }
+        // Pull shared MySQL meals when returning from background (web may have saved).
+        if (!apiTokenMissing()) {
+            Thread { runCatching { refreshMealCalendar() } }.start()
+        }
     }
 
     override fun onPause() {
