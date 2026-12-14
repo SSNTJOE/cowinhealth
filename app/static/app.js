@@ -3497,7 +3497,8 @@ async function loadRecords(opts = {}) {
         const pattern = patternLabel(score, r[o.pattern]);
         return `<td>${shownScore(score)} ${pattern}</td>`;
       }).join("");
-      return `<tr><td>${date}</td><td>${(r.symptoms || "").slice(0, 12)}</td>${cells}<td>${withoutUterusStatement(r.diet_advice || "")}</td></tr>`;
+      // Prefer empty cell over diet_advice prose (建議參考：…教學參考非診斷。).
+      return `<tr><td>${date}</td><td>${(r.symptoms || "").slice(0, 12)}</td>${cells}<td></td></tr>`;
     })
     .join("");
   box.innerHTML = `<table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table>`;
