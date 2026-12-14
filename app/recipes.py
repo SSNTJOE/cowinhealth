@@ -685,25 +685,82 @@ def top_ingredient_names(recipe: str, limit: int = 4) -> list[str]:
     return names
 
 
-def _nutrient_entry_name(piece: str) -> str:
-    """Ingredient label from a structured ``食材:…`` chunk; strip 克重 suffixes."""
-    raw = (piece or "").strip()
-    if not raw or ":" not in raw:
+_VITAMIN_TOKEN_RE = re.compile(
+    r"\b(?:vitamin\s*)?(folate|folic\s*acid|[A-EK]|B\d*)\b",
+    re.I,
+)
+_OTHER_ELEMENT_RE = re.compile(
+    r"\b(protein|iron|zinc|calcium|selenium|iodine|potassium|magnesium|"
+    r"phosphorus|fiber)\b",
+    re.I,
+)
+
+
+def _vitamin_display_label(token: str) -> str:
+    """Map a vitamin token to a UI label like ``Vitamins B`` / ``Vitamins C``."""
+    raw = re.sub(r"\s+", "", (token or "")).strip()
+    if not raw:
         return ""
-    label, rest = raw.split(":", 1)
-    label = label.strip()
-    if not label or not rest.strip():
-        return ""
-    match = _INGREDIENT_GRAM_RE.match(label)
-    if match:
-        return match.group(1).strip()
-    # Drop ``名稱 12g`` / ``名稱 12克`` style suffixes on the label side.
-    stripped = re.sub(
-        r"\s+\d+(?:\.\d+)?\s*(?:克|g|G|mg|MG|µg|ug|UG)?\s*$",
-        "",
-        label,
-    ).strip()
-    return stripped or label
+    upper = raw.upper()
+    if upper.startswith("FOLATE") or upper.startswith("FOLIC"):
+        return "Folate"
+    if upper.startswith("B"):
+        return "Vitamins B"
+    if upper in {"A", "C", "D", "E", "K"}:
+        return f"Vitamins {upper}"
+    return ""
+
+
+def _extract_element_labels(blurb: str) -> list[str]:
+    """Nutrient/vitamin labels from one 元素表 blurb — no amounts / 克重."""
+    labels: list[str] = []
+    seen: set[str] = set()
+
+    def add(label: str) -> None:
+        text = (label or "").strip()
+        if not text or text in seen:
+            return
+        seen.add(text)
+        labels.append(text)
+
+    for part in re.split(r"[,;]", blurb or ""):
+        piece = part.strip()
+        if not piece:
+            continue
+        low = piece.lower()
+        if low.startswith("vitamins"):
+            body = piece.split(None, 1)[1] if len(piece.split(None, 1)) > 1 else ""
+            for match in _VITAMIN_TOKEN_RE.finditer(body):
+                add(_vitamin_display_label(match.group(1)))
+            continue
+        if low.startswith("fiber"):
+            if not re.search(r"\bnone\b", low):
+                add("Fiber")
+            continue
+        if low.startswith("enzymes"):
+            # Skip empty “none significant”; keep named enzymes as Enzymes only.
+            if not re.search(r"\bnone\b", low):
+                add("Enzymes")
+            continue
+        if low.startswith("other"):
+            body = piece.split(None, 1)[1] if len(piece.split(None, 1)) > 1 else ""
+            for match in _OTHER_ELEMENT_RE.finditer(body):
+                word = match.group(1).lower()
+                add("Fiber" if word == "fiber" else word.capitalize())
+            continue
+        # Bare vitamin mentions outside the usual clauses.
+        for match in _VITAMIN_TOKEN_RE.finditer(piece):
+            # Avoid treating lone mineral words as vitamins via the shared regex.
+            if match.group(0).lower().startswith("vitamin") or match.group(1).upper()[:1] in {
+                "A",
+                "B",
+                "C",
+                "D",
+                "E",
+                "K",
+            } or match.group(1).lower().startswith("fol"):
+                add(_vitamin_display_label(match.group(1)))
+    return labels
 
 
 def limit_nutrient_display_by_portion(
@@ -712,53 +769,75 @@ def limit_nutrient_display_by_portion(
     *,
     limit: int = 8,
 ) -> str:
-    """Top-8 元素 labels by heaviest portion — names only (web + App API).
+    """Top-8 元素 nutrient labels from heaviest ingredients (web + App API).
 
-    Stored ``nutrient`` text is usually ``食材:元素表;食材:元素表`` with mg/g
-    amounts in the blurbs. Clients should see at most ``limit`` ingredient
-    **names** ranked by recipe gram portion (份量較重), matching
-    ``top_ingredient_names`` — never the full list and never 克重 / blurb text.
+    Stored ``nutrient`` text is ``食材:元素表;…`` with mg/g amounts. Keep blurbs
+    for the heaviest ``limit`` ingredients (``top_ingredient_names``), then show
+    vitamin/element **labels** only (e.g. ``Vitamins C``、``Vitamins B``) —
+    never ingredient food names and never 克重 / mg amounts.
     """
     blob = (nutrient or "").strip()
     if not blob:
         return ""
     cap = max(1, int(limit or 8))
+    by_name: dict[str, str] = {}
     named_order: list[str] = []
-    named_set: set[str] = set()
     for chunk in blob.split(";"):
-        name = _nutrient_entry_name(chunk)
-        if not name or name in named_set:
+        piece = chunk.strip()
+        if not piece or ":" not in piece:
             continue
-        named_set.add(name)
+        name, rest = piece.split(":", 1)
+        name = name.strip()
+        rest = rest.strip()
+        gram_match = _INGREDIENT_GRAM_RE.match(name)
+        if gram_match:
+            name = gram_match.group(1).strip()
+        if not name or not rest or name in by_name:
+            continue
+        by_name[name] = rest
         named_order.append(name)
 
     top = top_ingredient_names(recipe or "", limit=cap)
-    kept: list[str] = []
+    kept_foods: list[str] = []
     used: set[str] = set()
-    if named_order:
+    if by_name:
         for name in top:
-            if name not in named_set or name in used:
+            if name not in by_name or name in used:
                 continue
             used.add(name)
-            kept.append(name)
-            if len(kept) >= cap:
+            kept_foods.append(name)
+            if len(kept_foods) >= cap:
                 break
-        if len(kept) < cap:
+        if len(kept_foods) < cap:
             for name in named_order:
                 if name in used:
                     continue
                 used.add(name)
-                kept.append(name)
-                if len(kept) >= cap:
+                kept_foods.append(name)
+                if len(kept_foods) >= cap:
                     break
-    else:
-        # Unstructured 元素 blob: still show top portion names, not raw blurbs.
-        kept = top[:cap]
+    grams = {name: gram for name, gram in _parse_ingredient_grams(recipe or "")}
+    scores: dict[str, float] = {}
+    first_seen: list[str] = []
 
-    if kept:
-        return "、".join(kept[:cap])
-    # No parseable names — do not dump mg/g blurbs as a fallback.
-    return ""
+    def absorb(blurb: str, weight: float) -> None:
+        for label in _extract_element_labels(blurb):
+            if label not in scores:
+                first_seen.append(label)
+                scores[label] = 0.0
+            scores[label] += weight if weight > 0 else 1.0
+
+    if kept_foods:
+        for name in kept_foods:
+            absorb(by_name.get(name) or "", float(grams.get(name) or 0.0))
+    else:
+        # Unstructured blob: still strip amounts into labels (no food names).
+        absorb(blob, 1.0)
+
+    if not scores:
+        return ""
+    ranked = sorted(scores.keys(), key=lambda label: (-scores[label], first_seen.index(label)))
+    return "、".join(ranked[:cap])
 
 
 def _effect_tags_by_ingredient(blob: str) -> dict[str, list[str]]:
@@ -1142,7 +1221,7 @@ def public_recipe(
     else:
         benefit, ban = stored_benefit, stored_ban
 
-    # 元素 display: top 8 heaviest ingredient names only (shared web + App).
+    # 元素 display: top-8 vitamin/element labels by portion (shared web + App).
     nutrient_display = limit_nutrient_display_by_portion(
         working.get("nutrient") or "",
         working.get("recipe") or "",
