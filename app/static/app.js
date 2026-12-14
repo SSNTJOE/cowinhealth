@@ -3547,9 +3547,37 @@ async function saveMealActualSteps() {
 }
 
 async function refreshMealViews() {
-  await Promise.all([loadMealMonth(), loadMealTrend(), loadMealDay()]);
+  // Day/month are required for App↔web slot parity; trend is best-effort so a
+  // trend failure cannot blank the shared meal list.
+  const settled = await Promise.allSettled([
+    loadMealMonth(),
+    loadMealTrend(),
+    loadMealDay(),
+  ]);
+  const dayOrMonthFailed = settled[0].status === "rejected" || settled[2].status === "rejected";
+  if (dayOrMonthFailed) {
+    const err = settled[0].reason || settled[2].reason;
+    throw err instanceof Error ? err : new Error(String(err || "meal load failed"));
+  }
   renderMealCalendarGrid();
   renderMealDay();
+}
+
+/** Re-pull shared MySQL meals when the tab is shown again (App may have saved). */
+function bindMealPullOnVisible() {
+  if (window.__mealPullOnVisibleBound) return;
+  window.__mealPullOnVisibleBound = true;
+  const maybeRefresh = () => {
+    if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+    if (!(appCard && !appCard.classList.contains("hidden"))) return;
+    if (typeof getToken === "function" && !getToken()) return;
+    refreshMealViews().catch(() => {});
+  };
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") maybeRefresh();
+  });
+  window.addEventListener("pageshow", maybeRefresh);
+  window.addEventListener("focus", maybeRefresh);
 }
 
 async function loadMealMonth() {
@@ -4539,6 +4567,7 @@ function refreshLangSensitiveUi() {
 
 window.__onUiLangChrome = refreshLangSensitiveUi;
 bindUiLang(() => refreshLangSensitiveUi());
+bindMealPullOnVisible();
 
 checkMysql()
   .then(() => loadHealthFlagOptions(getUiLang()))
