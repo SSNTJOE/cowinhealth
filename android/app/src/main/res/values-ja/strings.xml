@@ -20,6 +20,15 @@
     <string name="cct6500">寒色 6500K</string>
     <string name="circle_analyzing_stool">大便：分析中…</string>
     <string name="circle_analyzing_urine">尿尿：分析中…</string>
+    <string name="align_hint_face">顔合わせ：生え際〜あご、両耳の内側</string>
+    <string name="align_hint_tongue">舌合わせ：上縁を上の歯に揃え、黄枠を埋める</string>
+    <string name="align_hint_stool">便合わせ：黄円の中へ。油光／淡い脂は教材の手がかり（診断ではない）</string>
+    <string name="align_hint_urine">尿合わせ：黄円の中へ（教材デモ、診断ではない）</string>
+    <string name="align_ready_face">顔の黄枠を狭め、プレビュー2倍。黄線に合わせてもう一度</string>
+    <string name="align_ready_tongue">舌プレビュー2倍。黄枠に合わせてもう一度</string>
+    <string name="align_ready_stool">便撮影用にリアカメラへ切替。合わせてもう一度</string>
+    <string name="align_ready_urine">尿撮影用にリアカメラへ切替。合わせてもう一度</string>
+    <string name="align_ready_generic">カメラ切替済み。合わせてもう一度</string>
     <string name="circle_note">便／尿：リアカメラ＋黄円。文字判定のみ、写真は保存しません。教材デモ。</string>
     <string name="conditions">持病（複数可）</string>
     <string name="country_hint">国名の先頭を入力</string>

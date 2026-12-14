@@ -20,6 +20,15 @@
     <string name="cct6500">冷光 6500K</string>
     <string name="circle_analyzing_stool">大便：分析中…</string>
     <string name="circle_analyzing_urine">尿尿：分析中…</string>
+    <string name="align_hint_face">對準臉：髮際以下～下巴，兩耳以內</string>
+    <string name="align_hint_tongue">對準舌：上緣對齊上排牙齒，舌體填滿黃框</string>
+    <string name="align_hint_stool">對準大便：置於黃圓內；油光／淡脂為教學線索（非診斷）</string>
+    <string name="align_hint_urine">對準尿尿：置於黃圓內（教學示範，非診斷）</string>
+    <string name="align_ready_face">臉部黃框已變窄、預覽放大兩倍，對準黃線後再按一次</string>
+    <string name="align_ready_tongue">舌頭預覽已放大兩倍，對準黃框後再按一次</string>
+    <string name="align_ready_stool">已切換後置鏡頭拍大便，對準後再按一次</string>
+    <string name="align_ready_urine">已切換後置鏡頭拍尿尿，對準後再按一次</string>
+    <string name="align_ready_generic">已切換鏡頭，對準後再按一次</string>
     <string name="circle_note">大便／尿尿：後置鏡頭＋黃圓；只寫文字判斷，不存照片。教學示範，非診斷。</string>
     <string name="conditions">特殊疾病（可複選）</string>
     <string name="country_hint">輸入國家開頭</string>

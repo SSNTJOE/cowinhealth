@@ -20,6 +20,15 @@
     <string name="cct6500">차가운 빛 6500K</string>
     <string name="circle_analyzing_stool">대변: 분석 중…</string>
     <string name="circle_analyzing_urine">소변: 분석 중…</string>
+    <string name="align_hint_face">얼굴 맞춤: 헤어라인~턱, 양 귀 안쪽</string>
+    <string name="align_hint_tongue">혀 맞춤: 상단을 윗니에 맞추고 노란 칸을 채우세요</string>
+    <string name="align_hint_stool">대변 맞춤: 노란 원 안에 두세요. 유광/옅은 지방은 교육용 단서(진단 아님)</string>
+    <string name="align_hint_urine">소변 맞춤: 노란 원 안에 두세요(교육 시연, 진단 아님)</string>
+    <string name="align_ready_face">얼굴 노란 칸이 좁아지고 미리보기 2배 — 노란 선에 맞춘 뒤 다시 누르세요</string>
+    <string name="align_ready_tongue">혀 미리보기 2배 — 노란 칸에 맞춘 뒤 다시 누르세요</string>
+    <string name="align_ready_stool">대변 촬영용 후면 카메라로 전환 — 맞춘 뒤 다시 누르세요</string>
+    <string name="align_ready_urine">소변 촬영용 후면 카메라로 전환 — 맞춘 뒤 다시 누르세요</string>
+    <string name="align_ready_generic">카메라 전환됨 — 맞춘 뒤 다시 누르세요</string>
     <string name="circle_note">대변/소변: 후면 카메라+노란 원. 글자 판단만, 사진 미저장. 교육 시연.</string>
     <string name="conditions">특수 질환(복수 선택)</string>
     <string name="country_hint">국가 앞글자 입력</string>
