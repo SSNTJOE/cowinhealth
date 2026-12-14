@@ -517,6 +517,38 @@ def diet_article_search_query(
     return _clip_query(parts, max_len=72) or "食譜"
 
 
+def recipe_method_search_query(
+    recipe_name: str,
+    conditions: list[str] | None = None,
+    allergies: list[str] | None = None,
+) -> str:
+    """Cooking-method / how-to Google query for a saved meal recipe name.
+
+    Reuses the same allergy_excludes / condition_excludes builders as diet
+    article + video paths (allergy_exclude_tokens + CONDITION_BAN_TOKENS).
+    Includes the full exclude token sets (not soft-only disease keywords) so
+    unsafe cooking pages are filtered out of search results. Local catalog
+    hard-filter remains search_diet_safe_recipes / recipe_excluded.
+    """
+    name = str(recipe_name or "").strip()
+    parts = [
+        name,
+        "做法",
+        *special_disease_keywords(conditions, limit=2),
+        *allergy_excludes(allergies or []),
+        *condition_excludes(conditions),
+    ]
+    clipped = _clip_query(parts, max_len=96)
+    if clipped:
+        return clipped
+    return f"{name} 做法".strip() if name else "食譜 做法"
+
+
+def google_recipe_method_url(query: str) -> str:
+    """Google web search for a recipe cooking-method query (same host as articles)."""
+    return google_recipe_article_url(query)
+
+
 def diet_video_search_query(
     diagnosis: list[str],
     conditions: list[str],

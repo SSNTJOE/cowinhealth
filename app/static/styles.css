@@ -160,12 +160,14 @@ video, canvas, img.preview {
   margin: 8px auto 4px;
 }
 .camera-stage.is-tongue {
-  /* Smaller U-shaped window; flat top aligns with upper teeth. */
-  --align-left: 36%;
+  /* Tongue window: body width 28% centered; top edge flared ±1/6 body
+     width each side (top = body + 1/3). Bounding box tracks the top. */
+  --align-left: calc(36% - 28% / 6);
   --align-top: 22%;
-  --align-width: 28%;
+  --align-width: calc(28% * 4 / 3);
   --align-height: 52%;
-  --align-radius: 8px 8px 50% 50% / 8px 8px 40% 40%;
+  /* Outline/clip come from the SVG trapezoid+U; keep radius 0 here. */
+  --align-radius: 0;
   --align-zoom: 3.7;
 }
 .camera-stage.is-circle {
@@ -187,6 +189,10 @@ video, canvas, img.preview {
   z-index: 0;
   border-radius: var(--align-radius);
   background: #111;
+}
+.camera-stage.is-tongue .camera-clip {
+  /* Match yellow guide: wider flat top, sides taper to U bottom. */
+  clip-path: url(#tongue-guide-clip);
 }
 .camera-stage video {
   position: absolute;
@@ -284,6 +290,10 @@ video, canvas, img.preview {
   width: 100%;
   height: 100%;
   pointer-events: none;
+}
+.align-frame.is-tongue {
+  /* Stroke is the SVG trapezoid path; hide the CSS box border. */
+  border-color: transparent;
 }
 .align-frame.is-tongue .tongue-guides {
   display: block;
@@ -576,6 +586,52 @@ a.affiliate-carousel-card:hover {
 .affiliate-carousel-fitness .affiliate-carousel-track::-webkit-scrollbar-thumb {
   background: #c5d3dd;
 }
+.affiliate-carousel-restaurant {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px dashed #e6d7c4;
+}
+.affiliate-carousel-restaurant .affiliate-carousel-label {
+  color: #8a5a2a;
+}
+.affiliate-carousel-restaurant a.affiliate-carousel-card {
+  border-color: #e4d2ba;
+  background: linear-gradient(160deg, #fbf6f0 0%, #fffaf3 100%);
+  color: #5c3b1d;
+  box-shadow: 0 1px 0 rgba(138, 90, 42, 0.08);
+}
+.affiliate-carousel-restaurant a.affiliate-carousel-card:hover {
+  border-color: #8a5a2a;
+}
+.affiliate-carousel-restaurant .affiliate-carousel-cta {
+  color: #8a5a2a;
+}
+.affiliate-carousel-restaurant .affiliate-carousel-track::-webkit-scrollbar-thumb {
+  background: #ddcbb3;
+}
+.affiliate-carousel-recipe-dest {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px dashed #d5dde6;
+}
+.affiliate-carousel-recipe-dest .affiliate-carousel-label {
+  color: #3d5a6c;
+}
+.affiliate-carousel-recipe-dest a.affiliate-carousel-card {
+  border-color: #ced8e2;
+  background: linear-gradient(160deg, #f5f7fa 0%, #fffaf3 100%);
+  color: #243844;
+  box-shadow: 0 1px 0 rgba(61, 90, 108, 0.08);
+}
+.affiliate-carousel-recipe-dest a.affiliate-carousel-card:hover {
+  border-color: #3d5a6c;
+}
+.affiliate-carousel-recipe-dest .affiliate-carousel-cta {
+  color: #3d5a6c;
+}
+.affiliate-carousel-recipe-dest .affiliate-carousel-track::-webkit-scrollbar-thumb {
+  background: #c5d0da;
+}
 .bmi-live {
   margin: 8px 0 0;
   min-height: 1.4em;
@@ -684,6 +740,16 @@ a.affiliate-carousel-card:hover {
 }
 .meal-item-main {
   flex: 1 1 200px;
+  display: grid;
+  gap: 2px;
+}
+.meal-item-title {
+  line-height: 1.35;
+}
+.meal-item-method {
+  font-size: 0.9rem;
+  color: #1565c0;
+  text-decoration: underline;
 }
 .meal-steps-panel {
   margin: 4px 0 16px;

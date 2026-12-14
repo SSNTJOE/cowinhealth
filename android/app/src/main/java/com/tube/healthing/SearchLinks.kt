@@ -21,6 +21,9 @@ import android.widget.Toast
  * diet_recipes and /api/recipes/ensure — Google soft −keywords alone are not enough.
  * - 食譜文章: 食譜 + 特殊疾病 + 今日症狀（無症狀則五臟六腑判斷）+ allergen excludes
  * - 食譜影片: 食譜 + 影片 + … − allergens / condition bans
+ * - 餐次做法: recipe_method_search_query embeds full allergy_excludes /
+ *   condition_excludes (−tokens from allergy_exclude_tokens / CONDITION_BAN_TOKENS);
+ *   meal day rows expose method_url — open that URL as-is (do not shorten)
  * - 穴道照片: 穴道 + 照片 + …
  * - 穴道影片: 穴道 + 影片 + …
  */

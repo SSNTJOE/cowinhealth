@@ -6,7 +6,9 @@ import json
 from calendar import monthrange
 from datetime import date, datetime
 
+from .advice import google_recipe_method_url, recipe_method_search_query
 from .db import connect
+from .health_flags import user_allergies, user_conditions
 from .nutrient_targets import (
     NUTRIENT_KEYS,
     RECIPE_NUTRIENT_HEADERS,
@@ -83,26 +85,69 @@ def _loads_nutrients(raw) -> dict[str, float]:
     return out
 
 
-def _serialize_meal(row: dict) -> dict:
+def _meal_recipe_affiliate(recipe_id) -> dict | None:
+    """Attach catalog recipe affiliate CTA when the meal points at a recipe row."""
+    if recipe_id is None or recipe_id == "":
+        return None
+    try:
+        from .affiliate import affiliate_payload_from_join
+        from .recipes import recipe_by_id
+
+        recipe = recipe_by_id(recipe_id)
+    except Exception:
+        return None
+    if not recipe:
+        return None
+    aff = recipe.get("affiliate") if isinstance(recipe.get("affiliate"), dict) else None
+    if aff and aff.get("go_url"):
+        return aff
+    return affiliate_payload_from_join(recipe)
+
+
+def _serialize_meal(
+    row: dict,
+    *,
+    conditions: list[str] | None = None,
+    allergies: list[str] | None = None,
+) -> dict:
+    name = row.get("recipe_name") or ""
+    method_query = ""
+    method_url = ""
+    if str(name).strip():
+        method_query = recipe_method_search_query(name, conditions, allergies)
+        method_url = google_recipe_method_url(method_query) if method_query else ""
+    recipe_id = int(row["recipe_id"]) if row.get("recipe_id") is not None else None
     return {
         "meal_id": int(row["meal_id"]),
         "meal_date": row["meal_date"].strftime("%Y-%m-%d")
         if hasattr(row["meal_date"], "strftime")
         else str(row["meal_date"])[:10],
         "meal_slot": row.get("meal_slot") or "午餐",
-        "recipe_id": int(row["recipe_id"]) if row.get("recipe_id") is not None else None,
-        "recipe_name": row.get("recipe_name") or "",
+        "recipe_id": recipe_id,
+        "recipe_name": name,
         "country": row.get("country") or "",
         "servings": float(row["servings"]) if row.get("servings") is not None else 1.0,
         "nutrients": _loads_nutrients(row.get("nutrients_json")),
+        "method_query": method_query,
+        "method_url": method_url,
+        "affiliate": _meal_recipe_affiliate(recipe_id),
         "created_at": row["created_at"].isoformat(sep=" ", timespec="seconds")
         if hasattr(row.get("created_at"), "isoformat")
         else str(row.get("created_at") or ""),
     }
 
 
-def list_meals(user_id: str, day: str | date | None = None) -> list[dict]:
+def list_meals(
+    user_id: str,
+    day: str | date | None = None,
+    *,
+    user: dict | None = None,
+    conditions: list[str] | None = None,
+    allergies: list[str] | None = None,
+) -> list[dict]:
     meal_day = _parse_day(day)
+    conds = list(conditions) if conditions is not None else user_conditions(user)
+    algs = list(allergies) if allergies is not None else user_allergies(user)
     conn = connect()
     try:
         with conn.cursor() as cur:
@@ -119,7 +164,7 @@ def list_meals(user_id: str, day: str | date | None = None) -> list[dict]:
             rows = cur.fetchall() or []
     finally:
         conn.close()
-    return [_serialize_meal(row) for row in rows]
+    return [_serialize_meal(row, conditions=conds, allergies=algs) for row in rows]
 
 
 def add_meal(
@@ -186,9 +231,18 @@ def add_meal(
                 (meal_id,),
             )
             saved = cur.fetchone()
+            cur.execute(
+                "SELECT conditions_json, allergies_json, medical_history FROM users WHERE user_id = %s",
+                (user_id,),
+            )
+            profile_row = cur.fetchone() or {}
     finally:
         conn.close()
-    return _serialize_meal(saved)
+    return _serialize_meal(
+        saved,
+        conditions=user_conditions(profile_row),
+        allergies=user_allergies(profile_row),
+    )
 
 
 def delete_meal(user_id: str, meal_id: int) -> bool:
@@ -206,7 +260,7 @@ def delete_meal(user_id: str, meal_id: int) -> bool:
 
 def day_summary(user_id: str, user: dict, day: str | date | None = None) -> dict:
     meal_day = _parse_day(day)
-    meals = list_meals(user_id, meal_day)
+    meals = list_meals(user_id, meal_day, user=user)
     totals = sum_nutrient_maps([m.get("nutrients") for m in meals])
     age = user.get("age")
     if age is None and user.get("birth_year"):

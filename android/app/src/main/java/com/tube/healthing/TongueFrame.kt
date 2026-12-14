@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RectF
 import android.media.ExifInterface
 import android.util.AttributeSet
 import android.view.View
@@ -18,18 +19,30 @@ import kotlin.math.roundToInt
 
 /**
  * Yellow tongue window, same fractions as the web stage.
- * Preview is drawn at [PREVIEW_ZOOM] (view scale around the center) so the
- * tongue appears ~2× larger under the guide. Crop maps the on-screen yellow
- * rectangle through that zoom back to the captured frame (FILL_CENTER),
+ * Body (bottom of the U) stays at [LEFT]/[WIDTH]; the flat top edge
+ * flares left/right by [TOP_WIDEN_FRAC] of that body width each side
+ * (top width = body × 4/3). Preview is drawn at [PREVIEW_ZOOM] so the
+ * tongue appears larger under the guide. Crop maps the on-screen yellow
+ * bounds through that zoom back to the captured frame (FILL_CENTER),
  * from the teeth line to the bottom of the arc, mirrored like the front preview.
  */
 object TongueFrame {
+    /** Body (narrower bottom) left, as a fraction of the preview. */
     const val LEFT = 0.36f
     const val TOP = 0.22f
+    /** Body (narrower bottom) width. */
     const val WIDTH = 0.28f
     const val HEIGHT = 0.52f
+    /** Each side of the top edge extends by this fraction of [WIDTH]. */
+    const val TOP_WIDEN_FRAC = 1f / 6f
     const val TEETH_Y = 12f / 160f
     const val PREVIEW_ZOOM = 2f
+
+    /** Top-edge left after flaring ±[TOP_WIDEN_FRAC] × [WIDTH]. */
+    fun topLeft(): Float = LEFT - WIDTH * TOP_WIDEN_FRAC
+
+    /** Top-edge width (= body + 1/3). */
+    fun topWidth(): Float = WIDTH * (1f + 2f * TOP_WIDEN_FRAC)
 
     fun cropFileToYellowFrame(file: File, viewW: Int, viewH: Int) {
         if (viewW < 2 || viewH < 2 || !file.isFile) return
@@ -55,9 +68,12 @@ object TongueFrame {
             val c = size / 2f
             return c + (v - c) / PREVIEW_ZOOM
         }
-        val frameLeft = unzoom(viewW * LEFT, viewW.toFloat())
+        // Crop to the flared top bounds so the teeth line is fully inside.
+        val guideLeft = topLeft()
+        val guideRight = guideLeft + topWidth()
+        val frameLeft = unzoom(viewW * guideLeft, viewW.toFloat())
         val frameTop = unzoom(viewH * TOP, viewH.toFloat())
-        val frameRight = unzoom(viewW * (LEFT + WIDTH), viewW.toFloat())
+        val frameRight = unzoom(viewW * guideRight, viewW.toFloat())
         val frameBottom = unzoom(viewH * (TOP + HEIGHT), viewH.toFloat())
         val teethY = unzoom(viewH * (TOP + HEIGHT * TEETH_Y), viewH.toFloat())
         val x0 = (((frameLeft - offX) / scale)).roundToInt().coerceIn(0, bitmap.width - 1)
@@ -108,32 +124,41 @@ class TongueGuideView @JvmOverloads constructor(
         color = Color.rgb(255, 204, 0)
         strokeWidth = 3f * resources.displayMetrics.density
         strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
     }
 
     override fun onDraw(canvas: Canvas) {
-        val frameLeft = width * TongueFrame.LEFT
+        val bodyLeft = width * TongueFrame.LEFT
+        val bodyW = width * TongueFrame.WIDTH
         val frameTop = height * TongueFrame.TOP
-        val frameW = width * TongueFrame.WIDTH
         val frameH = height * TongueFrame.HEIGHT
-        val frameRight = frameLeft + frameW
+        val bodyRight = bodyLeft + bodyW
         val frameBottom = frameTop + frameH
+        val widen = bodyW * TongueFrame.TOP_WIDEN_FRAC
+        val topLeft = bodyLeft - widen
+        val topRight = bodyRight + widen
+        val topW = topRight - topLeft
         val topR = 8f * resources.displayMetrics.density
+        val botRx = bodyW * 0.5f
+        val botRy = frameH * 0.4f
+
         val path = Path()
-        path.addRoundRect(
-            frameLeft,
-            frameTop,
-            frameRight,
-            frameBottom,
-            floatArrayOf(
-                topR, topR,
-                topR, topR,
-                frameW * 0.5f, frameH * 0.4f,
-                frameW * 0.5f, frameH * 0.4f
-            ),
-            Path.Direction.CW
+        path.moveTo(topLeft + topR, frameTop)
+        path.lineTo(topRight - topR, frameTop)
+        path.quadTo(topRight, frameTop, topRight, frameTop + topR)
+        path.lineTo(bodyRight, frameBottom - botRy)
+        path.arcTo(
+            RectF(bodyLeft, frameBottom - 2f * botRy, bodyRight, frameBottom),
+            0f,
+            180f,
+            false
         )
+        path.lineTo(topLeft, frameTop + topR)
+        path.quadTo(topLeft, frameTop, topLeft + topR, frameTop)
+        path.close()
         canvas.drawPath(path, stroke)
+
         val y = frameTop + frameH * TongueFrame.TEETH_Y
-        canvas.drawLine(frameLeft + frameW * 0.06f, y, frameLeft + frameW * 0.94f, y, stroke)
+        canvas.drawLine(topLeft + topW * 0.06f, y, topLeft + topW * 0.94f, y, stroke)
     }
 }
