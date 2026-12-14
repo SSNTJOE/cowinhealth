@@ -97,6 +97,13 @@ _SALT_RE = re.compile(r"(?<![食廚海岩])鹽(?![酸水漬酥])")
 
 ResearchFn = Callable[[str, str, str], dict[str, str | list[tuple[str, int]] | bool]]
 
+_MISSING_RECIPE_ROW_RE = re.compile(r"找不到要更新的食譜列")
+
+
+def _is_missing_recipe_row_error(exc: BaseException) -> bool:
+    """True for transient update/ensure races (stale id / Excel↔MySQL mismatch)."""
+    return bool(_MISSING_RECIPE_ROW_RE.search(str(exc) or ""))
+
 
 def ensure_recipe(
     country: str,
@@ -227,15 +234,64 @@ def ensure_recipe(
                 hint=str((research or {}).get("category") or "").strip() or None,
             )
         updated = False
-        if existing is not None:
-            fields = _merge_fill_fields(existing, fields)
-            # On backfill, keep an explicit user pick if provided.
-            if forced_category:
-                fields["category"] = forced_category
-            row = update_recipe_row(str(existing["id"]), fields)
-            updated = True
-        else:
-            row = append_recipe_row(fields)
+        try:
+            if existing is not None:
+                fields = _merge_fill_fields(existing, fields)
+                # On backfill, keep an explicit user pick if provided.
+                if forced_category:
+                    fields["category"] = forced_category
+                row = update_recipe_row(str(existing["id"]), fields)
+                updated = True
+            else:
+                row = append_recipe_row(fields)
+        except RuntimeError as write_exc:
+            if not _is_missing_recipe_row_error(write_exc):
+                raise
+            # Stale id / Excel↔MySQL race: never surface to clients — re-resolve
+            # or insert, then return a normal create/update success payload.
+            logger = __import__("logging").getLogger(__name__)
+            logger.warning(
+                "recipe update race (id=%s name=%r); re-ensure silently: %s",
+                (existing or {}).get("id"),
+                wanted_name,
+                write_exc,
+            )
+            invalidate_recipe_cache()
+            again, corrected_again = _resolve_existing_recipe(
+                wanted_country, wanted_name, lang
+            )
+            if corrected_again:
+                country_corrected = True
+            if again is not None:
+                wanted_country = (again.get("country") or "").strip() or wanted_country
+                if not _row_needs_fill(again):
+                    note = COUNTRY_CORRECTED_NOTE if country_corrected else ""
+                    return _with_stem_meta(
+                        {
+                            "created": False,
+                            "updated": False,
+                            "partial": False,
+                            "country_corrected": country_corrected,
+                            "recipe": public_recipe(again, lang, 0),
+                            "foods_added": foods_added,
+                            "note": note,
+                            "disclaimer": TEACHING_DISCLAIMER,
+                        }
+                    )
+                try:
+                    merged = _merge_fill_fields(again, fields)
+                    if forced_category:
+                        merged["category"] = forced_category
+                    row = update_recipe_row(str(again["id"]), merged)
+                    updated = True
+                except RuntimeError as retry_exc:
+                    if not _is_missing_recipe_row_error(retry_exc):
+                        raise
+                    row = append_recipe_row(fields)
+                    updated = False
+            else:
+                row = append_recipe_row(fields)
+                updated = False
         invalidate_recipe_cache()
         partial = bool(research.get("partial")) or _is_partial(fields)
         note_parts = [UPDATE_NOTE if updated else CREATE_NOTE]
@@ -1764,7 +1820,20 @@ def _write_recipe_rows(fields: dict[str, str], replace_id: str | None) -> dict[s
         from .shared_catalog import best_effort_export, insert_recipe, update_recipe
 
         if replace_id:
-            item = update_recipe(replace_id, fields)
+            try:
+                item = update_recipe(replace_id, fields)
+            except RuntimeError as missing_exc:
+                if not _is_missing_recipe_row_error(missing_exc):
+                    raise
+                # MySQL id gone/stale: insert rather than Excel-index fallback
+                # (MySQL recipe_id ≠ Excel 1..n row index).
+                logger = __import__("logging").getLogger(__name__)
+                logger.warning(
+                    "MySQL recipe id %s missing on update; inserting: %s",
+                    replace_id,
+                    missing_exc,
+                )
+                item = insert_recipe(fields)
         else:
             item = insert_recipe(fields)
         best_effort_export("recipes")
@@ -1811,10 +1880,18 @@ def _write_recipe_rows(fields: dict[str, str], replace_id: str | None) -> dict[s
                 target = idx
                 break
         if target is None:
-            raise RuntimeError(f"找不到要更新的食譜列：{replace_id}")
-        existing_rows[target] = apply_fields(existing_rows[target])
-        new_values = existing_rows[target]
-        row_id = replace_id
+            # Stale Excel index: append instead of raising to clients.
+            logger = __import__("logging").getLogger(__name__)
+            logger.warning(
+                "Excel recipe row %s missing on update; appending", replace_id
+            )
+            new_values = apply_fields([""] * sheet.ncols)
+            existing_rows.append(new_values)
+            row_id = str(len(existing_rows))
+        else:
+            existing_rows[target] = apply_fields(existing_rows[target])
+            new_values = existing_rows[target]
+            row_id = replace_id
     else:
         new_values = apply_fields([""] * sheet.ncols)
         existing_rows.append(new_values)
