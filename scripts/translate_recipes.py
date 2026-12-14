@@ -11,8 +11,9 @@ Usage:
 
 Requires QWEN_API_KEY or DASHSCOPE_API_KEY. Without a key, runs dry-run only.
 Uses DashScope OpenAI-compatible /chat/completions; preferred model
-QWEN_MODEL / DASHSCOPE_MODEL or qwen3.7-plus (Free Quota Only ~1M tokens);
-on HTTP 403 free exhausted → qwen3.7-flash (keep Free Quota Only on in console);
+QWEN_MODEL / DASHSCOPE_MODEL or qwen3.7-flash;
+if env forces plus and HTTP 403 free exhausted → sticky qwen3.7-flash
+(keep Free Quota Only on in console);
 temperature=0.2; response_format=json_object;
 extra_body enable_thinking=False (required); service_tier=flex; timeout 660s.
 On HTTP 429: exponential backoff 5–10s then retry. Resume-safe: skips rows
