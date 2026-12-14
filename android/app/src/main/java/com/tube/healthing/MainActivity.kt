@@ -916,6 +916,20 @@ class MainActivity : AppCompatActivity() {
         }
         binding.preview.scaleX = zoom
         binding.preview.scaleY = zoom
+        refreshAlignHint(mode)
+    }
+
+    /** Camera overlay guide copy under the shot buttons (matches web #align-hint). */
+    private fun refreshAlignHint(kind: String = alignKind) {
+        val mode = CameraFacing.normalize(kind)
+        val key = when (mode) {
+            CameraFacing.TONGUE -> "alignHintTongue"
+            CameraFacing.STOOL -> "alignHintStool"
+            CameraFacing.URINE -> "alignHintUrine"
+            else -> "alignHintFace"
+        }
+        binding.circleNote.text = t(key)
+        binding.circleNote.visibility = View.VISIBLE
     }
 
     private fun captureAligned(kind: String) {
@@ -923,11 +937,11 @@ class MainActivity : AppCompatActivity() {
         if (alignKind != mode) {
             showAlign(mode)
             val message = when (mode) {
-                CameraFacing.FACE -> "臉部黃框已變窄、預覽放大兩倍，對準黃線後再按一次"
-                CameraFacing.TONGUE -> "舌頭預覽已放大兩倍，對準黃框後再按一次"
-                CameraFacing.STOOL -> "已切換後置鏡頭拍大便，對準後再按一次"
-                CameraFacing.URINE -> "已切換後置鏡頭拍尿尿，對準後再按一次"
-                else -> "已切換鏡頭，對準後再按一次"
+                CameraFacing.FACE -> t("alignReadyFace")
+                CameraFacing.TONGUE -> t("alignReadyTongue")
+                CameraFacing.STOOL -> t("alignReadyStool")
+                CameraFacing.URINE -> t("alignReadyUrine")
+                else -> t("alignReadyGeneric")
             }
             Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
             return
@@ -1456,6 +1470,10 @@ class MainActivity : AppCompatActivity() {
                         female,
                         binding.trendEmpty,
                         t("trendEmpty"),
+                        context = this,
+                        chartTitle = t("trendChartTitle"),
+                        axisXTitle = t("trendAxisX"),
+                        axisYTitle = t("trendAxisY"),
                     )
                 }
             } catch (_: Exception) {
@@ -1466,6 +1484,10 @@ class MainActivity : AppCompatActivity() {
                         female,
                         binding.trendEmpty,
                         t("trendEmpty"),
+                        context = this,
+                        chartTitle = t("trendChartTitle"),
+                        axisXTitle = t("trendAxisX"),
+                        axisYTitle = t("trendAxisY"),
                     )
                 }
             }
@@ -1562,8 +1584,7 @@ class MainActivity : AppCompatActivity() {
         binding.shotTongue.text = t("shotTongue")
         binding.shotStool.text = t("shotStool")
         binding.shotUrine.text = t("shotUrine")
-        binding.circleNote.text = ""
-        binding.circleNote.visibility = View.GONE
+        refreshAlignHint(alignKind)
         binding.openPulse.text = t("openPulse")
         binding.save.text = t("save")
         binding.bodyHeading.text = t("bodyHeading")
@@ -1696,12 +1717,19 @@ class MainActivity : AppCompatActivity() {
             empty,
             t("mealIntakeSeries"),
             t("mealTargetSeries"),
+            context = this,
+            chartTitle = t("mealNutrientHeading"),
+            axisYTitle = "%",
         )
         MealNutrientCharts.bindSurplusTrend(
             binding.mealTrendChart,
             null,
             null,
             empty,
+            context = this,
+            chartTitle = t("mealTrendHeading"),
+            axisXTitle = t("mealNutrientTrendX"),
+            axisYTitle = t("mealNutrientTrendY"),
         )
     }
 
@@ -1712,12 +1740,19 @@ class MainActivity : AppCompatActivity() {
             emptyHint,
             t("mealIntakeSeries"),
             t("mealTargetSeries"),
+            context = this,
+            chartTitle = t("mealNutrientHeading"),
+            axisYTitle = "%",
         )
         MealNutrientCharts.bindSurplusTrend(
             binding.mealTrendChart,
             month,
             day,
             emptyHint,
+            context = this,
+            chartTitle = t("mealTrendHeading"),
+            axisXTitle = t("mealNutrientTrendX"),
+            axisYTitle = t("mealNutrientTrendY"),
         )
     }
 
@@ -2462,6 +2497,7 @@ class MainActivity : AppCompatActivity() {
                 if (mealMonthData != null) renderMealCalendarGrid()
                 if (mealDayData != null) renderMealDay()
                 else if (apiTokenMissing()) showMealIdleState()
+                refreshTrend()
             }
             override fun onNothingSelected(parent: AdapterView<*>?) {}
         }
@@ -2477,6 +2513,9 @@ class MainActivity : AppCompatActivity() {
                 val flags = flagsOrNull()
                 runOnUiThread { applyFlagOptions(flags) }
             }.start()
+            if (mealMonthData != null) renderMealCalendarGrid()
+            if (mealDayData != null) renderMealDay()
+            refreshTrend()
         }
         binding.localeSuggestKeep.setOnClickListener {
             acknowledgeLocaleSuggest(deviceUiLang())

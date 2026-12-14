@@ -25,11 +25,12 @@ const CIRCLE_SHOTS = new Set(["stool", "urine"]);
  */
 const FACE_SHIFT_UP_CELLS = 0.25;
 const FACE_SCALE = 0.9;
-const ALIGN_HINTS = {
-  face: "對準臉：髮際以下～下巴，兩耳以內",
-  tongue: "對準舌：上緣對齊上排牙齒，舌體填滿黃框",
-  stool: "對準大便：置於黃圓內；油光／淡脂為教學線索（非診斷）",
-  urine: "對準尿尿：置於黃圓內（教學示範，非診斷）",
+/** i18n keys for #align-hint (zh/en/ja/ko via UI_I18N / uiText). */
+const ALIGN_HINT_KEYS = {
+  face: "alignHintFace",
+  tongue: "alignHintTongue",
+  stool: "alignHintStool",
+  urine: "alignHintUrine",
 };
 let alignMode = "face";
 let lastFaceGrid = null;
@@ -88,6 +89,7 @@ function syncUterusNotes() {
   });
 }
 let trendChart = null;
+let lastTrendData = null;
 let mealIntakeChart = null;
 let mealSurplusChart = null;
 let mealNutrientTrendChart = null;
@@ -131,7 +133,9 @@ function todayIsoDate() {
 }
 
 function shortNutrientLabel(key) {
-  return String(key || "").replace(/[（(][^）)]*[）)]/g, "").trim() || key;
+  return typeof localizeNutrientLabel === "function"
+    ? localizeNutrientLabel(key)
+    : (String(key || "").replace(/[（(][^）)]*[）)]/g, "").trim() || key);
 }
 
 const TREND_POINT_STYLE = {
@@ -378,7 +382,11 @@ function setAlignMode(mode) {
     dim.classList.toggle("is-tongue", alignMode === "tongue");
     dim.classList.toggle("is-circle", isCircle);
   }
-  if (hint) hint.textContent = ALIGN_HINTS[alignMode] || ALIGN_HINTS.face;
+  if (hint) {
+    const key = ALIGN_HINT_KEYS[alignMode] || ALIGN_HINT_KEYS.face;
+    hint.setAttribute("data-i18n", key);
+    hint.textContent = typeof uiText === "function" ? uiText(key) : hint.textContent;
+  }
   syncAlignMask();
   requestAnimationFrame(syncAlignMask);
 }
@@ -3144,9 +3152,8 @@ function renderMealCharts(day) {
   if (!intakeCanvas) return;
   const keys = (day && day.nutrient_keys) || [];
   if (!keys.length) return;
-  const allLabels = (day.chart_labels && day.chart_labels.length === keys.length)
-    ? day.chart_labels
-    : keys.map(shortNutrientLabel);
+  // Always localize from nutrient keys (API chart_labels are Chinese-only).
+  const allLabels = keys.map(shortNutrientLabel);
   const totals = (day && day.totals) || {};
   const targets = (day && day.targets) || {};
   // Daily bar chart: intake vs age/gender targets (% keeps mixed units readable).
@@ -3238,9 +3245,8 @@ function renderMealNutrientTrend(month) {
   if (typeof Chart === "undefined" || !canvas) return;
   const keys = (month && month.nutrient_keys) || (mealDayData && mealDayData.nutrient_keys) || [];
   const targets = (month && month.targets) || (mealDayData && mealDayData.targets) || {};
-  const allLabels = (month && month.chart_labels && month.chart_labels.length === keys.length)
-    ? month.chart_labels
-    : keys.map(shortNutrientLabel);
+  // Always localize from nutrient keys (API chart_labels are Chinese-only).
+  const allLabels = keys.map(shortNutrientLabel);
   const daysWithMeals = ((month && month.days) || []).filter((d) => d && d.has_meals);
   if (!keys.length || !daysWithMeals.length) return;
   const labels = daysWithMeals.map((d) => {
@@ -3402,6 +3408,7 @@ async function addSelectedRecipeMeal() {
 }
 
 function renderTrend(trend) {
+  lastTrendData = trend || null;
   const empty = document.getElementById("trend-empty");
   const canvas = document.getElementById("trend-chart");
   const trendOrgans = ((trend && trend.organs) || []).filter((org) => showsFemaleOrgans() || org.key !== "uterus");
@@ -3419,7 +3426,9 @@ function renderTrend(trend) {
     data: {
       labels,
       datasets: trendOrgans.map((org) => ({
-        label: org.label,
+        label: (typeof organUiLabel === "function" ? organUiLabel(org.key) : null)
+          || org.label
+          || org.key,
         data: (org.points || []).map((pt) => pt.y),
         borderColor: org.color,
         backgroundColor: org.color,
@@ -3443,13 +3452,13 @@ function renderTrend(trend) {
         },
         title: {
           display: true,
-          text: trend.y_label || "分數趨勢",
+          text: uiText("trendChartTitle"),
           color: "#000000",
         },
       },
       scales: {
         x: {
-          title: { display: true, text: "時間", color: "#000000" },
+          title: { display: true, text: uiText("trendAxisX"), color: "#000000" },
           ticks: { color: "#000000" },
           grid: { color: "rgba(0, 0, 0, 0.08)" },
           border: { color: "#000000" },
@@ -3458,7 +3467,7 @@ function renderTrend(trend) {
           min: trend.y_min || 1,
           max: trend.y_max || 10,
           ticks: { stepSize: 1, color: "#000000" },
-          title: { display: true, text: "分數", color: "#000000" },
+          title: { display: true, text: uiText("trendAxisY"), color: "#000000" },
           grid: { color: "rgba(0, 0, 0, 0.08)" },
           border: { color: "#000000" },
         },
@@ -3703,6 +3712,7 @@ bindUiLang(() => {
       const detail = document.getElementById("recipe-detail");
       if (detail) detail.textContent = formatApiError(err);
     });
+    if (lastTrendData) renderTrend(lastTrendData);
     if (mealDayData) renderMealDay();
     if (mealMonthData) renderMealCalendarGrid();
   }

@@ -166,6 +166,61 @@ function localizeAllergyLabel(zh, lang) {
   return (ALLERGEN_I18N[value] && ALLERGEN_I18N[value][code]) || value;
 }
 
+/** Chart nutrient tick / legend labels (canonical zh key → en/ja/ko). Full + short forms. */
+const NUTRIENT_I18N = {
+  "每日熱量(大卡)": { en: "Calories", ja: "カロリー", ko: "열량" },
+  "每日熱量": { en: "Calories", ja: "カロリー", ko: "열량" },
+  "膳食纖維(克)": { en: "Fiber", ja: "食物繊維", ko: "식이섬유" },
+  "膳食纖維": { en: "Fiber", ja: "食物繊維", ko: "식이섬유" },
+  "鈣(克)": { en: "Calcium", ja: "カルシウム", ko: "칼슘" },
+  "鈣": { en: "Calcium", ja: "カルシウム", ko: "칼슘" },
+  "鐵(克)": { en: "Iron", ja: "鉄", ko: "철" },
+  "鐵": { en: "Iron", ja: "鉄", ko: "철" },
+  "鋅(克)": { en: "Zinc", ja: "亜鉛", ko: "아연" },
+  "鋅": { en: "Zinc", ja: "亜鉛", ko: "아연" },
+  "碘(克)": { en: "Iodine", ja: "ヨウ素", ko: "요오드" },
+  "碘": { en: "Iodine", ja: "ヨウ素", ko: "요오드" },
+  "硒(克)": { en: "Selenium", ja: "セレン", ko: "셀레늄" },
+  "硒": { en: "Selenium", ja: "セレン", ko: "셀레늄" },
+  "維生素B(克)": { en: "Vitamin B", ja: "ビタミンB", ko: "비타민 B" },
+  "維生素B": { en: "Vitamin B", ja: "ビタミンB", ko: "비타민 B" },
+  "維生素C(克)": { en: "Vitamin C", ja: "ビタミンC", ko: "비타민 C" },
+  "維生素C": { en: "Vitamin C", ja: "ビタミンC", ko: "비타민 C" },
+  "維生素D(克)": { en: "Vitamin D", ja: "ビタミンD", ko: "비타민 D" },
+  "維生素D": { en: "Vitamin D", ja: "ビタミンD", ko: "비타민 D" },
+  "碳水化合物(克)": { en: "Carbs", ja: "炭水化物", ko: "탄수화물" },
+  "碳水化合物": { en: "Carbs", ja: "炭水化物", ko: "탄수화물" },
+  "蛋白質(克)": { en: "Protein", ja: "たんぱく質", ko: "단백질" },
+  "蛋白質": { en: "Protein", ja: "たんぱく質", ko: "단백질" },
+  "脂質(克)": { en: "Fat", ja: "脂質", ko: "지방" },
+  "脂質": { en: "Fat", ja: "脂質", ko: "지방" },
+  "水分(克)": { en: "Water", ja: "水分", ko: "수분" },
+  "水分": { en: "Water", ja: "水分", ko: "수분" },
+};
+
+function shortNutrientKey(key) {
+  return String(key || "").replace(/[（(][^）)]*[）)]/g, "").trim() || String(key || "");
+}
+
+function localizeNutrientLabel(key, lang) {
+  const code = normalizeUiLang(lang || getUiLang());
+  const raw = String(key || "").trim();
+  if (!raw) return raw;
+  if (code === "zh") return shortNutrientKey(raw);
+  const hit = (NUTRIENT_I18N[raw] && NUTRIENT_I18N[raw][code])
+    || (NUTRIENT_I18N[shortNutrientKey(raw)] && NUTRIENT_I18N[shortNutrientKey(raw)][code]);
+  return hit || shortNutrientKey(raw);
+}
+
+function organUiLabel(organKey, lang) {
+  const key = String(organKey || "").trim();
+  if (!key) return key;
+  const i18nKey = key === "mingmen" || key === "kidney_mingmen"
+    ? "organ_mingmen"
+    : `organ_${key}`;
+  return uiTextForLang(normalizeUiLang(lang || getUiLang()), i18nKey);
+}
+
 // Offline fallback values (zh). Live labels come from GET /api/flags?lang=.
 let ALLERGY_OPTIONS = [
   "蝦蟹", "魚", "芒果", "花生", "堅果", "雞蛋", "牛奶",
@@ -910,6 +965,9 @@ const UI_I18N_EXTRA = {
     "openDialog": "再開今日狀況對話框",
     "cameraHeading": "相機擷取",
     "alignHintFace": "對準臉：髮際以下～下巴，兩耳以內",
+    "alignHintTongue": "對準舌：上緣對齊上排牙齒，舌體填滿黃框",
+    "alignHintStool": "對準大便：置於黃圓內；油光／淡脂為教學線索（非診斷）",
+    "alignHintUrine": "對準尿尿：置於黃圓內（教學示範，非診斷）",
     "btnFace": "拍臉 / 眼 / 唇",
     "btnTongue": "拍舌頭",
     "btnStool": "大便",
@@ -931,6 +989,21 @@ const UI_I18N_EXTRA = {
     "organTrendHeading": "臟腑分數趨勢",
     "organTrendNote": "橫軸為檢測時間、縱軸為 1–10 分（近正常 10；8–10 健康）。每條線一種臟腑顏色，節點形狀也不同。教學參考，非診斷。",
     "trendEmpty": "尚無足夠紀錄可畫趨勢。",
+    "trendChartTitle": "分數趨勢",
+    "trendAxisX": "時間",
+    "trendAxisY": "分數",
+    "organ_heart": "心",
+    "organ_liver": "肝",
+    "organ_spleen": "脾",
+    "organ_stomach": "胃",
+    "organ_lung": "肺",
+    "organ_kidney": "腎",
+    "organ_gallbladder": "膽",
+    "organ_large_intestine": "大腸",
+    "organ_small_intestine": "小腸",
+    "organ_bladder": "膀胱",
+    "organ_uterus": "子宮",
+    "organ_mingmen": "腎（命門）",
     "backupSummary": "共用資料庫備存（Excel）",
     "backupNote": "食譜、食材、每日營養建議與檢測差異以 MySQL 即時同步給網站與 App。需要備存時可下載目前內容，或寫回本機 Excel。",
     "backupLoading": "登入後載入筆數…",
@@ -1009,6 +1082,9 @@ const UI_I18N_EXTRA = {
     "openDialog": "Open today’s status dialog again",
     "cameraHeading": "Camera capture",
     "alignHintFace": "Align face: hairline to chin, within both ears",
+    "alignHintTongue": "Align tongue: top edge with upper teeth; fill the yellow frame",
+    "alignHintStool": "Align stool: keep inside the yellow circle; sheen/pale fat are teaching cues (not diagnosis)",
+    "alignHintUrine": "Align urine: keep inside the yellow circle (teaching demo, not diagnosis)",
     "btnFace": "Face / eyes / lips",
     "btnTongue": "Tongue",
     "btnStool": "Stool",
@@ -1030,6 +1106,21 @@ const UI_I18N_EXTRA = {
     "organTrendHeading": "Organ score trend",
     "organTrendNote": "X = check time, Y = 1–10 (near baseline 10; 8–10 healthy). Teaching reference, not a diagnosis.",
     "trendEmpty": "Not enough records for a trend yet.",
+    "trendChartTitle": "Score trend",
+    "trendAxisX": "Time",
+    "trendAxisY": "Score",
+    "organ_heart": "Heart",
+    "organ_liver": "Liver",
+    "organ_spleen": "Spleen",
+    "organ_stomach": "Stomach",
+    "organ_lung": "Lung",
+    "organ_kidney": "Kidney",
+    "organ_gallbladder": "Gallbladder",
+    "organ_large_intestine": "Large intestine",
+    "organ_small_intestine": "Small intestine",
+    "organ_bladder": "Bladder",
+    "organ_uterus": "Uterus",
+    "organ_mingmen": "Kidney (Mingmen)",
     "backupSummary": "Shared DB backup (Excel)",
     "backupNote": "Recipes, foods, daily nutrient targets and deviation tables sync via MySQL. Download or write back local Excel when needed.",
     "backupLoading": "Loading counts after login…",
@@ -1109,6 +1200,9 @@ const UI_I18N_EXTRA = {
     "openDialog": "今日の体調ダイアログを再開",
     "cameraHeading": "カメラ撮影",
     "alignHintFace": "顔合わせ：生え際〜あご、両耳の内側",
+    "alignHintTongue": "舌合わせ：上縁を上の歯に揃え、黄枠を埋める",
+    "alignHintStool": "便合わせ：黄円の中へ。油光／淡い脂は教材の手がかり（診断ではない）",
+    "alignHintUrine": "尿合わせ：黄円の中へ（教材デモ、診断ではない）",
     "btnFace": "顔／目／唇",
     "btnTongue": "舌",
     "btnStool": "便",
@@ -1130,6 +1224,21 @@ const UI_I18N_EXTRA = {
     "organTrendHeading": "臓腑スコア推移",
     "organTrendNote": "横軸＝検査時刻、縦軸＝1–10（基準色に近いほど10、8–10は健康）。教材であり診断ではありません。",
     "trendEmpty": "推移を描く記録がまだ足りません。",
+    "trendChartTitle": "スコア推移",
+    "trendAxisX": "時刻",
+    "trendAxisY": "スコア",
+    "organ_heart": "心",
+    "organ_liver": "肝",
+    "organ_spleen": "脾",
+    "organ_stomach": "胃",
+    "organ_lung": "肺",
+    "organ_kidney": "腎",
+    "organ_gallbladder": "胆",
+    "organ_large_intestine": "大腸",
+    "organ_small_intestine": "小腸",
+    "organ_bladder": "膀胱",
+    "organ_uterus": "子宮",
+    "organ_mingmen": "腎（命門）",
     "backupSummary": "共有DBバックアップ（Excel）",
     "backupNote": "レシピ・食材・栄養目安・検出差は MySQL で即時同期。必要ならダウンロードまたはローカル Excel へ書き戻し。",
     "backupLoading": "ログイン後に件数を読み込み…",
@@ -1209,6 +1318,9 @@ const UI_I18N_EXTRA = {
     "openDialog": "오늘 상태 대화상자 다시 열기",
     "cameraHeading": "카메라 촬영",
     "alignHintFace": "얼굴 맞춤: 헤어라인~턱, 양 귀 안쪽",
+    "alignHintTongue": "혀 맞춤: 상단을 윗니에 맞추고 노란 칸을 채우세요",
+    "alignHintStool": "대변 맞춤: 노란 원 안에 두세요. 유광/옅은 지방은 교육용 단서(진단 아님)",
+    "alignHintUrine": "소변 맞춤: 노란 원 안에 두세요(교육 시연, 진단 아님)",
     "btnFace": "얼굴 / 눈 / 입술",
     "btnTongue": "혀",
     "btnStool": "대변",
@@ -1230,6 +1342,21 @@ const UI_I18N_EXTRA = {
     "organTrendHeading": "장부 점수 추세",
     "organTrendNote": "가로=검사 시각, 세로=1–10(기준색에 가까울수록 10, 8–10 건강). 교육 참고이며 진단이 아닙니다.",
     "trendEmpty": "추세를 그릴 기록이 아직 부족합니다.",
+    "trendChartTitle": "점수 추세",
+    "trendAxisX": "시간",
+    "trendAxisY": "점수",
+    "organ_heart": "심",
+    "organ_liver": "간",
+    "organ_spleen": "비",
+    "organ_stomach": "위",
+    "organ_lung": "폐",
+    "organ_kidney": "신",
+    "organ_gallbladder": "담",
+    "organ_large_intestine": "대장",
+    "organ_small_intestine": "소장",
+    "organ_bladder": "방광",
+    "organ_uterus": "자궁",
+    "organ_mingmen": "신(명문)",
     "backupSummary": "공유 DB 백업(Excel)",
     "backupNote": "레시피·식재·영양 권장·검출 차이는 MySQL로 실시간 동기화. 필요 시 다운로드하거나 로컬 Excel로 되돌립니다.",
     "backupLoading": "로그인 후 건수 불러오는 중…",
