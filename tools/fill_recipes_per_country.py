@@ -28,7 +28,7 @@ from app.shared_catalog import (  # noqa: E402
     invalidate_recipe_mysql_cache,
 )
 
-TARGET = 20
+TARGET = 200
 LOG_PATH = ROOT / "logs" / "recipe_fill.log"
 
 # ---------------------------------------------------------------------------
@@ -1025,6 +1025,11 @@ COUNTRY_POOL: dict[str, str] = {
     "Tajikistan": "central_asia",
     "Mongolia": "central_asia",
     "North Korea": "korea",
+    "China": "china",
+    "Japan": "japan",
+    "Taiwan": "china_hk",
+    "Global": "generic",
+    "Korea": "korea",
 }
 
 
@@ -1175,12 +1180,10 @@ def fill_country(
     while inserted < need and attempt < need + 80:
         attempt += 1
         if idx >= len(candidates):
-            # synthesize extras
-            n = inserted + attempt
-            item = (f"{country}家常菜{n}", f"{country} home dish {n}", "", "")
-        else:
-            item = candidates[idx]
-            idx += 1
+            # Exhausted curated stems — stop rather than invent ·suffix / (CountryN) variants.
+            break
+        item = candidates[idx]
+        idx += 1
         zh, en, ja, ko = item[0], item[1], item[2] if len(item) > 2 else "", item[3] if len(item) > 3 else ""
         # Skip when this dish stem (or exact name) already exists — do not invent
         # （CountryN） / ·suffix catalog variants that pollute the country list.
