@@ -57,6 +57,28 @@ def parse_status(out: str) -> dict[str, int]:
     return data
 
 
+def ensure_pack_cli() -> int | None:
+    """Refuse to run if translate_recipes.py is the old required --lang CLI."""
+    p = subprocess.run(
+        [sys.executable, str(TRANSLATE), "-h"],
+        cwd=str(ROOT),
+        capture_output=True,
+        text=True,
+        env={**os.environ, "PYTHONUNBUFFERED": "1"},
+    )
+    help_text = (p.stdout or "") + (p.stderr or "")
+    if "--pack-size" in help_text and "--after-id" in help_text:
+        return None
+    print(
+        "Blocked: translate_recipes.py CLI mismatch "
+        "(need pack --pack-size/--after-id; got old --lang).",
+        flush=True,
+    )
+    for line in help_text.splitlines()[:4]:
+        print(line, flush=True)
+    return 4
+
+
 def main() -> int:
     print("=== pack backfill loop start (Qwen flash) ===", flush=True)
     sys.path.insert(0, str(ROOT))
@@ -68,6 +90,10 @@ def main() -> int:
     if not has_qwen_key():
         print("Blocked: QWEN_API_KEY / DASHSCOPE_API_KEY missing.", flush=True)
         return 3
+
+    mismatch = ensure_pack_cli()
+    if mismatch is not None:
+        return mismatch
 
     print(f"model={qwen_model_name()} pack_size={PACK_SIZE}", flush=True)
     consec_fail = 0
@@ -89,6 +115,10 @@ def main() -> int:
         ):
             print("All langs filled. Done.", flush=True)
             return 0
+
+        mismatch = ensure_pack_cli()
+        if mismatch is not None:
+            return mismatch
 
         cmd = [
             sys.executable,
@@ -153,7 +183,8 @@ def main() -> int:
                 print("Blocked: too many consecutive failures.", flush=True)
                 run_status()
                 return 1
-            time.sleep(12)
+            # Network blips (URLError/timeout) need longer backoff than 12s.
+            time.sleep(min(120, 12 * consec_fail))
 
         if nxt is None:
             print("No pending rows left.", flush=True)
@@ -162,7 +193,7 @@ def main() -> int:
         # Keep after_id progressing; if stuck on same min id, still retry that id
         new_after = max(0, int(nxt) - 1)
         if new_after == after_id and p.returncode != 0:
-            time.sleep(5)
+            time.sleep(min(60, 10 * consec_fail))
         after_id = new_after
         write_after_id(after_id)
         time.sleep(2)
