@@ -3021,31 +3021,35 @@ class MainActivity : AppCompatActivity() {
         rememberJudgment(json)
         // Prefer explicit structured queries from advice.py; fall back to URL ?q=.
         // Google Search only: theme tokens + 特殊疾病 + 今日症狀（無則五臟六腑）.
+        // Always keep the four labeled links (web parity). Fall back to intent defaults
+        // when the record has empty/dirty queries so labels never disappear.
         val dietArticle = SearchLinks.ensureIntentQuery(
             json.optString("diet_query")
-                .ifBlank { SearchLinks.extractQuery(json.optString("diet_url")) },
+                .ifBlank { SearchLinks.extractQuery(json.optString("diet_url")) }
+                .ifBlank { "食譜" },
             "食譜",
-        )
+        ).ifBlank { "食譜" }
         val dietVideo = SearchLinks.ensureIntentQuery(
             json.optString("diet_video_query")
                 .ifBlank { SearchLinks.extractQuery(json.optString("diet_video_url")) }
                 .ifBlank { dietArticle },
             "食譜",
             "影片",
-        )
+        ).ifBlank { "食譜 影片" }
         val acuImage = SearchLinks.ensureIntentQuery(
             json.optString("acupoint_query")
-                .ifBlank { SearchLinks.extractQuery(json.optString("acupoint_url")) },
+                .ifBlank { SearchLinks.extractQuery(json.optString("acupoint_url")) }
+                .ifBlank { "穴道 照片" },
             "穴道",
             "照片",
-        )
+        ).ifBlank { "穴道 照片" }
         val acuVideo = SearchLinks.ensureIntentQuery(
             json.optString("acupoint_video_query")
                 .ifBlank { SearchLinks.extractQuery(json.optString("acupoint_video_url")) }
                 .ifBlank { acuImage },
             "穴道",
             "影片",
-        )
+        ).ifBlank { "穴道 影片" }
         // Labels only — no raw URL strings in the UI.
         SearchLinks.bindLabeledLinks(
             binding.dietLink,

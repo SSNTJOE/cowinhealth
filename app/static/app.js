@@ -1658,54 +1658,52 @@ function renderResult(result) {
   const acuLinks = document.getElementById("acupoint-links") || dietLinks;
   if (dietLinks) dietLinks.innerHTML = "";
   if (acuLinks && acuLinks !== dietLinks) acuLinks.innerHTML = "";
-  const dietArticleQ = (result.diet_query || "").trim() || (() => {
+  // Positive keywords only — strip -allergy / 不含X / punctuation (matches advice.clean_search_keywords).
+  const cleanSearchKeywords = (raw) => {
+    const seen = new Set();
+    const out = [];
+    String(raw || "").split(/\s+/).forEach((tok) => {
+      let t = String(tok || "").trim();
+      // Drop -allergy / 不含X wholesale (do not promote -花生 → 花生).
+      if (!t || /^-|^−|^–|^—|^不含/i.test(t) || /^or$/i.test(t)) return;
+      t = t.replace(/[^\w\u4e00-\u9fff]+/g, "");
+      if (!t || seen.has(t)) return;
+      seen.add(t);
+      out.push(t);
+    });
+    return out.join(" ").trim();
+  };
+  const qFromUrl = (url) => {
     try {
-      const u = new URL(result.diet_url || "", window.location.origin);
-      return (u.searchParams.get("q") || "").trim();
+      const u = new URL(url || "", window.location.origin);
+      return cleanSearchKeywords(u.searchParams.get("q") || "");
     } catch (_err) {
       return "";
     }
-  })();
-  const dietVideoQ = (result.diet_video_query || "").trim() || (
-    dietArticleQ ? `食譜 影片 ${dietArticleQ}` : ""
-  );
-  const dietArticle = result.diet_url || (dietArticleQ
-    ? `https://www.google.com/search?q=${encodeURIComponent(dietArticleQ)}`
-    : "");
-  const dietVideo = result.diet_video_url || (dietVideoQ
-    ? `https://www.google.com/search?tbm=vid&q=${encodeURIComponent(dietVideoQ)}`
-    : "");
-  if (dietLinks && dietArticle) {
+  };
+  const dietArticleQ = cleanSearchKeywords(result.diet_query) || qFromUrl(result.diet_url) || "食譜";
+  const dietVideoQ = cleanSearchKeywords(result.diet_video_query) || (
+    dietArticleQ ? cleanSearchKeywords(`食譜 影片 ${dietArticleQ}`) : "食譜 影片"
+  ) || "食譜 影片";
+  // Always rebuild href from cleaned keywords (ignore stale dirty diet_*_url).
+  const dietArticle = `https://www.google.com/search?q=${encodeURIComponent(dietArticleQ)}`;
+  const dietVideo = `https://www.google.com/search?tbm=vid&q=${encodeURIComponent(dietVideoQ)}`;
+  if (dietLinks) {
     dietLinks.innerHTML += `<a href="${dietArticle}" target="_blank" rel="noreferrer">${uiText("dietLinkArticles")}</a>　`;
-  }
-  if (dietLinks && dietVideo) {
     dietLinks.innerHTML += `<a href="${dietVideo}" target="_blank" rel="noreferrer">${uiText("dietLinkVideos")}</a>　`;
   }
   renderDietSafeRecipes(Array.isArray(result.diet_recipes) ? result.diet_recipes : []);
   renderAffiliateCarousel();
-  const acuImageQ = (result.acupoint_query || "").trim() || (() => {
-    try {
-      const u = new URL(result.acupoint_url || "", window.location.origin);
-      return (u.searchParams.get("q") || "").trim();
-    } catch (_err) {
-      return "";
-    }
-  })();
-  const acuVideoQ = (result.acupoint_video_query || "").trim() || (
+  const acuImageQ = cleanSearchKeywords(result.acupoint_query) || qFromUrl(result.acupoint_url) || "穴道 照片";
+  const acuVideoQ = cleanSearchKeywords(result.acupoint_video_query) || (
     acuImageQ
-      ? `穴道 影片 ${acuImageQ.replace(/^穴道\s+(?:照片|圖片)\s+/, "")}`
-      : ""
-  );
-  const acuImages = result.acupoint_url || (acuImageQ
-    ? `https://www.google.com/search?tbm=isch&q=${encodeURIComponent(acuImageQ)}`
-    : "");
-  const acuVideo = result.acupoint_video_url || (acuVideoQ
-    ? `https://www.google.com/search?tbm=vid&q=${encodeURIComponent(acuVideoQ)}`
-    : "");
-  if (acuLinks && acuImages) {
+      ? cleanSearchKeywords(`穴道 影片 ${acuImageQ.replace(/^穴道\s+(?:照片|圖片)\s+/, "")}`)
+      : "穴道 影片"
+  ) || "穴道 影片";
+  const acuImages = `https://www.google.com/search?tbm=isch&q=${encodeURIComponent(acuImageQ)}`;
+  const acuVideo = `https://www.google.com/search?tbm=vid&q=${encodeURIComponent(acuVideoQ)}`;
+  if (acuLinks) {
     acuLinks.innerHTML += `<a href="${acuImages}" target="_blank" rel="noreferrer">${uiText("acupointLinkImages")}</a>　`;
-  }
-  if (acuLinks && acuVideo) {
     acuLinks.innerHTML += `<a href="${acuVideo}" target="_blank" rel="noreferrer">${uiText("acupointLinkVideos")}</a>`;
   }
   renderScoreCards(result);

@@ -371,7 +371,48 @@ def _merge_unique(*groups: list[str], limit: int) -> list[str]:
     return out
 
 
+# Keep CJK / letters / digits; drop punctuation clutter that breaks Google Video hits.
+_TOKEN_CLEAN_RE = re.compile(r"[^\w\u4e00-\u9fff]+", re.UNICODE)
+
+
+def clean_search_token(token: str) -> str:
+    """Normalize one search token: drop exclude ops entirely; strip punctuation."""
+    raw = str(token or "").strip()
+    if not raw:
+        return ""
+    # Drop soft-exclude tokens wholesale (do not promote -花生 → 花生).
+    if raw.startswith(("-", "−", "–", "—")) or raw.startswith("不含"):
+        return ""
+    if raw.upper() == "OR":
+        return ""
+    raw = _TOKEN_CLEAN_RE.sub("", raw).strip()
+    return raw
+
+
+def clean_search_keywords(parts: list[str] | str, *, max_len: int = 72) -> str:
+    """Join positive keywords only (no -allergy / 不含X / excess symbols)."""
+    if isinstance(parts, str):
+        tokens = parts.split()
+    else:
+        tokens = []
+        for part in parts or []:
+            tokens.extend(str(part or "").split())
+    out: list[str] = []
+    seen: set[str] = set()
+    for tok in tokens:
+        clean = clean_search_token(tok)
+        if not clean or clean in seen:
+            continue
+        seen.add(clean)
+        out.append(clean)
+    query = " ".join(out).strip()
+    if len(query) > max_len:
+        query = query[:max_len].rsplit(" ", 1)[0]
+    return query
+
+
 def _clip_query(parts: list[str], *, max_len: int = 72) -> str:
+    """Join parts and clip length (may still contain -exclude tokens for meal method)."""
     query = " ".join(part for part in parts if part).strip()
     if len(query) > max_len:
         query = query[:max_len].rsplit(" ", 1)[0]
@@ -401,16 +442,20 @@ def enrich_stored_advice(
     """Fill missing structured query/url fields on a persisted health_records row."""
     allergies = allergies or []
     conditions = conditions or []
-    diet_query = str(row.get("diet_query") or "").strip() or query_from_search_url(row.get("diet_url"))
-    acu_query = str(row.get("acupoint_query") or "").strip() or query_from_search_url(row.get("acupoint_url"))
-    diet_video_query = str(row.get("diet_video_query") or "").strip()
-    acu_video_query = str(row.get("acupoint_video_query") or "").strip()
+    diet_query = clean_search_keywords(
+        str(row.get("diet_query") or "").strip() or query_from_search_url(row.get("diet_url"))
+    )
+    acu_query = clean_search_keywords(
+        str(row.get("acupoint_query") or "").strip() or query_from_search_url(row.get("acupoint_url"))
+    )
+    diet_video_query = clean_search_keywords(str(row.get("diet_video_query") or "").strip())
+    acu_video_query = clean_search_keywords(str(row.get("acupoint_video_query") or "").strip())
 
     # Rebuild structured intents when older rows only stored article/image URLs.
     diag_tokens = [
         tok
         for tok in (diet_query or acu_query).split()
-        if tok and tok not in {"食譜", "影片", "穴道", "圖片"} and not tok.startswith("-") and not tok.startswith("不含")
+        if tok and tok not in {"食譜", "影片", "穴道", "圖片", "照片"}
     ][:3]
     if not diet_query:
         diet_query = diet_article_search_query(diag_tokens, conditions, allergies)
@@ -427,10 +472,11 @@ def enrich_stored_advice(
     row["diet_video_query"] = diet_video_query
     row["acupoint_query"] = acu_query
     row["acupoint_video_query"] = acu_video_query
-    row["diet_url"] = row.get("diet_url") or google_recipe_article_url(diet_query)
-    row["diet_video_url"] = row.get("diet_video_url") or google_recipe_video_url(diet_video_query)
-    row["acupoint_url"] = row.get("acupoint_url") or google_acupoint_image_url(acu_query)
-    row["acupoint_video_url"] = row.get("acupoint_video_url") or google_acupoint_video_url(acu_video_query)
+    # Always rebuild URLs from cleaned keywords (old rows often stored -allergy q=).
+    row["diet_url"] = google_recipe_article_url(diet_query)
+    row["diet_video_url"] = google_recipe_video_url(diet_video_query)
+    row["acupoint_url"] = google_acupoint_image_url(acu_query)
+    row["acupoint_video_url"] = google_acupoint_video_url(acu_video_query)
     return row
 
 
@@ -503,18 +549,18 @@ def diet_article_search_query(
 ) -> str:
     """食譜文章 → Google Search soft query (hard filter is local diet_recipes).
 
-    Includes special-disease labels plus allergen / condition soft excludes so
-    article search matches video intent; local candidates still use recipe_excluded.
+    Positive keywords only (disease + symptoms/diagnosis). Allergen / condition
+    bans stay in local diet_recipes / recipe_excluded — do not pack -tokens into
+    the Google q= (they empty Video results).
     """
+    _ = allergies  # hard-filtered via search_diet_safe_recipes, not Google q=
     parts = [
         "食譜",
         *special_disease_keywords(conditions, limit=2),
         *diagnosis[:3],
         *(aux_keywords or [])[:1],
-        *allergy_excludes(allergies or [])[:4],
-        *condition_excludes(conditions)[:2],
     ]
-    return _clip_query(parts, max_len=72) or "食譜"
+    return clean_search_keywords(parts, max_len=72) or "食譜"
 
 
 def recipe_method_search_query(
@@ -555,15 +601,14 @@ def diet_video_search_query(
     allergies: list[str],
 ) -> str:
     """食譜影片 → soft Google query; hard filter is local diet_recipes."""
+    _ = allergies
     parts = [
         "食譜",
         "影片",
         *special_disease_keywords(conditions, limit=2),
         *diagnosis[:3],
-        *allergy_excludes(allergies)[:4],
-        *condition_excludes(conditions)[:2],
     ]
-    return _clip_query(parts) or "食譜 影片"
+    return clean_search_keywords(parts) or "食譜 影片"
 
 
 def acupoint_image_search_query(
@@ -577,7 +622,7 @@ def acupoint_image_search_query(
         *special_disease_keywords(conditions, limit=2),
         *diagnosis[:3],
     ]
-    return _clip_query(parts) or "穴道 照片"
+    return clean_search_keywords(parts) or "穴道 照片"
 
 
 def acupoint_video_search_query(
@@ -591,7 +636,7 @@ def acupoint_video_search_query(
         *special_disease_keywords(conditions, limit=2),
         *diagnosis[:3],
     ]
-    return _clip_query(parts) or "穴道 影片"
+    return clean_search_keywords(parts) or "穴道 影片"
 
 
 def diet_search_query(
