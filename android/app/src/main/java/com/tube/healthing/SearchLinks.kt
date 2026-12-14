@@ -130,6 +130,7 @@ object SearchLinks {
         val kept = items.filter { it.first.isNotBlank() && it.second.isNotBlank() }
         if (kept.isEmpty()) {
             tv.text = ""
+            tv.visibility = View.GONE
             return
         }
         val sb = SpannableStringBuilder()
@@ -156,6 +157,7 @@ object SearchLinks {
             )
         }
         tv.text = sb
+        tv.visibility = View.VISIBLE
         tv.linksClickable = true
         tv.isClickable = true
         tv.isFocusable = true
