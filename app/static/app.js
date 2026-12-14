@@ -1824,14 +1824,13 @@ function renderResult(result) {
       else detailFold.classList.add("hidden");
     }
   }
-  const advice = withoutUterusStatement(result.diet_advice || "");
-  // Hide face color-analysis teaching blobs if they ever ride inside diet_advice.
-  const adviceClean = isFaceColorTeachingFinding(advice) || isLongTeachingDetailFinding(advice)
-    ? ""
-    : advice;
-  document.getElementById("advice").textContent = adviceClean
-    ? localizeTcmText("食療整理：" + adviceClean)
-    : "";
+  // Do not show diet_advice prose (食療整理：建議參考：…教學參考非診斷。).
+  // Keep diet/acupoint search links and recipe chips below.
+  const adviceEl = document.getElementById("advice");
+  if (adviceEl) {
+    adviceEl.textContent = "";
+    adviceEl.classList.add("hidden");
+  }
   const dietLinks = document.getElementById("diet-links") || document.getElementById("links");
   const acuLinks = document.getElementById("acupoint-links") || dietLinks;
   if (dietLinks) dietLinks.innerHTML = "";
