@@ -177,7 +177,7 @@ EXTRA_COLUMNS = [
     (
         "catalog_recipes",
         "category",
-        "VARCHAR(16) NULL DEFAULT '主食' COMMENT 'picker: 主食|甜點|飲料'",
+        "VARCHAR(16) NULL DEFAULT '食品' COMMENT 'picker: 食品|點心|飲料'",
     ),
     (
         "catalog_foods",

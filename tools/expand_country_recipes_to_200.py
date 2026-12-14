@@ -274,14 +274,14 @@ def pool_candidates(pool_key: str, extras: dict) -> list[tuple[str, str, str, st
         if stem.casefold() in seen:
             continue
         seen.add(stem.casefold())
-        out.append((stem, en, ja, ko, "主食"))
+        out.append((stem, en, ja, ko, "食品"))
     for item in extras.get(pool_key) or []:
         zh = recipe_name_base(item.get("name_zh") or "") or (item.get("name_zh") or "")
         en = (item.get("name_en") or zh).strip()
         if not zh or zh.casefold() in seen:
             continue
         seen.add(zh.casefold())
-        out.append((zh, en, "", "", item.get("category") or "主食"))
+        out.append((zh, en, "", "", item.get("category") or "食品"))
     return out
 
 
@@ -305,7 +305,7 @@ def wiki_candidates(country: str, log: logging.Logger, enable_web: bool) -> list
         if key in seen:
             continue
         seen.add(key)
-        out.append((zh, en or zh, "", "", d.get("category") or "主食"))
+        out.append((zh, en or zh, "", "", d.get("category") or "食品"))
     return out
 
 

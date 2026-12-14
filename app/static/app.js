@@ -96,7 +96,15 @@ let mealSurplusChart = null;
 let mealNutrientTrendChart = null;
 let mealTrendData = null;
 const MEAL_TREND_DAYS = 90;
-const RECIPE_PICKER_CATEGORIES = ["主食", "甜點", "飲料"];
+const RECIPE_PICKER_CATEGORIES = ["食品", "點心", "飲料"];
+
+function normalizeRecipePickerCategory(raw) {
+  const text = String(raw || "").trim();
+  if (RECIPE_PICKER_CATEGORIES.includes(text)) return text;
+  if (text === "主食") return "食品";
+  if (text === "甜點" || text === "甜点") return "點心";
+  return "食品";
+}
 let mealSelectedDate = "";
 let mealViewYear = 0;
 let mealViewMonth = 0;
@@ -1821,8 +1829,34 @@ let recipeRows = [];
 let selectedRecipeId = null;
 let recipeByBody = false;
 
+function recipeLocalizedName(row) {
+  if (!row) return "";
+  const lang = typeof getUiLang === "function" ? getUiLang() : "zh";
+  const byLang = {
+    zh: row.name_zh,
+    en: row.name_en,
+    ja: row.name_ja,
+    ko: row.name_ko,
+  };
+  const preferred = String(byLang[lang] || "").trim();
+  if (preferred) return preferred;
+  // API list/full already localizes `name` for the request lang.
+  return String(row.name || row.name_zh || row.name_en || row.name_ja || row.name_ko || "").trim();
+}
+
 function recipeLabel(row) {
-  return row.name + (row.benefit_match ? " ★" : "");
+  return recipeLocalizedName(row) + (row && row.benefit_match ? " ★" : "");
+}
+
+function syncRecipeGridCategoryLabels() {
+  const catSel = document.getElementById("recipe-grid-category");
+  if (!catSel) return;
+  const keep = normalizeRecipePickerCategory(catSel.value || "食品");
+  Array.from(catSel.options).forEach((opt) => {
+    const key = opt.getAttribute("data-i18n");
+    if (key && typeof uiText === "function") opt.textContent = uiText(key);
+  });
+  catSel.value = keep;
 }
 
 function countryPrefixMatch(label, query) {
@@ -1948,46 +1982,48 @@ function refreshRecipeGridDialog() {
   const empty = document.getElementById("recipe-grid-empty");
   const title = document.getElementById("recipe-grid-title");
   const filterInput = document.getElementById("recipe-grid-filter");
+  const catSel = document.getElementById("recipe-grid-category");
   const createName = document.getElementById("recipe-grid-new-name");
   if (!dialog || !grid) return;
   const countryInput = document.getElementById("recipe-country");
   const country = countryInput ? countryInput.value.trim() : "";
+  syncRecipeGridCategoryLabels();
   if (title) title.textContent = recipeGridTitleText(country);
+  const closeBtn = document.getElementById("recipe-grid-close");
+  if (closeBtn) closeBtn.textContent = uiText("recipeGridClose");
+  if (filterInput) filterInput.placeholder = uiText("recipeGridFilter");
+  const missingHint = dialog.querySelector(".recipe-grid-create .note");
+  if (missingHint) missingHint.textContent = uiText("recipeGridMissingHint");
+  if (createName) createName.placeholder = uiText("recipeGridCreateName");
+  const createBtn = document.getElementById("recipe-grid-create-btn");
+  if (createBtn) createBtn.textContent = uiText("recipeCreateAction");
+  const catLabel = dialog.querySelector(".recipe-grid-cat-filter > span");
+  if (catLabel) catLabel.textContent = uiText("recipeCatLabel");
   const query = filterInput ? filterInput.value.trim() : "";
-  const matched = recipeRows.filter((row) => recipeTextMatch(recipeLabel(row), query));
-  grid.innerHTML = "";
-  const buckets = {};
-  RECIPE_PICKER_CATEGORIES.forEach((c) => { buckets[c] = []; });
-  matched.forEach((row) => {
-    const cat = RECIPE_PICKER_CATEGORIES.includes(row.category) ? row.category : "主食";
-    buckets[cat].push(row);
+  const selectedCat = normalizeRecipePickerCategory(catSel ? catSel.value : "食品");
+  const matched = recipeRows.filter((row) => {
+    const cat = normalizeRecipePickerCategory(row.category);
+    if (cat !== selectedCat) return false;
+    return recipeTextMatch(recipeLabel(row), query);
   });
-  RECIPE_PICKER_CATEGORIES.forEach((cat) => {
-    const items = buckets[cat] || [];
-    if (!items.length) return;
-    const heading = document.createElement("div");
-    heading.className = "recipe-grid-section";
-    const i18nKey = cat === "主食" ? "recipeCatStaple" : cat === "甜點" ? "recipeCatDessert" : "recipeCatDrink";
-    heading.textContent = uiText(i18nKey) || cat;
-    grid.appendChild(heading);
-    items.forEach((row) => {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "recipe-grid-btn";
-      btn.textContent = recipeLabel(row);
-      if (selectedRecipeId != null && String(row.id) === String(selectedRecipeId)) {
-        btn.setAttribute("aria-selected", "true");
-      }
-      btn.addEventListener("click", () => {
-        const pick = document.getElementById("recipe-name");
-        selectedRecipeId = row.id;
-        applyRecipeCountry(row);
-        if (pick) pick.value = recipeLabel(row);
-        closeRecipeGridDialog();
-        showSelectedRecipe();
-      });
-      grid.appendChild(btn);
+  grid.innerHTML = "";
+  matched.forEach((row) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "recipe-grid-btn";
+    btn.textContent = recipeLabel(row);
+    if (selectedRecipeId != null && String(row.id) === String(selectedRecipeId)) {
+      btn.setAttribute("aria-selected", "true");
+    }
+    btn.addEventListener("click", () => {
+      const pick = document.getElementById("recipe-name");
+      selectedRecipeId = row.id;
+      applyRecipeCountry(row);
+      if (pick) pick.value = recipeLabel(row);
+      closeRecipeGridDialog();
+      showSelectedRecipe();
     });
+    grid.appendChild(btn);
   });
   if (empty) {
     if (recipeListLoading && !matched.length) {
@@ -2013,8 +2049,10 @@ function openRecipeGridDialog(options) {
   if (!country || !countryNames.includes(country)) return;
   recipeGridWanted = true;
   const filterInput = document.getElementById("recipe-grid-filter");
+  const catSel = document.getElementById("recipe-grid-category");
   const createName = document.getElementById("recipe-grid-new-name");
   if (filterInput && !(options && options.keepFilter)) filterInput.value = "";
+  if (catSel && !(options && options.keepCategory)) catSel.value = "食品";
   if (createName && !(options && options.keepCreateName)) {
     const pick = document.getElementById("recipe-name");
     const typed = pick ? recipeNamePlain(pick.value) : "";
@@ -2046,6 +2084,10 @@ function bindRecipeGridDialog() {
   if (filterInput) {
     filterInput.addEventListener("input", () => refreshRecipeGridDialog());
   }
+  const catSel = document.getElementById("recipe-grid-category");
+  if (catSel) {
+    catSel.addEventListener("change", () => refreshRecipeGridDialog());
+  }
   const startCreateFromGrid = () => {
     const typed = recipeNamePlain((createName && createName.value) || "");
     const pick = document.getElementById("recipe-name");
@@ -2063,8 +2105,9 @@ function bindRecipeGridDialog() {
       return;
     }
     if (pick) pick.value = typed;
-    const catSel = document.getElementById("recipe-grid-category");
-    const category = catSel ? String(catSel.value || "").trim() : "";
+    const category = normalizeRecipePickerCategory(
+      catSel ? String(catSel.value || "").trim() : "食品",
+    );
     closeRecipeGridDialog();
     ensureRecipeFromInput({ name: typed, forceCreate: true, category }).catch((err) => {
       const box = document.getElementById("recipe-detail");
@@ -2180,6 +2223,8 @@ let recipeEnsureSeq = 0;
 let recipeListSeq = 0;
 let recipeEnsureBusy = false;
 let recipeEnsureFollowUp = null;
+/** Recipe ids already handed to schedule_recipe_column_backfill this session. */
+const recipeBackfillQueuedIds = new Set();
 
 function isRecipeStatusMessage(text) {
   const value = String(text || "").trim();
@@ -2519,6 +2564,15 @@ function showSelectedRecipe(extraNote) {
     return;
   }
   selectedRecipeId = row.id;
+  // Grid / free-text pick of an incomplete row → hit ensure so backfill re-queues.
+  if (
+    recipeNeedsColumnBackfill(row)
+    && row.id != null
+    && !recipeBackfillQueuedIds.has(String(row.id))
+    && !recipeEnsureBusy
+  ) {
+    ensureRecipeFromInput({ name: recipeLabel(row), forceCreate: false }).catch(() => {});
+  }
   const beforeAffiliate = [
     ["fieldRecipe", row.recipe],
     ["fieldMethod", row.method],
@@ -2600,6 +2654,29 @@ function showRecipeSearchStatus(typed) {
   if (!isRecipeStatusMessage(detail.textContent)) detail.textContent = "";
 }
 
+function recipeIngredientCount(text) {
+  return String(text || "")
+    .split("、")
+    .map((part) => part.trim())
+    .filter((part) => /^\S.+\s+\d+(?:\.\d+)?\s*克$/.test(part)).length;
+}
+
+/** True when any Recipe.xls fillable column is still blank (must hit ensure API). */
+function recipeNeedsColumnBackfill(row) {
+  if (!row) return true;
+  const textKeys = ["recipe", "method", "benefit", "ban", "nutrient"];
+  if (textKeys.some((key) => !String(row[key] || "").trim())) return true;
+  if (!String(row.country || "").trim()) return true;
+  const nutrientKeys = [
+    "kcal", "fiber_g", "calcium_g", "iron_g", "zinc_g", "iodine_g", "selenium_g",
+    "vitamin_b_g", "vitamin_c_g", "vitamin_d_g", "carb_g", "protein_g", "fat_g", "water_g",
+  ];
+  if (row.has_nutrients === false) return true;
+  if (nutrientKeys.some((key) => row[key] == null || row[key] === "")) return true;
+  if (recipeIngredientCount(row.recipe) < 3) return true;
+  return false;
+}
+
 async function ensureRecipeFromInput(options) {
   const countryInput = document.getElementById("recipe-country");
   const pick = document.getElementById("recipe-name");
@@ -2612,16 +2689,13 @@ async function ensureRecipeFromInput(options) {
   const plain = recipeNamePlain(typed);
   if (!plain) return null;
   const existing = findRecipeByTypedName(typed);
-  const needsFill = Boolean(
-    existing
-    && (
-      !(existing.recipe && String(existing.recipe).trim())
-      || !(existing.method && String(existing.method).trim())
-      || !(existing.benefit && String(existing.benefit).trim())
-      || !(existing.nutrient && String(existing.nutrient).trim())
-    )
+  // Full-column check — text-only "complete" rows (null kcal etc.) must still
+  // POST /api/recipes/create so schedule_recipe_column_backfill re-queues.
+  const needsFill = Boolean(existing && recipeNeedsColumnBackfill(existing));
+  const alreadyQueued = Boolean(
+    existing && existing.id != null && recipeBackfillQueuedIds.has(String(existing.id))
   );
-  if (existing && !needsFill) {
+  if (existing && (!needsFill || alreadyQueued) && !(options && options.forceCreate)) {
     selectedRecipeId = existing.id;
     applyRecipeCountry(existing);
     pick.value = recipeLabel(existing);
@@ -2656,6 +2730,12 @@ async function ensureRecipeFromInput(options) {
     }
     const created = data && data.recipe;
     if (created && created.id != null) selectedRecipeId = created.id;
+    if (created && created.id != null && data.column_backfill_queued) {
+      recipeBackfillQueuedIds.add(String(created.id));
+    } else if (created && created.id != null && (data.created || data.updated || recipeNeedsColumnBackfill(created))) {
+      // Server always schedules on create/update; mark even if flag missing.
+      recipeBackfillQueuedIds.add(String(created.id));
+    }
     if (created) applyRecipeCountry(created);
     const resolvedCountry = (created && created.country) || countryInput.value.trim();
     // Always reload that country's list when catalog corrected the country selector.
@@ -3019,11 +3099,13 @@ async function reloadRecipesForLanguage() {
   if (countryInput && countryNames.includes(countryInput.value.trim())) {
     // Language switch reloads labels only — do not open the recipe grid.
     await loadRecipesForCountry({ keepSelection: true, openGrid: false });
+    if (recipeGridDialogEl()?.open) refreshRecipeGridDialog();
     return;
   }
   const pick = document.getElementById("recipe-name");
   const typed = pick ? recipeNamePlain(pick.value) : "";
   if (typed) await loadRecipesByName(typed, { keepSelection: true });
+  if (recipeGridDialogEl()?.open) refreshRecipeGridDialog();
 }
 
 function bindRecipePickers() {

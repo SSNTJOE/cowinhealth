@@ -111,6 +111,8 @@ class MainActivity : AppCompatActivity() {
     private var recipeEnsureToken = 0
     @Volatile private var recipeEnsureBusy = false
     private var recipeEnsureFollowUpName: String? = null
+    /** Recipe ids already handed to schedule_recipe_column_backfill this session. */
+    private val recipeBackfillQueuedIds = mutableSetOf<Int>()
     private val recipeUiHandler = Handler(Looper.getMainLooper())
     private var recipeNameSearchRunnable: Runnable? = null
     private var recipeEnsureRunnable: Runnable? = null
@@ -155,7 +157,7 @@ class MainActivity : AppCompatActivity() {
     private var mealMonthData: JSONObject? = null
     private var mealTrendData: JSONObject? = null
     private var mealDayData: JSONObject? = null
-    private val recipePickerCategories = listOf("主食", "甜點", "飲料")
+    private val recipePickerCategories = listOf("食品", "點心", "飲料")
     private val mealTrendDays = 90
     /** Optional user pick from recipe-grid create; blank → server auto-classify. */
     private var pendingRecipeCategory: String? = null
@@ -1637,11 +1639,11 @@ class MainActivity : AppCompatActivity() {
 
     private fun applyLangChrome() {
         val lang = currentLang()
-        binding.appSub.text = t("appSub")
+        binding.appSub.visibility = android.view.View.GONE
         binding.langLabel.text = t("langLabel")
         maybeShowLocaleSuggest()
         binding.server.hint = t("serverHint")
-        binding.serverNote.text = t("serverNote")
+        binding.serverNote.visibility = android.view.View.GONE
         binding.serverApply.text = t("serverApply")
         binding.password.hint = t("password")
         binding.captchaNote.text = t("captchaNote")
@@ -2671,6 +2673,7 @@ class MainActivity : AppCompatActivity() {
                 val country = selectedCountry()
                 if (country.isNotBlank()) requestRecipes(country, keepSelection = true)
                 else refreshRecipeChoices(keepSelection = true)
+                refreshOpenRecipeGridChrome()
                 if (apiTokenMissing()) showMealIdleState()
                 refreshTrend()
             }
@@ -2999,8 +3002,9 @@ class MainActivity : AppCompatActivity() {
         if (country.isBlank()) return
         val existing = recipeGridDialog
         if (existing != null && existing.isShowing && recipeGridRoot != null) {
-            // Country reload / reopen: reset filter so empty input lists all recipes.
+            // Country reload / reopen: reset category + filter for the full 食品 list.
             recipeGridRoot?.findViewById<EditText>(R.id.recipeGridFilter)?.setText("")
+            recipeGridRoot?.findViewById<Spinner>(R.id.recipeGridCategory)?.setSelection(0)
             recipeGridFilterQuery = ""
             refreshRecipeGridDialog()
             return
@@ -3027,12 +3031,11 @@ class MainActivity : AppCompatActivity() {
         newName.hint = t("recipeGridCreateName")
         categoryLabel?.text = t("recipeCatLabel")
         val catLabels = listOf(
-            t("recipeCatAuto"),
             t("recipeCatStaple"),
             t("recipeCatDessert"),
             t("recipeCatDrink"),
         )
-        val catValues = listOf("", "主食", "甜點", "飲料")
+        val catValues = listOf("食品", "點心", "飲料")
         categorySpinner?.adapter = ArrayAdapter(
             this,
             android.R.layout.simple_spinner_dropdown_item,
@@ -3051,14 +3054,26 @@ class MainActivity : AppCompatActivity() {
             .setView(view)
             .create()
         recipeGridDialog = dialog
+        fun normalizePickerCat(raw: String): String {
+            val text = raw.trim()
+            return when {
+                text in recipePickerCategories -> text
+                text == "主食" -> "食品"
+                text == "甜點" || text == "甜点" -> "點心"
+                else -> "食品"
+            }
+        }
+        fun selectedPickerCat(): String {
+            val idx = categorySpinner?.selectedItemPosition ?: 0
+            return catValues.getOrNull(idx) ?: "食品"
+        }
         fun paintGrid() {
             val q = filterInput.text?.toString()?.trim().orEmpty()
             recipeGridFilterQuery = q
-            // Empty filter → full country list; never treat blank as a search miss.
-            val matched = if (q.isEmpty()) {
-                recipeRows
-            } else {
-                recipeRows.filter { recipeLabel(it).contains(q, ignoreCase = true) }
+            val selectedCat = selectedPickerCat()
+            val matched = recipeRows.filter { row ->
+                normalizePickerCat(row.optString("category")) == selectedCat &&
+                    (q.isEmpty() || recipeLabel(row).contains(q, ignoreCase = true))
             }
             grid.removeAllViews()
             grid.columnCount = 2
@@ -3091,6 +3106,17 @@ class MainActivity : AppCompatActivity() {
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(s: Editable?) { paintGrid() }
         })
+        categorySpinner?.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(
+                parent: android.widget.AdapterView<*>?,
+                view: View?,
+                position: Int,
+                id: Long,
+            ) {
+                paintGrid()
+            }
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+        }
         closeBtn.setOnClickListener { dismissRecipeGridDialog() }
         createBtn.setOnClickListener {
             val name = recipeNamePlain(newName.text?.toString().orEmpty())
@@ -3099,7 +3125,7 @@ class MainActivity : AppCompatActivity() {
                 return@setOnClickListener
             }
             val catIdx = categorySpinner?.selectedItemPosition ?: 0
-            pendingRecipeCategory = catValues.getOrNull(catIdx)?.ifBlank { null }
+            pendingRecipeCategory = catValues.getOrNull(catIdx) ?: "食品"
             binding.recipePick.setText(name, false)
             dismissRecipeGridDialog()
             Thread { ensureTypedRecipe() }.start()
@@ -3132,63 +3158,50 @@ class MainActivity : AppCompatActivity() {
         if (titleView != null && country.isNotEmpty()) {
             titleView.text = t("recipeGridTitle").replace("{country}", country)
         }
-        // Prefer the live filter field; blank means show the full country list.
+        // Prefer the live filter field; blank means show the full selected-category list.
         val q = filterInput?.text?.toString()?.trim().orEmpty()
         recipeGridFilterQuery = q
-        val matched = if (q.isEmpty()) recipeRows else recipeRows.filter {
-            recipeLabel(it).contains(q, ignoreCase = true)
+        val categorySpinner = root.findViewById<Spinner>(R.id.recipeGridCategory)
+        val selectedCat = when (categorySpinner?.selectedItemPosition ?: 0) {
+            1 -> "點心"
+            2 -> "飲料"
+            else -> "食品"
+        }
+        fun normalizePickerCat(raw: String): String {
+            val text = raw.trim()
+            return when {
+                text in recipePickerCategories -> text
+                text == "主食" -> "食品"
+                text == "甜點" || text == "甜点" -> "點心"
+                else -> "食品"
+            }
+        }
+        val matched = recipeRows.filter { row ->
+            normalizePickerCat(row.optString("category")) == selectedCat &&
+                (q.isEmpty() || recipeLabel(row).contains(q, ignoreCase = true))
         }
         grid.removeAllViews()
-        val columns = grid.columnCount.coerceAtLeast(2)
-        val buckets = linkedMapOf<String, MutableList<JSONObject>>()
-        recipePickerCategories.forEach { buckets[it] = mutableListOf() }
         matched.forEach { row ->
-            val cat = row.optString("category").ifBlank { "主食" }
-            val key = if (cat in recipePickerCategories) cat else "主食"
-            buckets.getOrPut(key) { mutableListOf() }.add(row)
-        }
-        recipePickerCategories.forEach { cat ->
-            val items = buckets[cat].orEmpty()
-            if (items.isEmpty()) return@forEach
-            val heading = TextView(this).apply {
-                text = when (cat) {
-                    "甜點" -> t("recipeCatDessert")
-                    "飲料" -> t("recipeCatDrink")
-                    else -> t("recipeCatStaple")
+            val label = recipeLabel(row)
+            val btn = Button(this).apply {
+                text = label
+                isAllCaps = false
+                textSize = 13f
+                minHeight = TypedValue.applyDimension(
+                    TypedValue.COMPLEX_UNIT_DIP, 48f, resources.displayMetrics
+                ).toInt()
+                setOnClickListener {
+                    applyRecipePickSelection(label)
+                    dismissRecipeGridDialog()
                 }
-                textSize = 14f
-                setTypeface(typeface, android.graphics.Typeface.BOLD)
-                setPadding(8, 12, 8, 4)
             }
-            val headingLp = GridLayout.LayoutParams().apply {
-                width = ViewGroup.LayoutParams.MATCH_PARENT
+            val lp = GridLayout.LayoutParams().apply {
+                width = 0
                 height = ViewGroup.LayoutParams.WRAP_CONTENT
-                columnSpec = GridLayout.spec(0, columns)
-                setMargins(4, 8, 4, 2)
+                columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
+                setMargins(4, 4, 4, 4)
             }
-            grid.addView(heading, headingLp)
-            items.forEach { row ->
-                val label = recipeLabel(row)
-                val btn = Button(this).apply {
-                    text = label
-                    isAllCaps = false
-                    textSize = 13f
-                    minHeight = TypedValue.applyDimension(
-                        TypedValue.COMPLEX_UNIT_DIP, 48f, resources.displayMetrics
-                    ).toInt()
-                    setOnClickListener {
-                        applyRecipePickSelection(label)
-                        dismissRecipeGridDialog()
-                    }
-                }
-                val lp = GridLayout.LayoutParams().apply {
-                    width = 0
-                    height = ViewGroup.LayoutParams.WRAP_CONTENT
-                    columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
-                    setMargins(4, 4, 4, 4)
-                }
-                grid.addView(btn, lp)
-            }
+            grid.addView(btn, lp)
         }
         applyRecipeGridStatus(emptyView, matched.isEmpty())
     }
@@ -3786,6 +3799,28 @@ class MainActivity : AppCompatActivity() {
             ?: recipeRows.firstOrNull { it.optString("name").trim().equals(plain, ignoreCase = true) }
     }
 
+    private fun recipeIngredientCount(text: String): Int {
+        return text.split("、")
+            .map { it.trim() }
+            .count { it.matches(Regex("^\\S.+\\s+\\d+(?:\\.\\d+)?\\s*克$")) }
+    }
+
+    /** True when any Recipe.xls fillable column is blank — must call /api/recipes/ensure. */
+    private fun recipeNeedsColumnBackfill(row: JSONObject?): Boolean {
+        if (row == null) return true
+        val textKeys = listOf("recipe", "method", "benefit", "ban", "nutrient")
+        if (textKeys.any { row.optString(it).trim().isEmpty() }) return true
+        if (row.optString("country").trim().isEmpty()) return true
+        if (row.has("has_nutrients") && !row.optBoolean("has_nutrients", true)) return true
+        val nutrientKeys = listOf(
+            "kcal", "fiber_g", "calcium_g", "iron_g", "zinc_g", "iodine_g", "selenium_g",
+            "vitamin_b_g", "vitamin_c_g", "vitamin_d_g", "carb_g", "protein_g", "fat_g", "water_g"
+        )
+        if (nutrientKeys.any { !row.has(it) || row.isNull(it) }) return true
+        if (recipeIngredientCount(row.optString("recipe")) < 3) return true
+        return false
+    }
+
     private fun recipeHasSubstringMatch(typed: String): Boolean {
         val q = recipeNamePlain(typed).lowercase()
         if (q.isEmpty()) return true
@@ -3873,11 +3908,14 @@ class MainActivity : AppCompatActivity() {
             return
         }
         val existing = findRecipeByTypedName(name)
-        val needsFill = existing != null && listOf("recipe", "method", "benefit", "nutrient")
-            .any { key -> existing.optString(key).trim().isEmpty() }
-        if (existing != null && !needsFill) {
+        // Full-column check — text-only rows (null kcal etc.) must still hit ensure
+        // so schedule_recipe_column_backfill re-queues.
+        val needsFill = recipeNeedsColumnBackfill(existing)
+        val existingId = existing?.optInt("id", -1) ?: -1
+        val alreadyQueued = existingId >= 0 && recipeBackfillQueuedIds.contains(existingId)
+        if (existing != null && (!needsFill || alreadyQueued)) {
             runOnUiThread {
-                selectedRecipeId = existing.optInt("id", -1)
+                selectedRecipeId = existingId
                 val label = recipeLabel(existing)
                 binding.recipePick.setText(label, false)
                 showRecipeDetail(label)
@@ -3949,6 +3987,15 @@ class MainActivity : AppCompatActivity() {
                 if (recipe != null) {
                     val id = recipe.optInt("id", -1)
                     if (id >= 0) selectedRecipeId = id
+                    if (id >= 0 && (
+                            data.optBoolean("column_backfill_queued", false)
+                                || data.optBoolean("created", false)
+                                || data.optBoolean("updated", false)
+                                || recipeNeedsColumnBackfill(recipe)
+                            )
+                    ) {
+                        recipeBackfillQueuedIds.add(id)
+                    }
                     // Prefer server localized name; fall back to the typed multilingual name.
                     val label = recipe.optString("name").ifBlank { name }.let { n ->
                         if (recipe.optBoolean("benefit_match")) "$n ★" else n
@@ -4384,9 +4431,54 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun recipeLocalizedName(row: JSONObject): String {
+        val key = when (currentLang()) {
+            "en" -> "name_en"
+            "ja" -> "name_ja"
+            "ko" -> "name_ko"
+            else -> "name_zh"
+        }
+        return row.optString(key).ifBlank { row.optString("name") }
+            .ifBlank { row.optString("name_zh") }
+            .ifBlank { row.optString("name_en") }
+            .ifBlank { row.optString("name_ja") }
+            .ifBlank { row.optString("name_ko") }
+            .trim()
+    }
+
     private fun recipeLabel(row: JSONObject): String {
         val star = if (row.optBoolean("benefit_match")) " ★" else ""
-        return row.optString("name") + star
+        return recipeLocalizedName(row) + star
+    }
+
+    private fun refreshOpenRecipeGridChrome() {
+        val root = recipeGridRoot ?: return
+        val dialog = recipeGridDialog ?: return
+        if (!dialog.isShowing) return
+        val country = selectedCountry()
+        root.findViewById<TextView>(R.id.recipeGridTitle)?.text =
+            if (country.isNotBlank()) t("recipeGridTitle").replace("{country}", country)
+            else t("recipeGridTitleGeneric")
+        root.findViewById<Button>(R.id.recipeGridClose)?.text = t("recipeGridClose")
+        root.findViewById<EditText>(R.id.recipeGridFilter)?.hint = t("recipeGridFilter")
+        root.findViewById<TextView>(R.id.recipeGridMissingHint)?.text = t("recipeGridMissingHint")
+        root.findViewById<EditText>(R.id.recipeGridNewName)?.hint = t("recipeGridCreateName")
+        root.findViewById<TextView>(R.id.recipeGridCategoryLabel)?.text = t("recipeCatLabel")
+        root.findViewById<Button>(R.id.recipeGridCreate)?.text = t("recipeEnsure")
+        val spinner = root.findViewById<Spinner>(R.id.recipeGridCategory)
+        val keep = spinner?.selectedItemPosition ?: 0
+        val catLabels = listOf(
+            t("recipeCatStaple"),
+            t("recipeCatDessert"),
+            t("recipeCatDrink"),
+        )
+        spinner?.adapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_dropdown_item,
+            catLabels,
+        )
+        spinner?.setSelection(keep.coerceIn(0, catLabels.lastIndex))
+        refreshRecipeGridDialog()
     }
 
     private fun clearAffiliatePanels() {
@@ -4571,7 +4663,17 @@ class MainActivity : AppCompatActivity() {
             }
             return
         }
-        val recipe = t("食譜", "Recipe", "レシピ", "レ시피")
+        // Grid / free-text pick of incomplete row → ensure so backfill re-queues.
+        val rid = selectedRecipeId
+        if (
+            recipeNeedsColumnBackfill(row)
+            && rid >= 0
+            && !recipeBackfillQueuedIds.contains(rid)
+            && !recipeEnsureBusy
+        ) {
+            Thread { ensureTypedRecipe(quiet = true) }.start()
+        }
+        val recipe = t("食譜", "Recipe", "レシピ", "레시피")
         val method = t("煮法", "Method", "作り方", "조리법")
         val benefit = t("益處", "Benefits", "益処", "유익")
         val ban = t("禁忌", "Contraindications", "禁忌", "금기")
