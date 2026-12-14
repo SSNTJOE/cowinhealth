@@ -7,7 +7,8 @@ carbohydrate g, protein g, fat g, water g.
 Recipe cells convert minerals and vitamins into grams.
 Values follow common composition tables for the form weighed in the recipe
 (dry grain, raw meat, dried spice). They are teaching estimates, not assays.
-Table salt uses iodized salt. Kelp iodine varies widely.
+Table salt iodine uses teaching mid ~26.5 µg/g (20–33); 1 g salt = 400 mg Na.
+Kelp iodine varies widely.
 """
 
 from __future__ import annotations
@@ -18,6 +19,11 @@ import shutil
 
 import xlrd
 import xlwt
+
+try:
+    from app.salt_nutrients import SALT_IODINE_UG_PER_100G
+except ImportError:  # running as a standalone fill script
+    SALT_IODINE_UG_PER_100G = 2650.0
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 RECIPE = os.path.join(ROOT, "Recipe.xls")
@@ -178,7 +184,8 @@ add("奶油", 717, 0, 24, 0.02, 0.1, 8, 1.0, 0.1, 0, 1.5, 0.1, 0.9, 81, 16)
 add("起司", 402, 0, 721, 0.7, 3.1, 30, 14, 0.6, 0, 0.6, 1.3, 25, 33, 37)
 
 # Seasonings, sugars, oils, tea.
-add("食鹽", 0, 0, 24, 0.3, 0.1, 4500, 0.1, 0, 0, 0, 0, 0, 0, 0)
+# 食鹽 iodine: mid 26.5 µg/g → 2650 µg/100 g (not legacy 4500).
+add("食鹽", 0, 0, 24, 0.3, 0.1, SALT_IODINE_UG_PER_100G, 0.1, 0, 0, 0, 0, 0, 0, 0)
 add("白糖", 387, 0, 1, 0.05, 0.01, 0, 0.6, 0, 0, 0, 100, 0, 0, 0.2)
 add("冰糖", 387, 0, 1, 0.05, 0.01, 0, 0.6, 0, 0, 0, 100, 0, 0, 0.2)
 add("黑糖", 380, 0, 83, 4.7, 0.2, 0, 2.0, 0.2, 0, 0, 98, 0.1, 0, 1.5)
