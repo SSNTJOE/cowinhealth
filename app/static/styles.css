@@ -1002,6 +1002,16 @@ dialog.recipe-grid-dialog::backdrop {
   max-height: min(52vh, 460px);
   padding: 4px 2px 8px;
 }
+.recipe-grid-section {
+  grid-column: 1 / -1;
+  margin: 6px 0 2px;
+  padding: 4px 2px;
+  font-size: 0.92rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--ink);
+  border-bottom: 1px solid var(--line);
+}
 .recipe-grid-btn {
   display: block;
   width: 100%;
@@ -1037,6 +1047,18 @@ dialog.recipe-grid-dialog::backdrop {
 }
 .recipe-grid-create-row input {
   flex: 1 1 180px;
+}
+.recipe-grid-cat-label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  min-width: 140px;
+}
+.recipe-grid-cat-label select {
+  min-height: 40px;
+  padding: 6px 8px;
 }
 @media (max-width: 560px) {
   .recipe-grid {

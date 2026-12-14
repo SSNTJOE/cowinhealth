@@ -94,6 +94,9 @@ let lastTrendData = null;
 let mealIntakeChart = null;
 let mealSurplusChart = null;
 let mealNutrientTrendChart = null;
+let mealTrendData = null;
+const MEAL_TREND_DAYS = 90;
+const RECIPE_PICKER_CATEGORIES = ["主食", "甜點", "飲料"];
 let mealSelectedDate = "";
 let mealViewYear = 0;
 let mealViewMonth = 0;
@@ -1953,23 +1956,38 @@ function refreshRecipeGridDialog() {
   const query = filterInput ? filterInput.value.trim() : "";
   const matched = recipeRows.filter((row) => recipeTextMatch(recipeLabel(row), query));
   grid.innerHTML = "";
+  const buckets = {};
+  RECIPE_PICKER_CATEGORIES.forEach((c) => { buckets[c] = []; });
   matched.forEach((row) => {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "recipe-grid-btn";
-    btn.textContent = recipeLabel(row);
-    if (selectedRecipeId != null && String(row.id) === String(selectedRecipeId)) {
-      btn.setAttribute("aria-selected", "true");
-    }
-    btn.addEventListener("click", () => {
-      const pick = document.getElementById("recipe-name");
-      selectedRecipeId = row.id;
-      applyRecipeCountry(row);
-      if (pick) pick.value = recipeLabel(row);
-      closeRecipeGridDialog();
-      showSelectedRecipe();
+    const cat = RECIPE_PICKER_CATEGORIES.includes(row.category) ? row.category : "主食";
+    buckets[cat].push(row);
+  });
+  RECIPE_PICKER_CATEGORIES.forEach((cat) => {
+    const items = buckets[cat] || [];
+    if (!items.length) return;
+    const heading = document.createElement("div");
+    heading.className = "recipe-grid-section";
+    const i18nKey = cat === "主食" ? "recipeCatStaple" : cat === "甜點" ? "recipeCatDessert" : "recipeCatDrink";
+    heading.textContent = uiText(i18nKey) || cat;
+    grid.appendChild(heading);
+    items.forEach((row) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "recipe-grid-btn";
+      btn.textContent = recipeLabel(row);
+      if (selectedRecipeId != null && String(row.id) === String(selectedRecipeId)) {
+        btn.setAttribute("aria-selected", "true");
+      }
+      btn.addEventListener("click", () => {
+        const pick = document.getElementById("recipe-name");
+        selectedRecipeId = row.id;
+        applyRecipeCountry(row);
+        if (pick) pick.value = recipeLabel(row);
+        closeRecipeGridDialog();
+        showSelectedRecipe();
+      });
+      grid.appendChild(btn);
     });
-    grid.appendChild(btn);
   });
   if (empty) {
     if (recipeListLoading && !matched.length) {
@@ -2045,8 +2063,10 @@ function bindRecipeGridDialog() {
       return;
     }
     if (pick) pick.value = typed;
+    const catSel = document.getElementById("recipe-grid-category");
+    const category = catSel ? String(catSel.value || "").trim() : "";
     closeRecipeGridDialog();
-    ensureRecipeFromInput({ name: typed, forceCreate: true }).catch((err) => {
+    ensureRecipeFromInput({ name: typed, forceCreate: true, category }).catch((err) => {
       const box = document.getElementById("recipe-detail");
       if (box) box.textContent = formatApiError(err) || uiText("recipeEnsureFailed");
     });
@@ -2622,9 +2642,12 @@ async function ensureRecipeFromInput(options) {
     // Re-read country at request time so a late country fill is included.
     let ensureCountry = countryInput.value.trim();
     if (ensureCountry && !countryNames.includes(ensureCountry)) ensureCountry = "";
+    const payload = { country: ensureCountry, name: plain, lang: getUiLang() };
+    const category = options && options.category ? String(options.category).trim() : "";
+    if (category) payload.category = category;
     const data = await api("/api/recipes/create", {
       method: "POST",
-      body: formBody({ country: ensureCountry, name: plain, lang: getUiLang() }),
+      body: formBody(payload),
     });
     if (seq !== recipeEnsureSeq) return null;
     if (data && data.rejected) {
@@ -3357,7 +3380,8 @@ function bindMealCalendarControls() {
       }
       await loadMealMonth();
       renderMealCalendarGrid();
-      renderMealNutrientTrend(mealMonthData);
+      // Trend uses rolling history, not the calendar month.
+      if (mealTrendData) renderMealNutrientTrend(mealTrendData);
     });
   }
   if (next && !next.dataset.bound) {
@@ -3370,7 +3394,7 @@ function bindMealCalendarControls() {
       }
       await loadMealMonth();
       renderMealCalendarGrid();
-      renderMealNutrientTrend(mealMonthData);
+      if (mealTrendData) renderMealNutrientTrend(mealTrendData);
     });
   }
   if (addBtn && !addBtn.dataset.bound) {
@@ -3441,7 +3465,7 @@ async function saveMealActualSteps() {
 }
 
 async function refreshMealViews() {
-  await Promise.all([loadMealMonth(), loadMealDay()]);
+  await Promise.all([loadMealMonth(), loadMealTrend(), loadMealDay()]);
   renderMealCalendarGrid();
   renderMealDay();
 }
@@ -3451,6 +3475,10 @@ async function loadMealMonth() {
   mealMonthData = await api(`/api/meals/month?year=${mealViewYear}&month=${mealViewMonth}`);
   const label = document.getElementById("meal-month-label");
   if (label) label.textContent = `${mealViewYear}-${pad2(mealViewMonth)}`;
+}
+
+async function loadMealTrend() {
+  mealTrendData = await api(`/api/meals/trend?days=${MEAL_TREND_DAYS}`);
 }
 
 async function loadMealDay() {
@@ -3611,7 +3639,7 @@ function renderMealDay() {
   }
   renderMealSteps(mealDayData);
   renderMealCharts(mealDayData);
-  renderMealNutrientTrend(mealMonthData);
+  renderMealNutrientTrend(mealTrendData || mealMonthData);
   renderMealAffiliateCarousels(mealDayData);
 }
 
@@ -4109,7 +4137,7 @@ async function addSelectedRecipeMeal() {
     const parts = mealSelectedDate.split("-").map(Number);
     mealViewYear = parts[0];
     mealViewMonth = parts[1];
-    await loadMealMonth();
+    await Promise.all([loadMealMonth(), loadMealTrend()]);
     renderMealCalendarGrid();
     renderMealDay();
   } catch (err) {

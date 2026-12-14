@@ -1052,6 +1052,7 @@ def _api_recipes_create_or_ensure(
     lang: str | None,
     request: Request | None = None,
     background_tasks: BackgroundTasks | None = None,
+    category: str | None = None,
 ):
     """Find or create a recipe row; country may be blank (lookup / infer / Global).
 
@@ -1061,6 +1062,9 @@ def _api_recipes_create_or_ensure(
     After resolve/create, hard-filter against the signed-in user's allergies and
     special diseases (same recipe_excluded rules as /api/recipes) so diet article
     / video candidates are never shown or used when unsafe.
+
+    Optional ``category`` (主食/甜點/飲料) is a user pick for the recipe grid;
+    when blank, ensure auto-classifies (default 主食).
     """
     from .locale import resolve_ui_lang
     from .recipe_translate import schedule_recipe_translate
@@ -1077,7 +1081,12 @@ def _api_recipes_create_or_ensure(
     else:
         lang = normalize_lang(lang)
     try:
-        result = ensure_recipe(country=country or "", name=name, lang=lang)
+        result = ensure_recipe(
+            country=country or "",
+            name=name,
+            lang=lang,
+            category=category,
+        )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except FileNotFoundError as exc:
@@ -1139,9 +1148,15 @@ def api_recipes_ensure(
     country: str = Form(""),
     name: str = Form(...),
     lang: str | None = Form(None),
+    category: str | None = Form(None),
 ):
     return _api_recipes_create_or_ensure(
-        country, name, lang, request, background_tasks=background_tasks
+        country,
+        name,
+        lang,
+        request,
+        background_tasks=background_tasks,
+        category=category,
     )
 
 
@@ -1152,10 +1167,16 @@ def api_recipes_create(
     country: str = Form(""),
     name: str = Form(...),
     lang: str | None = Form(None),
+    category: str | None = Form(None),
 ):
     """Alias of /api/recipes/ensure — country optional; missing rows are researched."""
     return _api_recipes_create_or_ensure(
-        country, name, lang, request, background_tasks=background_tasks
+        country,
+        name,
+        lang,
+        request,
+        background_tasks=background_tasks,
+        category=category,
     )
 
 
@@ -1209,6 +1230,19 @@ def api_meals_month(request: Request, year: int | None = None, month: int | None
         return user_meals.month_overview(user_id, user, use_year, use_month)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail="找不到 daily_nutrient.xlsx")
+    except RuntimeError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.get("/api/meals/trend")
+def api_meals_trend(request: Request, days: int = 90):
+    """Nutrient-gap trend history (default 90 days). Calendar month stays on /month."""
+    user_id = require_user(request)
+    user = fetch_user(user_id) or {}
+    try:
+        return user_meals.trend_overview(user_id, user, days=days)
     except FileNotFoundError:
         raise HTTPException(status_code=404, detail="找不到 daily_nutrient.xlsx")
     except RuntimeError as exc:

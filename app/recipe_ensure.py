@@ -103,6 +103,7 @@ def ensure_recipe(
     name: str,
     lang: str = "zh",
     *,
+    category: str | None = None,
     research_fn: ResearchFn | None = None,
 ) -> dict:
     """Return existing recipe, backfill incomplete rows, or append a researched row.
@@ -196,6 +197,11 @@ def ensure_recipe(
 
         research_country = wanted_country or _country_hint_for_name(wanted_name) or ""
         research = (research_fn or research_dish)(research_country, wanted_name, lang)
+        # User-picked picker category wins over keyword/model auto-classify.
+        user_category = (category or "").strip()
+        if user_category:
+            research = dict(research or {})
+            research["category"] = user_category
         inferred = str(research.get("country") or "").strip()
         if not wanted_country:
             wanted_country = (
@@ -211,6 +217,11 @@ def ensure_recipe(
         updated = False
         if existing is not None:
             fields = _merge_fill_fields(existing, fields)
+            # On backfill, keep an explicit user pick if provided.
+            if user_category:
+                from .recipe_category import normalize_category
+
+                fields["category"] = normalize_category(user_category)
             row = update_recipe_row(str(existing["id"]), fields)
             updated = True
         else:
@@ -625,6 +636,14 @@ def build_row_fields(
     if not allergens and pairs:
         allergens = "、".join(n for n, _g in pairs if n in ALLERGEN_FOODS)
 
+    from .recipe_category import classify_recipe_category
+
+    category = classify_recipe_category(
+        names["name_zh"] or stem,
+        recipe_text=recipe_text,
+        hint=str(research.get("category") or "").strip() or None,
+    )
+
     return {
         "country": country,
         "name_zh": names["name_zh"],
@@ -637,6 +656,7 @@ def build_row_fields(
         "ban": str(research.get("ban") or "").strip(),
         "nutrient": str(research.get("nutrient") or "").strip(),
         "allergens": allergens,
+        "category": category,
     }
 
 
@@ -1191,8 +1211,9 @@ def extract_ingredients_from_text(
 
 
 _SEASONING_GRAMS = {
-    "食鹽": 8,
-    "鹽": 8,
+    # Teaching default ~½ tsp per dish (was 8 g; with iodized salt that overstated daily I/Na).
+    "食鹽": 3,
+    "鹽": 3,
     "醬油": 25,
     "麻油": 20,
     "花生油": 35,

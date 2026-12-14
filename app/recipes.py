@@ -99,6 +99,7 @@ COLUMN_FIELDS = (
     ("ban", "禁忌"),
     ("nutrient", "元素"),
     ("allergens", "過敏原"),
+    ("category", "分類"),
 )
 NUTRIENT_FIELDS = (
     ("kcal", "熱量(大卡)"),
@@ -1368,6 +1369,7 @@ def public_recipe(
         "ban": ban,
         "nutrient": nutrient_display,
         "allergens": working.get("allergens") or "",
+        "category": _recipe_category(working.get("category") or row.get("category")),
         "nutrients": mapped,
         "has_nutrients": bool(working.get("has_nutrients")) or bool(line),
         "nutrient_line": line,
@@ -1393,13 +1395,20 @@ def public_recipe(
     return payload
 
 
+def _recipe_category(raw) -> str:
+    from .recipe_category import normalize_category
+
+    return normalize_category(raw)
+
+
 def public_recipe_list_item(row: dict, lang: str, score: int) -> dict:
-    """Slim picker row: id + localized name only (~20× smaller than public_recipe)."""
+    """Slim picker row: id + localized name + category for grid grouping."""
     code = normalize_lang(lang)
     return {
         "id": int(row["id"]),
         "country": row.get("country") or "",
         "name": localized_name(row, code),
+        "category": _recipe_category(row.get("category")),
         "benefit_match": score > 0,
         "benefit_score": score,
         "lang": code,

@@ -509,6 +509,18 @@ class ApiClient(
         }
     }
 
+    fun mealsTrend(days: Int = 90): JSONObject {
+        val url = "$baseUrl/api/meals/trend".toHttpUrl().newBuilder()
+            .addQueryParameter("days", days.toString())
+            .build()
+        val req = Request.Builder().url(url).auth().get().build()
+        client.newCall(req).execute().use { resp ->
+            val json = JSONObject(resp.body?.string().orEmpty().ifBlank { "{}" })
+            if (!resp.isSuccessful) throw RuntimeException(errorDetail(json, "讀取營養差額趨勢失敗"))
+            return json
+        }
+    }
+
     fun addMeal(
         recipeId: Int,
         mealDate: String,
@@ -601,13 +613,20 @@ class ApiClient(
     }
 
     /** Create / research a recipe into Recipe.xls via the same API the website uses. */
-    fun ensureRecipe(country: String, name: String, lang: String): JSONObject {
+    fun ensureRecipe(
+        country: String,
+        name: String,
+        lang: String,
+        category: String? = null,
+    ): JSONObject {
         val body = MultipartBody.Builder().setType(MultipartBody.FORM)
             .addFormDataPart("country", country)
             .addFormDataPart("name", name)
             .addFormDataPart("lang", lang)
-            .build()
-        val req = Request.Builder().url("$baseUrl/api/recipes/ensure").auth().post(body).build()
+        if (!category.isNullOrBlank()) {
+            body.addFormDataPart("category", category)
+        }
+        val req = Request.Builder().url("$baseUrl/api/recipes/ensure").auth().post(body.build()).build()
         ensureClient.newCall(req).execute().use { resp ->
             val json = JSONObject(resp.body?.string().orEmpty().ifBlank { "{}" })
             if (!resp.isSuccessful) throw RuntimeException(errorDetail(json, "建立食譜失敗"))
