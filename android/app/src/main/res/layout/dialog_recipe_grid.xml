@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content"
+    android:layout_height="match_parent"
     android:orientation="vertical"
     android:padding="16dp">
 
@@ -39,31 +39,40 @@
         android:imeOptions="actionDone"
         android:importantForAutofill="no" />
 
-    <ScrollView
+    <!-- Status overlays the grid so loading/empty is centered in the blank area. -->
+    <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
         android:layout_marginTop="8dp"
-        android:fillViewport="true"
         android:minHeight="180dp">
 
-        <GridLayout
-            android:id="@+id/recipeGrid"
+        <ScrollView
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:fillViewport="true">
+
+            <GridLayout
+                android:id="@+id/recipeGrid"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:alignmentMode="alignBounds"
+                android:columnCount="2"
+                android:useDefaultMargins="true" />
+        </ScrollView>
+
+        <TextView
+            android:id="@+id/recipeGridEmpty"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:alignmentMode="alignBounds"
-            android:columnCount="2"
-            android:useDefaultMargins="true" />
-    </ScrollView>
-
-    <TextView
-        android:id="@+id/recipeGridEmpty"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:paddingTop="4dp"
-        android:textSize="13sp"
-        android:visibility="gone"
-        android:text="沒有符合的食譜" />
+            android:layout_gravity="center"
+            android:gravity="center"
+            android:padding="24dp"
+            android:textSize="16sp"
+            android:textStyle="bold"
+            android:visibility="gone"
+            android:text="讀取食譜資料庫" />
+    </FrameLayout>
 
     <TextView
         android:id="@+id/recipeGridMissingHint"

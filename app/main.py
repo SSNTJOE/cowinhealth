@@ -114,6 +114,19 @@ def startup():
         invalidate_foods_mysql_cache()
     except Exception:
         logger.exception("startup affiliate seed failed")
+    # Warm foods + a few country slices off the request path (first App country pick).
+    try:
+        import threading
+
+        from .recipes import warm_recipe_catalog
+
+        threading.Thread(
+            target=warm_recipe_catalog,
+            name="warm-recipe-catalog",
+            daemon=True,
+        ).start()
+    except Exception:
+        logger.exception("startup recipe catalog warm failed")
 
 
 GENDER_VALUES = {"female", "male", "other"}
@@ -978,12 +991,15 @@ def api_recipes(
     by_body: bool = False,
     limit: int | None = None,
     offset: int = 0,
+    fields: str | None = None,
 ):
     """List recipes for a country (or search by name).
 
     Pagination: ``limit`` / ``offset`` (default country page = 80 so App dropdowns
     fill before phone timeouts; pass a larger limit or page to load the rest).
-    Long fields COALESCE from ``recipe_translations`` when lang ≠ zh.
+    ``fields=list`` returns slim picker rows (id/name) for fast grid paint;
+    omit or ``fields=full`` for detail payloads. Long fields COALESCE from
+    ``recipe_translations`` when lang ≠ zh.
     """
     from .locale import resolve_ui_lang
 
@@ -1005,6 +1021,7 @@ def api_recipes(
                 by_body=by_body,
                 limit=page_limit,
                 offset=page_offset,
+                fields=fields,
                 **args,
             )
         else:
@@ -1015,6 +1032,7 @@ def api_recipes(
                 by_body=by_body,
                 limit=page_limit,
                 offset=page_offset,
+                fields=fields,
                 **args,
             )
     except ValueError as exc:
