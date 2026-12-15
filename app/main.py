@@ -2130,9 +2130,16 @@ def records(request: Request):
             conditions=user_conditions(profile),
         )
     today_feeling = fetch_same_day_feeling(user_id)
+    # Explicit same-calendar-day row for today panels (null if none).
+    # Clients must not fall back to records[0] (may be yesterday).
+    today_record = next(
+        (row for row in rows if _is_same_local_day(row.get("record_date"))),
+        None,
+    )
     return {
         "user_id": user_id,
         "records": rows,
         "trend": build_trend(rows, include_uterus=female),
         "today_feeling": today_feeling,
+        "today_record": today_record,
     }
