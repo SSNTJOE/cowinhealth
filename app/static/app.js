@@ -3343,21 +3343,75 @@ function bindRecipePickers() {
   }
 }
 
+function isSameLocalDay(recordDate) {
+  if (!recordDate) return false;
+  const text = String(recordDate).replace("T", " ").slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return text === `${y}-${m}-${d}`;
+}
+
+/** Prefer API today_feeling; else scan same-day rows (skip blank later shots). */
+function sameDayFeelingFromRecords(data) {
+  const fromApi = data && data.today_feeling;
+  if (fromApi && (fromApi.symptoms || fromApi.discomfort)) {
+    return {
+      symptoms: String(fromApi.symptoms || "").trim(),
+      discomfort: String(fromApi.discomfort || "").trim(),
+    };
+  }
+  let symptoms = "";
+  let discomfort = "";
+  const rows = (data && data.records) || [];
+  for (const row of rows) {
+    if (!isSameLocalDay(row.record_date)) break;
+    if (!symptoms && String(row.symptoms || "").trim()) {
+      symptoms = String(row.symptoms).trim();
+    }
+    if (!discomfort && String(row.discomfort || "").trim()) {
+      discomfort = String(row.discomfort).trim();
+    }
+    if (symptoms && discomfort) break;
+  }
+  return { symptoms, discomfort };
+}
+
+/** Prefill empty feeling fields from same-day saved values; never wipe typed text. */
+function prefillFeelingFields(data) {
+  const feeling = sameDayFeelingFromRecords(data);
+  const symEl = document.getElementById("symptoms");
+  const disEl = document.getElementById("discomfort");
+  if (symEl && feeling.symptoms && !String(symEl.value || "").trim()) {
+    symEl.value = feeling.symptoms;
+  }
+  if (disEl && feeling.discomfort && !String(disEl.value || "").trim()) {
+    disEl.value = feeling.discomfort;
+  }
+}
+
 async function loadRecords(opts = {}) {
   const data = await api("/api/records");
   const box = document.getElementById("records");
   renderTrend(data.trend);
+  prefillFeelingFields(data);
   if (!data.records.length) {
     box.textContent = "尚無紀錄";
     renderComplexionHistory([]);
     return;
   }
   const latest = data.records[0];
+  const feeling = sameDayFeelingFromRecords(data);
   const oh = latest.organ_health || {};
   const su = oh.stool_urine || {};
   const dmFindings = findingsFromDayModalities(oh);
   const circleFindings = Array.isArray(su.findings) ? su.findings.slice() : [];
-  const textBits = [latest.symptoms, latest.discomfort].filter(Boolean);
+  const textBits = [
+    feeling.symptoms || latest.symptoms,
+    feeling.discomfort || latest.discomfort,
+  ].filter(Boolean);
   // Keep today's modality findings; do not replace them with only symptoms.
   const mergedFindings = (dmFindings.length ? dmFindings : circleFindings).concat(textBits);
   const findings = opts.preserveFindings ? undefined : mergedFindings;

@@ -3630,7 +3630,15 @@ class MainActivity : AppCompatActivity() {
             val records = data.optJSONArray("records") ?: return
             if (records.length() == 0) return
             val latest = records.getJSONObject(0)
+            val feeling = sameDayFeelingFromRecords(data)
             runOnUiThread {
+                // Prefill empty 今日感覺／不舒服 from same-day saved values (web parity).
+                if (binding.symptoms.text.isNullOrBlank() && feeling.first.isNotBlank()) {
+                    binding.symptoms.setText(feeling.first)
+                }
+                if (binding.discomfort.text.isNullOrBlank() && feeling.second.isNotBlank()) {
+                    binding.discomfort.setText(feeling.second)
+                }
                 hydrateCircleResult(latest)
                 bindAdvice(latest)
                 bindOrganSessionUi(latest)
@@ -3642,6 +3650,36 @@ class MainActivity : AppCompatActivity() {
             }
         } catch (_: Exception) {
         }
+    }
+
+    /** Prefer API today_feeling; else first non-empty same-day symptoms/discomfort. */
+    private fun sameDayFeelingFromRecords(data: org.json.JSONObject): Pair<String, String> {
+        val fromApi = data.optJSONObject("today_feeling")
+        if (fromApi != null) {
+            val s = fromApi.optString("symptoms", "").trim()
+            val d = fromApi.optString("discomfort", "").trim()
+            if (s.isNotEmpty() || d.isNotEmpty()) return s to d
+        }
+        val records = data.optJSONArray("records") ?: return "" to ""
+        var symptoms = ""
+        var discomfort = ""
+        val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+            .format(java.util.Date())
+        for (i in 0 until records.length()) {
+            val row = records.optJSONObject(i) ?: continue
+            val day = row.optString("record_date", "").replace('T', ' ').take(10)
+            if (day != today) break
+            if (symptoms.isEmpty()) {
+                val text = row.optString("symptoms", "").trim()
+                if (text.isNotEmpty()) symptoms = text
+            }
+            if (discomfort.isEmpty()) {
+                val text = row.optString("discomfort", "").trim()
+                if (text.isNotEmpty()) discomfort = text
+            }
+            if (symptoms.isNotEmpty() && discomfort.isNotEmpty()) break
+        }
+        return symptoms to discomfort
     }
 
     /** Body-map stickers + side callouts with pattern text (心 · 實熱), same as web. */
