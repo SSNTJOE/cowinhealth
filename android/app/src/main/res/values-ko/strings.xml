@@ -130,6 +130,13 @@
     <string name="register">MySQL에 등록</string>
     <string name="save">오늘 기록 보내기</string>
     <string name="save_profile">기본 정보를 MySQL에 저장</string>
+    <string name="change_password_heading">비밀번호 변경</string>
+    <string name="change_password_note">현재 비밀번호와 새 비밀번호를 두 번 입력하세요. 확인 후 MySQL에 저장되며, 이후에는 새 비밀번호로 로그인하세요.</string>
+    <string name="current_password">현재 비밀번호</string>
+    <string name="new_password">새 비밀번호(최소 6자)</string>
+    <string name="new_password_confirm">새 비밀번호 확인</string>
+    <string name="change_password_btn">비밀번호 변경 확인</string>
+    <string name="toast_changed_password">비밀번호가 업데이트되었습니다. 이후에는 새 비밀번호로 로그인하세요</string>
     <string name="server_apply">적용</string>
     <string name="server_hint">http://192.168.66.30:8000</string>
     <string name="server_note">실기는 PC Wi‑Fi 실제 IPv4(ipconfig, 예시 숫자 복사 금지). 형식 http://실제IPv4:8000. 192.168.x.x 금지. 에뮬레이터: http://10.0.2.2:8000. 같은 Wi‑Fi, uvicorn --host 0.0.0.0, TCP 8000 허용.</string>

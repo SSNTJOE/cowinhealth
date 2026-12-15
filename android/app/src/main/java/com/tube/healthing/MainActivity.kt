@@ -311,6 +311,36 @@ class MainActivity : AppCompatActivity() {
                 saveProfile(nickname, birthYear, gender, height, weight, conditions, allergies)
             }.start()
         }
+        binding.changePassword.setOnClickListener {
+            val currentPassword = binding.currentPassword.text.toString()
+            val newPassword = binding.newPassword.text.toString()
+            val newPasswordConfirm = binding.newPasswordConfirm.text.toString()
+            if (currentPassword.isBlank()) {
+                Toast.makeText(this, t("changePasswordNeedCurrent"), Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            if (newPassword.length < 6) {
+                Toast.makeText(this, t("passwordMinHint"), Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            if (newPassword != newPasswordConfirm) {
+                Toast.makeText(this, t("changePasswordMismatch"), Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            if (newPassword == currentPassword) {
+                Toast.makeText(this, t("changePasswordSame"), Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            AlertDialog.Builder(this)
+                .setMessage(t("changePasswordConfirm"))
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(android.R.string.ok) { _, _ ->
+                    Thread {
+                        changePassword(currentPassword, newPassword, newPasswordConfirm)
+                    }.start()
+                }
+                .show()
+        }
         binding.shotFace.setOnClickListener { captureAligned("face") }
         binding.shotTongue.setOnClickListener { captureAligned("tongue") }
         binding.shotStool.setOnClickListener { captureAligned("stool") }
@@ -1129,6 +1159,25 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun changePassword(
+        currentPassword: String,
+        newPassword: String,
+        newPasswordConfirm: String,
+    ) {
+        try {
+            rememberServer()
+            api.changePassword(currentPassword, newPassword, newPasswordConfirm)
+            runOnUiThread {
+                binding.currentPassword.setText("")
+                binding.newPassword.setText("")
+                binding.newPasswordConfirm.setText("")
+                Toast.makeText(this, t("toastChangedPassword"), Toast.LENGTH_LONG).show()
+            }
+        } catch (e: Exception) {
+            runOnUiThread { Toast.makeText(this, e.message, Toast.LENGTH_LONG).show() }
+        }
+    }
+
     private fun pulseReady(raw: String?): Boolean {
         if (raw.isNullOrBlank()) return false
         return try {
@@ -1674,6 +1723,12 @@ class MainActivity : AppCompatActivity() {
         binding.conditionsHeading.text = t("conditions")
         binding.allergiesHeading.text = t("allergies")
         binding.saveProfile.text = t("saveProfile")
+        binding.changePasswordHeading.text = t("changePasswordHeading")
+        binding.changePasswordNote.text = t("changePasswordNote")
+        binding.currentPassword.hint = t("currentPassword")
+        binding.newPassword.hint = t("newPassword")
+        binding.newPasswordConfirm.hint = t("newPasswordConfirm")
+        binding.changePassword.text = t("changePasswordBtn")
         binding.symptoms.hint = t("symptoms")
         binding.discomfort.hint = t("discomfort")
         binding.cct2700.text = t("cct2700")
@@ -3630,7 +3685,15 @@ class MainActivity : AppCompatActivity() {
             val records = data.optJSONArray("records") ?: return
             if (records.length() == 0) return
             val latest = records.getJSONObject(0)
+            val feeling = sameDayFeelingFromRecords(data)
             runOnUiThread {
+                // Prefill empty 今日感覺／不舒服 from same-day saved values (web parity).
+                if (binding.symptoms.text.isNullOrBlank() && feeling.first.isNotBlank()) {
+                    binding.symptoms.setText(feeling.first)
+                }
+                if (binding.discomfort.text.isNullOrBlank() && feeling.second.isNotBlank()) {
+                    binding.discomfort.setText(feeling.second)
+                }
                 hydrateCircleResult(latest)
                 bindAdvice(latest)
                 bindOrganSessionUi(latest)
@@ -3642,6 +3705,36 @@ class MainActivity : AppCompatActivity() {
             }
         } catch (_: Exception) {
         }
+    }
+
+    /** Prefer API today_feeling; else first non-empty same-day symptoms/discomfort. */
+    private fun sameDayFeelingFromRecords(data: org.json.JSONObject): Pair<String, String> {
+        val fromApi = data.optJSONObject("today_feeling")
+        if (fromApi != null) {
+            val s = fromApi.optString("symptoms", "").trim()
+            val d = fromApi.optString("discomfort", "").trim()
+            if (s.isNotEmpty() || d.isNotEmpty()) return s to d
+        }
+        val records = data.optJSONArray("records") ?: return "" to ""
+        var symptoms = ""
+        var discomfort = ""
+        val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+            .format(java.util.Date())
+        for (i in 0 until records.length()) {
+            val row = records.optJSONObject(i) ?: continue
+            val day = row.optString("record_date", "").replace('T', ' ').take(10)
+            if (day != today) break
+            if (symptoms.isEmpty()) {
+                val text = row.optString("symptoms", "").trim()
+                if (text.isNotEmpty()) symptoms = text
+            }
+            if (discomfort.isEmpty()) {
+                val text = row.optString("discomfort", "").trim()
+                if (text.isNotEmpty()) discomfort = text
+            }
+            if (symptoms.isNotEmpty() && discomfort.isNotEmpty()) break
+        }
+        return symptoms to discomfort
     }
 
     /** Body-map stickers + side callouts with pattern text (心 · 實熱), same as web. */
@@ -4792,9 +4885,9 @@ class MainActivity : AppCompatActivity() {
         val shownScores = withoutMaleUterus(scores)
         val shownPatterns = withoutMaleUterus(patterns)
         // Do not paste raw search URLs here — clickable labels live in dietLink / acupointLink.
+        // Hide diet_advice prose (食療整理／建議參考／教學參考非診斷); keep link hint only.
         val parts = mutableListOf(
             "匿名紀錄已寫入 MySQL（教學參考，非診斷）",
-            "食療：" + withoutMaleUterusText(json.optString("diet_advice")),
             t("dietLinkHint"),
         )
         // Under 連結搜尋: hide 脈診分數／證型 until 寸關尺 has measured data.

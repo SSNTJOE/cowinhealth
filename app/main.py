@@ -744,12 +744,64 @@ def _is_same_local_day(record_date) -> bool:
         return False
 
 
+def fetch_same_day_feeling(user_id: str) -> dict[str, str]:
+    """Latest non-empty 今日感覺／不舒服 for today (scan past blank same-day rows)."""
+    conn = connect()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT record_date, symptoms, discomfort
+                FROM health_records
+                WHERE user_id = %s
+                ORDER BY record_date DESC, record_id DESC
+                LIMIT 30
+                """,
+                (user_id,),
+            )
+            rows = cur.fetchall()
+    finally:
+        conn.close()
+    symptoms = ""
+    discomfort = ""
+    for row in rows or []:
+        if not _is_same_local_day(row.get("record_date")):
+            break
+        if not symptoms:
+            text = str(row.get("symptoms") or "").strip()
+            if text:
+                symptoms = text
+        if not discomfort:
+            text = str(row.get("discomfort") or "").strip()
+            if text:
+                discomfort = text
+        if symptoms and discomfort:
+            break
+    return {"symptoms": symptoms, "discomfort": discomfort}
+
+
+def resolve_day_feeling(
+    user_id: str,
+    symptoms: str | None,
+    discomfort: str | None,
+) -> tuple[str, str]:
+    """Keep same-day saved feeling unless the client sends new non-empty text."""
+    incoming_s = str(symptoms or "").strip()
+    incoming_d = str(discomfort or "").strip()
+    if incoming_s and incoming_d:
+        return incoming_s, incoming_d
+    prior = fetch_same_day_feeling(user_id)
+    return incoming_s or prior["symptoms"], incoming_d or prior["discomfort"]
+
+
 def fetch_prior_session_context(user_id: str) -> dict | None:
     """Latest record: scores/lighting for stabilize; same-day modalities to carry forward."""
     allowed = [
         *ORGAN_KEYS,
         "organ_composite_json",
         "record_date",
+        "symptoms",
+        "discomfort",
         "face_grid_json",
         "tongue_grid_json",
         "pulse_json",
@@ -839,6 +891,8 @@ def fetch_prior_session_context(user_id: str) -> dict | None:
     }
     out.update(
         {
+            "symptoms": str(row.get("symptoms") or "").strip() or None,
+            "discomfort": str(row.get("discomfort") or "").strip() or None,
             "face_grid": face_grid,
             "tongue_grid": tongue_grid,
             "pulse": pulse,
@@ -1737,6 +1791,45 @@ def update_profile(
     return {"ok": True, "user": public, "profile_complete": public["profile_complete"]}
 
 
+@app.post("/api/change-password")
+@limiter.limit(AUTH_RATE_LIMIT)
+def change_password(
+    request: Request,
+    current_password: str = Form(...),
+    new_password: str = Form(...),
+    new_password_confirm: str = Form(...),
+):
+    """Require current password; set a new bcrypt hash in MySQL for this session user."""
+    user_id = require_user(request)
+    if len(new_password) < 6:
+        raise HTTPException(status_code=400, detail="密碼至少 6 個字元")
+    if new_password != new_password_confirm:
+        raise HTTPException(status_code=400, detail="兩次輸入的新密碼不一致")
+    if new_password == current_password:
+        raise HTTPException(status_code=400, detail="新密碼不可與目前密碼相同")
+
+    conn = connect()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT password_hash FROM users WHERE user_id = %s",
+                (user_id,),
+            )
+            row = cur.fetchone()
+            if not row or not verify_password(current_password, row.get("password_hash")):
+                raise HTTPException(status_code=401, detail="目前密碼不正確")
+            cur.execute(
+                "UPDATE users SET password_hash = %s WHERE user_id = %s",
+                (hash_password(new_password), user_id),
+            )
+    except HTTPException:
+        raise
+    finally:
+        conn.close()
+
+    return {"ok": True}
+
+
 async def collect_images(
     face: UploadFile | None,
     tongue: UploadFile | None,
@@ -1804,6 +1897,8 @@ async def analyze(
     shot_kinds = {s for s, _ in images}
     circle_only = bool(shot_kinds) and shot_kinds.issubset({"stool", "urine"})
     use_circle_fast = circle_only
+    # Blank form fields keep today's prior 今日感覺／不舒服 (do not wipe on re-shot).
+    symptoms, discomfort = resolve_day_feeling(user_id, symptoms, discomfort)
     pulse = None
     if pulse_json:
         try:
@@ -2073,4 +2168,10 @@ def records(request: Request):
             allergies=user_allergies(profile),
             conditions=user_conditions(profile),
         )
-    return {"user_id": user_id, "records": rows, "trend": build_trend(rows, include_uterus=female)}
+    today_feeling = fetch_same_day_feeling(user_id)
+    return {
+        "user_id": user_id,
+        "records": rows,
+        "trend": build_trend(rows, include_uterus=female),
+        "today_feeling": today_feeling,
+    }

@@ -73,9 +73,24 @@
         </div>
       </form>
       <p id="profile-msg" class="status"></p>
+
+      <h2 data-i18n="changePasswordHeading">變更密碼</h2>
+      <p class="note" data-i18n="changePasswordNote">需輸入目前密碼，並兩次輸入新密碼；確認後寫入 MySQL，之後請用新密碼登入。</p>
+      <form id="change-password-form">
+        <label data-i18n="currentPassword">目前密碼</label>
+        <input type="password" id="current_password" required minlength="6" autocomplete="current-password" />
+        <label data-i18n="newPassword">新密碼</label>
+        <input type="password" id="new_password" required minlength="6" data-i18n-placeholder="passwordMinHint" placeholder="至少 6 個字元" autocomplete="new-password" />
+        <label data-i18n="newPasswordConfirm">再輸入一次新密碼</label>
+        <input type="password" id="new_password_confirm" required minlength="6" data-i18n-placeholder="passwordMinHint" placeholder="至少 6 個字元" autocomplete="new-password" />
+        <div class="actions">
+          <button type="submit" data-i18n="changePasswordBtn">確認變更密碼</button>
+        </div>
+      </form>
+      <p id="change-password-msg" class="status"></p>
     </section>
   </div>
-  <script src="/static/common.js?v=lactose-gluten1"></script>
-  <script src="/static/profile.js?v=lactose-gluten1"></script>
+  <script src="/static/common.js?v=change-password1"></script>
+  <script src="/static/profile.js?v=change-password1"></script>
 </body>
 </html>

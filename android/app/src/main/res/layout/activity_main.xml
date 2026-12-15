@@ -201,6 +201,12 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"/>
         <Button android:id="@+id/saveProfile" android:text="儲存基本資料到 MySQL" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+        <TextView android:id="@+id/changePasswordHeading" android:text="變更密碼" android:layout_width="wrap_content" android:layout_height="wrap_content" android:paddingTop="12dp"/>
+        <TextView android:id="@+id/changePasswordNote" android:text="需輸入目前密碼，並兩次輸入新密碼；確認後寫入 MySQL，之後請用新密碼登入。" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="13sp"/>
+        <EditText android:id="@+id/currentPassword" android:hint="目前密碼" android:inputType="textPassword" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+        <EditText android:id="@+id/newPassword" android:hint="新密碼（至少 6 字）" android:inputType="textPassword" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+        <EditText android:id="@+id/newPasswordConfirm" android:hint="再輸入一次新密碼" android:inputType="textPassword" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+        <Button android:id="@+id/changePassword" android:text="確認變更密碼" android:layout_width="match_parent" android:layout_height="wrap_content"/>
         <EditText android:id="@+id/symptoms" android:hint="今日身體狀況" android:minLines="2" android:layout_width="match_parent" android:layout_height="wrap_content"/>
         <EditText android:id="@+id/discomfort" android:hint="不舒服的地方" android:minLines="2" android:layout_width="match_parent" android:layout_height="wrap_content"/>
         <FrameLayout

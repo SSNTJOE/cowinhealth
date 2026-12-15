@@ -273,11 +273,58 @@ function fillProfile(user) {
   if (typeof refreshOrganMapWeightOverlay === "function") {
     refreshOrganMapWeightOverlay(user.height, user.weight);
   }
+  applyDesignerDetailFolds();
+}
+
+/** Designer-only「細部說明／詳細資料／細項說明」expand controls. */
+const DESIGNER_EMAIL = "cowin.parts@gmail.com";
+
+function isDesignerAccount() {
+  const email = String((window.__healthingUser && window.__healthingUser.email) || "")
+    .trim()
+    .toLowerCase();
+  return email === DESIGNER_EMAIL;
+}
+
+function canShowDetailFold() {
+  return isDesignerAccount();
+}
+
+const DESIGNER_DETAIL_FOLD_IDS = [
+  "face-detail-fold",
+  "tongue-detail-fold",
+  "findings-detail-fold",
+  "organ-score-detail-fold",
+];
+
+/** Hide/remove detail expand UI for everyone except designer. */
+function applyDesignerDetailFolds() {
+  const allow = canShowDetailFold();
+  // CSS lock: folds stay display:none unless body has this class (survives stale JS).
+  document.body.classList.toggle("is-designer-details", allow);
+  DESIGNER_DETAIL_FOLD_IDS.forEach((id) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (!allow) {
+      el.open = false;
+      el.classList.add("hidden");
+      el.setAttribute("hidden", "");
+      el.style.display = "none";
+    } else {
+      el.removeAttribute("hidden");
+      el.style.display = "";
+      // Content sync functions decide .hidden when there is something to show.
+      // organ-score-detail-fold is always eligible once designer is known.
+      if (id === "organ-score-detail-fold") el.classList.remove("hidden");
+    }
+  });
 }
 
 async function loadMe() {
-  const data = await api("/api/me");
+  const data = await api("/api/me?include_email=true");
   if (!data.logged_in) {
+    window.__healthingUser = {};
+    applyDesignerDetailFolds();
     authCard.classList.remove("hidden");
     appCard.classList.add("hidden");
     applyUiLangChrome();
@@ -1016,14 +1063,31 @@ function stripWhere(part) {
   return band + side;
 }
 
+function syncFaceDetailFold(hasContent) {
+  const fold = document.getElementById("face-detail-fold");
+  if (!fold) return;
+  if (!canShowDetailFold() || !hasContent) {
+    fold.open = false;
+    fold.classList.add("hidden");
+    fold.setAttribute("hidden", "");
+    fold.style.display = "none";
+    return;
+  }
+  fold.removeAttribute("hidden");
+  fold.style.display = "";
+  fold.classList.remove("hidden");
+}
+
 function renderFaceGrid(grid, previewUrl) {
   const wrap = document.getElementById("face-grid-wrap");
   if (!grid || !grid.cells) {
     wrap.classList.add("hidden");
+    syncFaceDetailFold(false);
     return;
   }
   lastFaceGrid = grid;
   wrap.classList.remove("hidden");
+  syncFaceDetailFold(true);
   const img = document.getElementById("face-preview");
   if (previewUrl) {
     img.src = previewUrl;
@@ -1108,6 +1172,15 @@ function renderFaceGrid(grid, previewUrl) {
 function syncTongueDetailFold(grid) {
   const fold = document.getElementById("tongue-detail-fold");
   if (!fold) return;
+  if (!canShowDetailFold()) {
+    fold.open = false;
+    fold.classList.add("hidden");
+    fold.setAttribute("hidden", "");
+    fold.style.display = "none";
+    return;
+  }
+  fold.removeAttribute("hidden");
+  fold.style.display = "";
   const hasTongue = Boolean(grid && grid.cells && grid.cells.length);
   const colorLabel = (document.getElementById("color-label") || {}).textContent || "";
   const colorHex = (document.getElementById("color-hex") || {}).textContent || "";
@@ -1750,17 +1823,26 @@ function renderResult(result) {
       li.textContent = typeof localizeTcmText === "function" ? localizeTcmText(line) : line;
       detailList.appendChild(li);
     });
-    if (split.detail.length) detailFold.classList.remove("hidden");
-    else detailFold.classList.add("hidden");
+    if (!canShowDetailFold()) {
+      detailFold.open = false;
+      detailFold.classList.add("hidden");
+      detailFold.setAttribute("hidden", "");
+      detailFold.style.display = "none";
+    } else {
+      detailFold.removeAttribute("hidden");
+      detailFold.style.display = "";
+      if (split.detail.length) detailFold.classList.remove("hidden");
+      else detailFold.classList.add("hidden");
+    }
   }
-  const advice = withoutUterusStatement(result.diet_advice || "");
-  // Hide face color-analysis teaching blobs if they ever ride inside diet_advice.
-  const adviceClean = isFaceColorTeachingFinding(advice) || isLongTeachingDetailFinding(advice)
-    ? ""
-    : advice;
-  document.getElementById("advice").textContent = adviceClean
-    ? localizeTcmText("食療整理：" + adviceClean)
-    : "";
+  // Do not show diet_advice prose (食療整理：建議參考：…教學參考非診斷。).
+  // Keep diet/acupoint search links and recipe chips below.
+  const adviceEl = document.getElementById("advice");
+  if (adviceEl) {
+    adviceEl.textContent = "";
+    adviceEl.classList.add("hidden");
+    adviceEl.setAttribute("hidden", "");
+  }
   const dietLinks = document.getElementById("diet-links") || document.getElementById("links");
   const acuLinks = document.getElementById("acupoint-links") || dietLinks;
   if (dietLinks) dietLinks.innerHTML = "";
@@ -3343,21 +3425,75 @@ function bindRecipePickers() {
   }
 }
 
+function isSameLocalDay(recordDate) {
+  if (!recordDate) return false;
+  const text = String(recordDate).replace("T", " ").slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return text === `${y}-${m}-${d}`;
+}
+
+/** Prefer API today_feeling; else scan same-day rows (skip blank later shots). */
+function sameDayFeelingFromRecords(data) {
+  const fromApi = data && data.today_feeling;
+  if (fromApi && (fromApi.symptoms || fromApi.discomfort)) {
+    return {
+      symptoms: String(fromApi.symptoms || "").trim(),
+      discomfort: String(fromApi.discomfort || "").trim(),
+    };
+  }
+  let symptoms = "";
+  let discomfort = "";
+  const rows = (data && data.records) || [];
+  for (const row of rows) {
+    if (!isSameLocalDay(row.record_date)) break;
+    if (!symptoms && String(row.symptoms || "").trim()) {
+      symptoms = String(row.symptoms).trim();
+    }
+    if (!discomfort && String(row.discomfort || "").trim()) {
+      discomfort = String(row.discomfort).trim();
+    }
+    if (symptoms && discomfort) break;
+  }
+  return { symptoms, discomfort };
+}
+
+/** Prefill empty feeling fields from same-day saved values; never wipe typed text. */
+function prefillFeelingFields(data) {
+  const feeling = sameDayFeelingFromRecords(data);
+  const symEl = document.getElementById("symptoms");
+  const disEl = document.getElementById("discomfort");
+  if (symEl && feeling.symptoms && !String(symEl.value || "").trim()) {
+    symEl.value = feeling.symptoms;
+  }
+  if (disEl && feeling.discomfort && !String(disEl.value || "").trim()) {
+    disEl.value = feeling.discomfort;
+  }
+}
+
 async function loadRecords(opts = {}) {
   const data = await api("/api/records");
   const box = document.getElementById("records");
   renderTrend(data.trend);
+  prefillFeelingFields(data);
   if (!data.records.length) {
     box.textContent = "尚無紀錄";
     renderComplexionHistory([]);
     return;
   }
   const latest = data.records[0];
+  const feeling = sameDayFeelingFromRecords(data);
   const oh = latest.organ_health || {};
   const su = oh.stool_urine || {};
   const dmFindings = findingsFromDayModalities(oh);
   const circleFindings = Array.isArray(su.findings) ? su.findings.slice() : [];
-  const textBits = [latest.symptoms, latest.discomfort].filter(Boolean);
+  const textBits = [
+    feeling.symptoms || latest.symptoms,
+    feeling.discomfort || latest.discomfort,
+  ].filter(Boolean);
   // Keep today's modality findings; do not replace them with only symptoms.
   const mergedFindings = (dmFindings.length ? dmFindings : circleFindings).concat(textBits);
   const findings = opts.preserveFindings ? undefined : mergedFindings;
@@ -3418,7 +3554,8 @@ async function loadRecords(opts = {}) {
         const pattern = patternLabel(score, r[o.pattern]);
         return `<td>${shownScore(score)} ${pattern}</td>`;
       }).join("");
-      return `<tr><td>${date}</td><td>${(r.symptoms || "").slice(0, 12)}</td>${cells}<td>${withoutUterusStatement(r.diet_advice || "")}</td></tr>`;
+      // Prefer empty cell over diet_advice prose (建議參考：…教學參考非診斷。).
+      return `<tr><td>${date}</td><td>${(r.symptoms || "").slice(0, 12)}</td>${cells}<td></td></tr>`;
     })
     .join("");
   box.innerHTML = `<table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table>`;
@@ -4373,14 +4510,20 @@ document.getElementById("auth-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   authMsg.textContent = "";
   try {
+    const loginEmail = String(document.getElementById("email").value || "")
+      .trim()
+      .toLowerCase();
     const data = await api("/api/login", {
       method: "POST",
       body: formBody({
-        email: document.getElementById("email").value,
+        email: loginEmail,
         password: document.getElementById("password").value,
         ...authCaptchaFields(),
       }),
     });
+    // Gate email immediately (login payload has no email); /api/me refreshes next.
+    window.__healthingUser = Object.assign({}, window.__healthingUser || {}, { email: loginEmail });
+    applyDesignerDetailFolds();
     try {
       await api("/api/profile", {
         method: "POST",
@@ -4403,6 +4546,8 @@ document.getElementById("auth-form").addEventListener("submit", async (e) => {
 document.getElementById("logout-btn").addEventListener("click", async () => {
   await api("/api/logout", { method: "POST" });
   sessionStorage.removeItem("daily-asked");
+  window.__healthingUser = {};
+  applyDesignerDetailFolds();
   await loadMe();
 });
 
@@ -4539,6 +4684,8 @@ function refreshLangSensitiveUi() {
 
 window.__onUiLangChrome = refreshLangSensitiveUi;
 bindUiLang(() => refreshLangSensitiveUi());
+
+applyDesignerDetailFolds();
 
 checkMysql()
   .then(() => loadHealthFlagOptions(getUiLang()))
