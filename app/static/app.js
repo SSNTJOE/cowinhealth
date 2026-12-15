@@ -1132,7 +1132,7 @@ function renderFaceGrid(grid, previewUrl) {
         strip.className = "face-cell strip";
         placeFrame(strip, part.box);
         const where = stripWhere(part);
-        strip.innerHTML = `<strong>${part.organs}</strong>${where ? " " + where : ""}<br>${part.bias || ""}`;
+        strip.innerHTML = `<strong>${localizeTcmText(part.organs || "")}</strong>${where ? " " + where : ""}<br>${localizeTcmText(part.bias || "")}`;
         overlay.appendChild(strip);
       });
       return;
@@ -1146,11 +1146,11 @@ function renderFaceGrid(grid, previewUrl) {
         half.className = "half";
         const tag = part.part === "upper" ? "上" : "下";
         const lab = part.lab ? `L${Math.round(part.lab.L)} a${part.lab.a >= 0 ? "+" : ""}${Math.round(part.lab.a)} b${part.lab.b >= 0 ? "+" : ""}${Math.round(part.lab.b)}` : "";
-        half.innerHTML = `<strong>8${tag}</strong> ${part.organs}<br>${lab}<br>${part.bias}`;
+        half.innerHTML = `<strong>8${tag}</strong> ${localizeTcmText(part.organs || "")}<br>${lab}<br>${localizeTcmText(part.bias || "")}`;
         box.appendChild(half);
       });
     } else {
-      box.innerHTML = `<strong>${cell.id}</strong> ${cell.organs}<br>${cell.name}<br>${cell.lab_text || ""}<br>${cell.bias || ""}`;
+      box.innerHTML = `<strong>${cell.id}</strong> ${localizeTcmText(cell.organs || "")}<br>${localizeTcmText(cell.name || "")}<br>${cell.lab_text || ""}<br>${localizeTcmText(cell.bias || "")}`;
     }
     overlay.appendChild(box);
   });
@@ -1158,7 +1158,9 @@ function renderFaceGrid(grid, previewUrl) {
   if (flagBox) {
     const flags = (grid.flags || []).filter((item) => showsFemaleOrgans() || !String(item.text || "").includes("子宮"));
     if (flags.length) {
-      flagBox.textContent = flags.map((item) => item.text).join("；") + "（教學示範）";
+      flagBox.textContent = localizeTcmText(
+        flags.map((item) => item.text).join("；") + "（教學示範）"
+      );
       flagBox.classList.remove("hidden");
     } else {
       flagBox.textContent = "";
@@ -1188,7 +1190,7 @@ function renderFaceGrid(grid, previewUrl) {
       .join("");
     const reading = stripColorMeasurementProse(cell.reading || cell.bias || "");
     const interpretation = stripColorMeasurementProse(cell.interpretation || "");
-    card.innerHTML = `<div><span class="swatch" style="background:${cell.hex}"></span><b>第 ${cell.id} 格 ${cell.name}</b>（${cell.organs}）</div>
+    card.innerHTML = `<div><span class="swatch" style="background:${cell.hex}"></span><b>${localizeTcmText(`第 ${cell.id} 格 ${cell.name || ""}`)}</b>（${localizeTcmText(cell.organs || "")}）</div>
       <div>${localizeTcmText(reading)}</div>
       <div>${localizeTcmText(interpretation)}</div>${splitHtml}`;
     list.appendChild(card);
@@ -1243,7 +1245,7 @@ function renderTongueGrid(grid, previewUrl) {
     box.style.width = ((cell.right - cell.left) * 100) + "%";
     box.style.height = ((cell.bottom - cell.top) * 100) + "%";
     const bias = stripColorMeasurementProse(cell.bias || "");
-    box.innerHTML = `<strong>${cell.label}</strong> ${cell.organs}<br>${cell.anatomy}<br>${localizeTcmText(bias)}`;
+    box.innerHTML = `<strong>${localizeTcmText(cell.label || "")}</strong> ${localizeTcmText(cell.organs || "")}<br>${localizeTcmText(cell.anatomy || "")}<br>${localizeTcmText(bias)}`;
     overlay.appendChild(box);
   });
   const flagEl = document.getElementById("tongue-tip-flag");
@@ -1278,7 +1280,7 @@ function renderTongueGrid(grid, previewUrl) {
     card.className = "face-cell-card";
     const reading = stripColorMeasurementProse(cell.reading || cell.bias || "");
     const interpretation = stripColorMeasurementProse(cell.interpretation || "");
-    card.innerHTML = `<div><span class="swatch" style="background:${cell.hex}"></span><b>${cell.label} ${cell.organs}</b>（${cell.anatomy}）</div>
+    card.innerHTML = `<div><span class="swatch" style="background:${cell.hex}"></span><b>${localizeTcmText(`${cell.label || ""} ${cell.organs || ""}`.trim())}</b>（${localizeTcmText(cell.anatomy || "")}）</div>
       <div>${localizeTcmText(reading)}</div>
       <div>${localizeTcmText(interpretation)}</div>`;
     list.appendChild(card);
@@ -1288,7 +1290,7 @@ function renderTongueGrid(grid, previewUrl) {
     card.className = "face-cell-card";
     const reading = stripColorMeasurementProse(coating.reading || `${coating.bias} → ${coating.meaning || ""}`);
     const interpretation = stripColorMeasurementProse(coating.interpretation || "");
-    card.innerHTML = `<div><span class="swatch" style="background:${coating.hex}"></span><b>舌苔</b>（胃／膽／大腸）</div>
+    card.innerHTML = `<div><span class="swatch" style="background:${coating.hex}"></span><b>${localizeTcmText("舌苔")}</b>（${localizeTcmText("胃／膽／大腸")}）</div>
       <div>${localizeTcmText(reading)}</div>
       <div>${localizeTcmText(interpretation)}</div>`;
     list.appendChild(card);
