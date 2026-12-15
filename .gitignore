@@ -6,6 +6,10 @@ __pycache__/
 .vscode/
 uploads/
 *.log
+# MySQL dumps / ad-hoc exports (keep intentional schema tracked)
+*.sql
+!sql/*.sql
+!docs/*.sql
 android/.gradle/
 android/build/
 android/app/build/
