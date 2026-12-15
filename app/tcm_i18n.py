@@ -349,7 +349,7 @@ def localize_token(text: str, lang: str | None) -> str:
         loc = maps.get(code)
         if loc and zh in s:
             s = s.replace(zh, loc)
-    if code == "en":
+    if code in ("en", "ja", "ko"):
         s = (
             s.replace("：", ": ")
             .replace("；", "; ")

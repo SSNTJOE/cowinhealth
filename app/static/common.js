@@ -1938,7 +1938,7 @@ function localizeTcmText(text) {
     const loc = maps && maps[code];
     if (loc && s.indexOf(zh) >= 0) s = s.split(zh).join(loc);
   });
-  if (code === "en") {
+  if (code === "en" || code === "ja" || code === "ko") {
     s = s
       .replace(/：/g, ": ")
       .replace(/；/g, "; ")
