@@ -249,7 +249,7 @@ def dedupe_scored_recipes(
         if cur is None or rank < cur[0]:
             best[key] = (rank, int(score or 0), row)
     winners = [(score, row) for _rank, score, row in best.values()]
-    winners.sort(key=lambda item: (-item[0], localized_name(item[1], lang)))
+    winners.sort(key=lambda item: (-item[0], *recipe_name_sort_key(item[1], lang)))
     return winners
 
 
@@ -274,7 +274,7 @@ def dedupe_ranked_recipes(
         key=lambda item: (
             -item[0],
             -item[1],
-            localized_name(item[2], lang),
+            *recipe_name_sort_key(item[2], lang),
             item[2].get("country") or "",
         )
     )
@@ -692,6 +692,29 @@ def normalize_lang(lang: str | None) -> str:
 def localized_name(row: dict[str, str], lang: str) -> str:
     field = NAME_FIELDS.get(normalize_lang(lang), "name_zh")
     return row.get(field) or row.get("name_zh") or row.get("name_en") or ""
+
+
+def has_dedicated_localized_name(row: dict[str, str], lang: str) -> bool:
+    """True when name_* for ``lang`` is filled (not zh / en fallback)."""
+    code = normalize_lang(lang)
+    field = NAME_FIELDS.get(code)
+    if not field:
+        return False
+    return bool(str(row.get(field) or "").strip())
+
+
+def recipe_name_sort_key(row: dict[str, str], lang: str) -> tuple:
+    """Sort key: prefer titles that exist in the UI lang, then localized label.
+
+    For ja/ko (~30% name_* coverage), zh fallback names otherwise flood the
+    top of country lists (e.g. 北非…) while translated bodies stay buried.
+    """
+    code = normalize_lang(lang)
+    label = (localized_name(row, code) or "").casefold()
+    if code == "zh":
+        return (0, label)
+    tier = 0 if has_dedicated_localized_name(row, code) else 1
+    return (tier, label)
 
 
 def compact_pattern(label: str | None) -> str | None:
@@ -1355,15 +1378,24 @@ def public_recipe(
     )
 
     body_lang = code
-    # If non-zh UI still shows zh body (no translation row), surface a soft note.
+    # After COALESCE, detect residual zh teaching copy (not the translations kwarg —
+    # when translations is None the single-row fetch path used to always flag still_zh).
     body_still_zh = False
     if code != "zh":
-        zh_markers = ("依主要食材", "克、", "較有助於", "需特別留意")
-        sample = f"{benefit}{ban}{working.get('method') or ''}"
-        body_still_zh = any(marker in sample for marker in zh_markers) or (
-            not (translations or {}).get(int(row.get("id") or 0))
-            and code != "zh"
+        zh_markers = (
+            "依主要食材",
+            "克、",
+            "較有助於",
+            "需特別留意",
+            "教學示範煮法",
+            "教學示範：",
         )
+        sample = (
+            f"{working.get('recipe') or ''}"
+            f"{working.get('method') or ''}"
+            f"{benefit}{ban}"
+        )
+        body_still_zh = any(marker in sample for marker in zh_markers)
 
     payload = {
         "id": int(row["id"]),
@@ -1482,8 +1514,8 @@ def filter_recipes(
                 matched.append(item)
             else:
                 safe.append(item)
-        matched.sort(key=lambda item: (-item[0], localized_name(item[1], lang)))
-        safe.sort(key=lambda item: localized_name(item[1], lang))
+        matched.sort(key=lambda item: (-item[0], *recipe_name_sort_key(item[1], lang)))
+        safe.sort(key=lambda item: recipe_name_sort_key(item[1], lang))
         # Collapse 海鮮炒麵·晚膳 / ·燉煮3 style variants to one dish (prefer plain stem).
         picked = dedupe_scored_recipes(matched + safe, lang)
         matched_count = len(matched)
