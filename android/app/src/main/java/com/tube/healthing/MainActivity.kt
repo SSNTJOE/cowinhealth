@@ -84,6 +84,8 @@ class MainActivity : AppCompatActivity() {
 
     /** Normalized email from last successful login/register (prefs-backed). */
     private var loggedInEmail: String = ""
+    /** health_records.user_id that currently owns the feeling EditTexts. */
+    @Volatile private var feelingOwnerUserId: String? = null
     private val langCodes = listOf("zh", "en", "ja", "ko")
     private val organPatterns = listOf(
         "heart_pattern" to "心",
@@ -723,6 +725,8 @@ class MainActivity : AppCompatActivity() {
             )
             if (serverEmail.isNotBlank()) rememberLoggedInEmail(serverEmail)
             runOnUiThread {
+                // Drop prior account's 今日感覺／不舒服 before loading the new user's row.
+                clearFeelingFields()
                 applyFlagOptions(flags)
                 refreshDesignerOnlyUi()
                 applyUser(me.optJSONObject("user"), flags)
@@ -771,6 +775,7 @@ class MainActivity : AppCompatActivity() {
             )
             if (serverEmail.isNotBlank()) rememberLoggedInEmail(serverEmail)
             runOnUiThread {
+                clearFeelingFields()
                 applyFlagOptions(flags)
                 refreshDesignerOnlyUi()
                 applyUser(
@@ -781,6 +786,7 @@ class MainActivity : AppCompatActivity() {
                 refreshRecipeChoices(keepSelection = false)
             }
             refreshTrend()
+            loadLatestAdvice()
             refreshMealCalendar()
             requestSyncSteps()
             refreshCaptcha()
@@ -872,6 +878,13 @@ class MainActivity : AppCompatActivity() {
     private fun clearLoggedInEmail() {
         loggedInEmail = ""
         prefs.edit().remove(DesignerAccess.PREF_LOGGED_IN_EMAIL).apply()
+    }
+
+    /** Clear 今日感覺／不舒服 UI owned by a prior account (App has no logout button). */
+    private fun clearFeelingFields() {
+        binding.symptoms.setText("")
+        binding.discomfort.setText("")
+        feelingOwnerUserId = null
     }
 
     /** Logged-in designer account (email after auth only — never DEBUG alone). */
@@ -3724,18 +3737,29 @@ class MainActivity : AppCompatActivity() {
         try {
             rememberServer()
             val data = api.records()
-            val records = data.optJSONArray("records") ?: return
-            if (records.length() == 0) return
-            val latest = records.getJSONObject(0)
             val feeling = sameDayFeelingFromRecords(data)
+            val ownerId = data.optString("user_id", "").trim()
+            val mustReplace = ownerId.isNotBlank() && ownerId != feelingOwnerUserId
+            val records = data.optJSONArray("records")
             runOnUiThread {
-                // Prefill empty 今日感覺／不舒服 from same-day saved values (web parity).
-                if (binding.symptoms.text.isNullOrBlank() && feeling.first.isNotBlank()) {
+                // Account switch / first bind: replace from this user's today_feeling (blank if none).
+                // Same session: only fill empty fields so typed text is not wiped.
+                if (mustReplace) {
                     binding.symptoms.setText(feeling.first)
-                }
-                if (binding.discomfort.text.isNullOrBlank() && feeling.second.isNotBlank()) {
                     binding.discomfort.setText(feeling.second)
+                    feelingOwnerUserId = ownerId
+                } else {
+                    if (binding.symptoms.text.isNullOrBlank() && feeling.first.isNotBlank()) {
+                        binding.symptoms.setText(feeling.first)
+                    }
+                    if (binding.discomfort.text.isNullOrBlank() && feeling.second.isNotBlank()) {
+                        binding.discomfort.setText(feeling.second)
+                    }
                 }
+            }
+            if (records == null || records.length() == 0) return
+            val latest = records.getJSONObject(0)
+            runOnUiThread {
                 hydrateCircleResult(latest)
                 bindAdvice(latest)
                 bindOrganSessionUi(latest)
