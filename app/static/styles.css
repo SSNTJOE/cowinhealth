@@ -330,6 +330,18 @@ video, canvas, img.preview {
 .status { min-height: 1.4em; color: var(--muted); font-size: 14px; }
 .ok { color: var(--ok); }
 .err { color: #a12626; }
+#auth-msg.auth-err,
+.status.err.auth-err {
+  color: #8b1a1a;
+  font-weight: 700;
+  font-size: 15px;
+  line-height: 1.45;
+  margin-top: 10px;
+  padding: 10px 12px;
+  background: #fde8e8;
+  border: 1px solid #f0b4b4;
+  border-radius: 8px;
+}
 .scores { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 12px; }
 @media (max-width: 700px) { .scores { grid-template-columns: repeat(2, 1fr); } }
 .score {

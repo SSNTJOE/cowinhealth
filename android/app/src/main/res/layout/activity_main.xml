@@ -166,6 +166,19 @@
             <Button android:id="@+id/login" android:text="登入網站帳號" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"/>
             <Button android:id="@+id/register" android:text="註冊寫入 MySQL" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"/>
         </LinearLayout>
+        <TextView
+            android:id="@+id/authError"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="8dp"
+            android:paddingBottom="4dp"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
+            android:textSize="15sp"
+            android:textStyle="bold"
+            android:textColor="#8B1A1A"
+            android:visibility="gone"
+            android:text=""/>
         <TextView android:id="@+id/anon" android:text="尚未登入" android:textSize="18sp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:paddingTop="8dp"/>
         <TextView android:id="@+id/profileHeading" android:text="基本資料（與網站共用 MySQL，教學參考非診斷）" android:layout_width="wrap_content" android:layout_height="wrap_content" android:paddingTop="12dp"/>
         <EditText android:id="@+id/nickname" android:hint="暱稱" android:layout_width="match_parent" android:layout_height="wrap_content"/>

@@ -15,7 +15,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from itsdangerous import BadSignature, SignatureExpired, TimestampSigner
 from pymysql.err import IntegrityError
-from slowapi import Limiter, _rate_limit_exceeded_handler
+from slowapi import Limiter
 from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
 
@@ -84,7 +84,20 @@ AUTH_RATE_LIMIT = "5/minute"
 limiter = Limiter(key_func=get_remote_address, default_limits=[])
 app = FastAPI(title="Health-ing")
 app.state.limiter = limiter
-app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+
+
+def _auth_rate_limit_handler(request: Request, exc: RateLimitExceeded):
+    """Clear Chinese detail so clients do not confuse 429 with captcha failure."""
+    del request, exc
+    return JSONResponse(
+        status_code=429,
+        content={
+            "detail": "登入嘗試過於頻繁，請約一分鐘後再試（帳號／密碼問題，不是驗證碼）",
+        },
+    )
+
+
+app.add_exception_handler(RateLimitExceeded, _auth_rate_limit_handler)
 app.add_middleware(
     CORSMiddleware,
     # LAN phone/browser origins vary by ipconfig IPv4; regex covers local + RFC1918.
@@ -1572,6 +1585,10 @@ def login(
         captcha_answer=captcha_answer,
     )
     email = email.strip().lower()
+    if not email:
+        raise HTTPException(status_code=400, detail="請填寫 E-mail")
+    if not EMAIL_RE.match(email):
+        raise HTTPException(status_code=400, detail="E-mail 格式不正確")
     user_id: str | None = None
     conn = connect()
     try:
@@ -1581,8 +1598,11 @@ def login(
                 (email,),
             )
             row = cur.fetchone()
-            if not row or not verify_password(password, row["password_hash"]):
-                raise HTTPException(status_code=401, detail="E-mail 或密碼錯誤")
+            # Distinguish wrong email vs wrong password when the lookup is clear.
+            if not row:
+                raise HTTPException(status_code=401, detail="找不到此 E-mail 帳號")
+            if not verify_password(password, row["password_hash"] or ""):
+                raise HTTPException(status_code=401, detail="密碼錯誤")
             user_id = row["user_id"]
             # Upgrade legacy pbkdf2 hashes to bcrypt after a successful login.
             if needs_rehash(row["password_hash"]):
@@ -1596,7 +1616,7 @@ def login(
         conn.close()
 
     if not user_id:
-        raise HTTPException(status_code=401, detail="E-mail 或密碼錯誤")
+        raise HTTPException(status_code=401, detail="帳號或密碼錯誤")
     token = signer.sign(user_id.encode("utf-8")).decode("utf-8")
     user = fetch_user(user_id) or {"user_id": user_id}
     payload = JSONResponse(

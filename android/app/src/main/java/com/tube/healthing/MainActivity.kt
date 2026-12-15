@@ -529,6 +529,44 @@ class MainActivity : AppCompatActivity() {
         return msg.takeIf { it.isNotBlank() && !it.startsWith("CAPTCHA_") } ?: t("toastCaptchaFail")
     }
 
+    /** Prefer clear wrong-email / wrong-password prompts; never hide them under captcha copy. */
+    private fun friendlyAuthError(e: Exception): String {
+        val raw = (e.message ?: "").trim()
+        val detail = raw.replace(Regex("^HTTP \\d+:\\s*"), "").trim()
+        val blob = "$raw $detail".lowercase()
+        when {
+            detail.contains("找不到此 E-mail") || detail.contains("E-mail 格式") ||
+                detail.contains("請填寫 E-mail") ->
+                return if (currentLang() == "zh") detail else t("toastAuthEmailMissing")
+            detail.contains("密碼錯誤") ->
+                return if (currentLang() == "zh") detail else t("toastAuthBadPassword")
+            detail.contains("帳號或密碼") || detail.contains("E-mail 或密碼") ->
+                return if (currentLang() == "zh") detail else t("toastAuthCredentials")
+            detail.contains("過於頻繁") || blob.contains("rate limit") || blob.contains("http 429") ->
+                return t("toastAuthRateLimit")
+            detail.contains("驗證碼") ->
+                return detail
+            blob.contains("http 401") || detail == "登入失敗" || detail == "註冊失敗" ->
+                return t("toastAuthCredentials")
+        }
+        return friendlyNetworkError(e)
+    }
+
+    private fun clearAuthError() {
+        runOnUiThread {
+            binding.authError.text = ""
+            binding.authError.visibility = android.view.View.GONE
+        }
+    }
+
+    private fun showAuthError(message: String) {
+        runOnUiThread {
+            binding.authError.text = message
+            binding.authError.visibility = android.view.View.VISIBLE
+            Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+        }
+    }
+
     /** Strip data-URL prefix / whitespace; tolerate URL-safe and NO_WRAP base64. */
     private fun decodeCaptchaBase64(raw: String): Bitmap? {
         var b64 = raw.trim()
@@ -622,17 +660,19 @@ class MainActivity : AppCompatActivity() {
         Toast.makeText(this, message, Toast.LENGTH_LONG).show()
     }
 
-    private fun refreshCaptcha() {
+    private fun refreshCaptcha(quiet: Boolean = false) {
         try {
-            if (!rememberServer(showFeedback = true)) {
-                runOnUiThread {
-                    val msg = when {
-                        binding.server.text.toString().isBlank() -> t("toastServerEmpty")
-                        looksLikePlaceholderHost(binding.server.text.toString()) -> t("toastServerPlaceholder")
-                        looksLikeLoopbackHost(binding.server.text.toString()) -> t("toastServerLoopback")
-                        else -> t("toastCaptchaFail")
+            if (!rememberServer(showFeedback = !quiet)) {
+                if (!quiet) {
+                    runOnUiThread {
+                        val msg = when {
+                            binding.server.text.toString().isBlank() -> t("toastServerEmpty")
+                            looksLikePlaceholderHost(binding.server.text.toString()) -> t("toastServerPlaceholder")
+                            looksLikeLoopbackHost(binding.server.text.toString()) -> t("toastServerLoopback")
+                            else -> t("toastCaptchaFail")
+                        }
+                        showCaptchaFailure(msg)
                     }
-                    showCaptchaFailure(msg)
                 }
                 return
             }
@@ -664,8 +704,10 @@ class MainActivity : AppCompatActivity() {
             Log.i(CAPTCHA_TAG, "captcha ImageView updated ${bmp.width}x${bmp.height}")
         } catch (e: Exception) {
             Log.e(CAPTCHA_TAG, "refreshCaptcha failed: ${e.javaClass.simpleName} ${e.message}", e)
-            val msg = friendlyNetworkError(e)
-            runOnUiThread { showCaptchaFailure(msg) }
+            if (!quiet) {
+                val msg = friendlyNetworkError(e)
+                runOnUiThread { showCaptchaFailure(msg) }
+            }
         }
     }
 
@@ -680,11 +722,12 @@ class MainActivity : AppCompatActivity() {
 
     private fun login() {
         try {
+            clearAuthError()
             if (!rememberServer(showFeedback = true)) return
             val answer = binding.captchaAnswer.text.toString().trim()
             val honeypot = binding.websiteUrl.text?.toString().orEmpty()
             if (captchaToken.isBlank() || answer.isBlank()) {
-                runOnUiThread { Toast.makeText(this, t("toastNeedCaptcha"), Toast.LENGTH_SHORT).show() }
+                showAuthError(t("toastNeedCaptcha"))
                 return
             }
             api.login(
@@ -698,6 +741,7 @@ class MainActivity : AppCompatActivity() {
             val me = api.me()
             val flags = flagsOrNull()
             runOnUiThread {
+                clearAuthError()
                 applyFlagOptions(flags)
                 applyUser(me.optJSONObject("user"), flags)
                 Toast.makeText(this, t("toastLoggedIn"), Toast.LENGTH_SHORT).show()
@@ -710,18 +754,20 @@ class MainActivity : AppCompatActivity() {
             requestSyncSteps()
             refreshCaptcha()
         } catch (e: Exception) {
-            refreshCaptcha()
-            runOnUiThread { Toast.makeText(this, friendlyNetworkError(e), Toast.LENGTH_LONG).show() }
+            // Show credential error first; quiet captcha refresh must not overlay captcha/429 toasts.
+            showAuthError(friendlyAuthError(e))
+            refreshCaptcha(quiet = true)
         }
     }
 
     private fun register() {
         try {
+            clearAuthError()
             if (!rememberServer(showFeedback = true)) return
             val answer = binding.captchaAnswer.text.toString().trim()
             val honeypot = binding.websiteUrl.text?.toString().orEmpty()
             if (captchaToken.isBlank() || answer.isBlank()) {
-                runOnUiThread { Toast.makeText(this, t("toastNeedCaptcha"), Toast.LENGTH_SHORT).show() }
+                showAuthError(t("toastNeedCaptcha"))
                 return
             }
             val json = api.register(
@@ -735,6 +781,7 @@ class MainActivity : AppCompatActivity() {
             val me = api.me()
             val flags = flagsOrNull()
             runOnUiThread {
+                clearAuthError()
                 applyFlagOptions(flags)
                 applyUser(
                     me.optJSONObject("user") ?: JSONObject().put("user_id", json.optString("user_id")),
@@ -748,8 +795,8 @@ class MainActivity : AppCompatActivity() {
             requestSyncSteps()
             refreshCaptcha()
         } catch (e: Exception) {
-            refreshCaptcha()
-            runOnUiThread { Toast.makeText(this, friendlyNetworkError(e), Toast.LENGTH_LONG).show() }
+            showAuthError(friendlyAuthError(e))
+            refreshCaptcha(quiet = true)
         }
     }
 
