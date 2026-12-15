@@ -4372,6 +4372,8 @@ const loginCaptcha = bindCaptchaControls();
 document.getElementById("auth-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   authMsg.textContent = "";
+  authMsg.className = "status";
+  authMsg.removeAttribute("role");
   try {
     const data = await api("/api/login", {
       method: "POST",
@@ -4394,8 +4396,11 @@ document.getElementById("auth-form").addEventListener("submit", async (e) => {
     }
     await loadMe();
   } catch (err) {
-    authMsg.textContent = formatApiError(err);
-    authMsg.className = "status err";
+    // Prefer server detail (wrong email / wrong password / rate limit) over generic text.
+    authMsg.textContent = formatApiError(err) || "帳號或密碼錯誤";
+    authMsg.className = "status err auth-err";
+    authMsg.setAttribute("role", "alert");
+    authMsg.scrollIntoView({ behavior: "smooth", block: "nearest" });
     loginCaptcha.reload();
   }
 });

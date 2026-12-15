@@ -640,7 +640,11 @@ class ApiClient(
     private fun executeAuth(req: Request, fallback: String): JSONObject {
         client.newCall(req).execute().use { resp ->
             val json = JSONObject(resp.body?.string().orEmpty().ifBlank { "{}" })
-            if (!resp.isSuccessful) throw RuntimeException(errorDetail(json, fallback))
+            if (!resp.isSuccessful) {
+                val detail = errorDetail(json, fallback)
+                // Prefix status so UI can map 401 credential vs 429 rate-limit clearly.
+                throw RuntimeException("HTTP ${resp.code}: $detail")
+            }
             token = json.getString("token")
             return json
         }
@@ -658,7 +662,10 @@ class ApiClient(
                 val item = detail.opt(index)
                 if (item is JSONObject) item.optString("msg", item.toString()) else item.toString()
             }.ifBlank { fallback }
-            else -> fallback
+            else -> {
+                val err = json.optString("error")
+                if (err.isNotBlank()) err else fallback
+            }
         }
     }
 }

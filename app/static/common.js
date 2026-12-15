@@ -35,6 +35,7 @@ function formatApiError(err) {
   if (!err) return failed;
   if (typeof err === "string") return formatApiDetail(err) || err;
   if (err.detail) return formatApiDetail(err.detail) || failed;
+  if (err.error) return formatApiDetail(err.error) || failed;
   const message = formatApiDetail(err.message);
   return message || err.message || failed;
 }
@@ -49,7 +50,14 @@ async function api(url, options = {}) {
   const res = await fetch(url, { credentials: "include", ...options, headers });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(formatApiDetail(data.detail) || "請求失敗");
+    const detail =
+      formatApiDetail(data.detail)
+      || formatApiDetail(data.error)
+      || (res.status === 429
+        ? "登入嘗試過於頻繁，請約一分鐘後再試（帳號／密碼問題，不是驗證碼）"
+        : "")
+      || "請求失敗";
+    throw new Error(detail);
   }
   return data;
 }
