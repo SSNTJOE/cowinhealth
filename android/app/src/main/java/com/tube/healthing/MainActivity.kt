@@ -1239,12 +1239,13 @@ class MainActivity : AppCompatActivity() {
 
     /** Swap this modality line to 「分析中…」 immediately after capture (before network). */
     private fun showCircleAnalyzing(kind: String) {
+        // Keep canonical zh in circlePanelZh so lang switch + TcmI18n.localize stay coherent.
         replaceCircleModalityLine(
             kind,
             if (kind == CameraFacing.URINE || kind == "urine") {
-                t("circleAnalyzingUrine")
+                "尿尿：分析中…"
             } else {
-                t("circleAnalyzingStool")
+                "大便：分析中…"
             },
         )
         Toast.makeText(this, t("toastCircleBusy"), Toast.LENGTH_SHORT).show()
@@ -1253,7 +1254,11 @@ class MainActivity : AppCompatActivity() {
     /** Replace stuck 「分析中…」 with a visible fail line after timeout/network error. */
     private fun showCircleFailed(kind: String, detail: String) {
         val focusUrine = kind == CameraFacing.URINE || kind == "urine"
-        val base = if (focusUrine) t("circleFailedUrine") else t("circleFailedStool")
+        val base = if (focusUrine) {
+            "尿尿：分析失敗／逾時，請重拍"
+        } else {
+            "大便：分析失敗／逾時，請重拍"
+        }
         val line = if (detail.isBlank()) base else "$base（$detail）"
         replaceCircleModalityLine(kind, line)
     }
@@ -1333,7 +1338,7 @@ class MainActivity : AppCompatActivity() {
         refreshRecipeChoices(keepSelection = true)
         Toast.makeText(
             this,
-            StoolUrineJudge.toastLine(json, focus),
+            localizeCircleJudgment(StoolUrineJudge.toastLine(json, focus)),
             Toast.LENGTH_LONG,
         ).show()
         binding.bodyImage.post {
@@ -1502,11 +1507,12 @@ class MainActivity : AppCompatActivity() {
         val summary = StoolUrineJudge.summaryFromResult(json, kind)
         val finding = StoolUrineJudge.findingLine(json, kind)
         val body = pretty(json)
-        return if (!finding.isNullOrBlank() && !summary.contains(finding.take(8))) {
+        val zh = if (!finding.isNullOrBlank() && !summary.contains(finding.take(8))) {
             "$summary\n$finding\n\n$body"
         } else {
             "$summary\n\n$body"
         }
+        return localizeCircleJudgment(zh)
     }
 
     private fun save() {
@@ -3439,9 +3445,16 @@ class MainActivity : AppCompatActivity() {
 
     private fun setCirclePanelText(zhText: String) {
         circlePanelZh = zhText
-        val shown = if (zhText.isBlank()) "" else TcmI18n.localize(zhText, currentLang())
+        // Face/tongue via TcmI18n HIRE-121; urine/stool palette via StoolUrineI18n
+        val shown = if (zhText.isBlank()) "" else localizeCircleJudgment(zhText)
         binding.circleResult.text = shown
         binding.circleResult.visibility = if (shown.isBlank()) View.GONE else View.VISIBLE
+    }
+
+    /** Compose shared TCM tokens then urine/stool palette (not shared TCM tables). */
+    private fun localizeCircleJudgment(zhText: String): String {
+        val lang = currentLang()
+        return StoolUrineI18n.localize(TcmI18n.localize(zhText, lang), lang)
     }
 
     private fun bindAdvice(json: JSONObject) {

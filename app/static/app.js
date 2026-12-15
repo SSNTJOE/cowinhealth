@@ -1312,11 +1312,106 @@ function renderScoreCards(result) {
   });
 }
 
+/**
+ * Urine/stool judgment palette (canonical zh → en/ja/ko).
+ * Kept separate from TCM_I18N / HIRE-121 face-tongue tables.
+ */
+const CIRCLE_JUDGMENT_I18N = {
+  "尿尿": { en: "Urine", ja: "尿", ko: "소변" },
+  "大便": { en: "Stool", ja: "便", ko: "대변" },
+  "需留意": { en: "Needs attention", ja: "要注意", ko: "주의 필요" },
+  "正常": { en: "Normal", ja: "正常", ko: "정상" },
+  "無法對照": { en: "No match", ja: "照合不可", ko: "대조 불가" },
+  "分析中…": { en: "analyzing…", ja: "分析中…", ko: "분석 중…" },
+  "分析中": { en: "analyzing", ja: "分析中", ko: "분석 중" },
+  "未分類": { en: "Unclassified", ja: "未分類", ko: "미분류" },
+  "近似": { en: "approx.", ja: "近似", ko: "근사" },
+  "透明無色": { en: "Clear / colorless", ja: "透明無色", ko: "투명 무색" },
+  "淡／鵝黃色": { en: "Pale / goose-yellow", ja: "淡／ガチョウ黄", ko: "옅은／거위 노랑" },
+  "深黃色（脫水）": { en: "Deep yellow (dehydration)", ja: "濃い黄色（脱水）", ko: "진한 노랑(탈수)" },
+  "濃茶／可樂色": { en: "Dark tea / cola", ja: "濃い茶／コーラ色", ko: "진한 차／콜라색" },
+  "膽紅素橘褐": { en: "Bilirubin orange-brown", ja: "ビリルビン橙褐", ko: "빌리루빈 주황갈" },
+  "紅色／粉紅色（血尿）": { en: "Red / pink (hematuria)", ja: "赤／ピンク（血尿）", ko: "빨강／분홍(혈뇨)" },
+  "乳白色／混濁": { en: "Milky / cloudy", ja: "乳白色／混濁", ko: "유백색／혼탁" },
+  "黑色／瀝青色": { en: "Black / tarry", ja: "黒／タール色", ko: "검정／타르색" },
+  "灰白色／陶土色": { en: "Clay / gray-white", ja: "灰白／陶土色", ko: "회백／점토색" },
+  "鮮紅色／暗紅色": { en: "Bright / dark red", ja: "鮮赤／暗赤", ko: "선홍／암홍" },
+  "墨綠色／深綠色": { en: "Dark / deep green", ja: "深緑／濃緑", ko: "진녹／짙은 초록" },
+  "黃褐色／金黃色": { en: "Yellow-brown / golden", ja: "黄褐／金色", ko: "황갈／금황" },
+  "淡黃色／帶油光": { en: "Pale yellow / oily sheen", ja: "淡黄／油光", ko: "연노랑／유광" },
+  "接近判定標準": { en: "near teaching standard", ja: "判定標準に近い", ko: "판정 표준에 가까움" },
+  "偏離教學色盤": { en: "off teaching palette", ja: "教材パレットから外れる", ko: "교육 색판에서 벗어남" },
+  "可能染色": { en: "possible staining", ja: "染色の可能性", ko: "염색 가능" },
+  "尚無色調判斷": { en: "no color judgment yet", ja: "色調判定なし", ko: "색조 판정 없음" },
+  "分析失敗／逾時，請重拍": {
+    en: "analysis failed/timed out — retake",
+    ja: "分析失敗／タイムアウト、再撮影してください",
+    ko: "분석 실패/시간 초과 — 다시 촬영",
+  },
+  "細密泡沫": { en: "fine dense foam", ja: "細密な泡", ko: "미세 밀집 거품" },
+  "粗疏泡沫": { en: "coarse sparse foam", ja: "粗い泡", ko: "거친 성긴 거품" },
+  "混合泡沫": { en: "mixed foam", ja: "混合泡", ko: "혼합 거품" },
+  "泡沫持續警覺": { en: "persistent foam alert", ja: "泡の持続注意", ko: "거품 지속 주의" },
+  "油光／淡脂線索": { en: "oily / pale-fat cue", ja: "油光／淡脂の手がかり", ko: "유광／옅은 지방 단서" },
+  "尿尿色診（教學參考，非診斷）": {
+    en: "Urine color (teaching reference, not a diagnosis)",
+    ja: "尿色診（教材参考、診断ではありません）",
+    ko: "소변 색진(교육 참고, 진단 아님)",
+  },
+  "大便色診（教學參考，非診斷）": {
+    en: "Stool color (teaching reference, not a diagnosis)",
+    ja: "便色診（教材参考、診断ではありません）",
+    ko: "대변 색진(교육 참고, 진단 아님)",
+  },
+  "染色較可能": { en: "staining more likely", ja: "染色の可能性が高い", ko: "염색 가능성 큼" },
+  "水液偏粉紅": { en: "pinkish liquid", ja: "水液がピンク寄り", ko: "수액이 분홍 경향" },
+  "偏油亮": { en: "glossy / oily", ja: "油光寄り", ko: "유광 경향" },
+};
+
+/** Face/tongue via TCM_I18N (HIRE-121); urine/stool palette via CIRCLE_JUDGMENT_I18N. */
+function localizeCircleJudgmentText(zhText) {
+  const base =
+    typeof localizeTcmText === "function" ? localizeTcmText(zhText) : String(zhText || "");
+  const lang =
+    typeof getUiLang === "function"
+      ? typeof normalizeUiLang === "function"
+        ? normalizeUiLang(getUiLang())
+        : getUiLang()
+      : "zh";
+  const code = String(lang || "zh").toLowerCase();
+  if (code === "zh" || !base) return base;
+  let s = base;
+  Object.keys(CIRCLE_JUDGMENT_I18N)
+    .sort((a, b) => b.length - a.length)
+    .forEach((zh) => {
+      const loc = CIRCLE_JUDGMENT_I18N[zh] && CIRCLE_JUDGMENT_I18N[zh][code];
+      if (loc && s.indexOf(zh) >= 0) s = s.split(zh).join(loc);
+    });
+  return s;
+}
+
+/** Hoist day_modalities notes so App/web both read the latest MySQL record. */
+function circleNoteFromPayload(result, kind) {
+  if (!result || (kind !== "stool" && kind !== "urine")) return null;
+  const oh = result.organ_health || {};
+  const su = oh.stool_urine || {};
+  const dm = oh.day_modalities || {};
+  const block = dm[kind];
+  return (
+    result[kind] ||
+    su[kind] ||
+    (block && (block.note || block.class || block)) ||
+    null
+  );
+}
+
 function briefCircleLine(note, kind) {
   if (!note || typeof note !== "object") return "";
   // day_modalities.<kind>.note holds class; legacy callers may pass note or class itself.
   const hit = (note.note && note.note.class) || note.class || note.note || note;
-  const label = String((hit && hit.label) || "").trim();
+  const label = String(
+    (hit && hit.label) || note.color_label || (hit && hit.color_label) || "",
+  ).trim();
   if (!label) return "";
   const tag = kind === "urine" ? "尿尿" : "大便";
   // Stool nearest-standard: show class +「接近判定標準」, never「無法對照」.
@@ -1597,13 +1692,8 @@ function splitFindingsForDisplay(result) {
   faceFinalConclusions(result).forEach((t) => pushUnique(summary, t));
   tongueFinalConclusions(result).forEach((t) => pushUnique(summary, t));
 
-  const oh = (result && result.organ_health) || {};
-  const su = oh.stool_urine || {};
-  const dm = oh.day_modalities || {};
-  const stoolNote =
-    (result && result.stool) || su.stool || (dm.stool && (dm.stool.note || dm.stool.class)) || null;
-  const urineNote =
-    (result && result.urine) || su.urine || (dm.urine && (dm.urine.note || dm.urine.class)) || null;
+  const stoolNote = circleNoteFromPayload(result, "stool");
+  const urineNote = circleNoteFromPayload(result, "urine");
   const stoolBrief = briefCircleLine(stoolNote, "stool");
   const urineBrief = briefCircleLine(urineNote, "urine");
   if (stoolBrief) pushUnique(summary, stoolBrief);
@@ -1652,7 +1742,6 @@ function updateCircleLinesFromResult(result) {
   if (!result) return;
   const oh = result.organ_health || {};
   const dm = oh.day_modalities || {};
-  const su = oh.stool_urine || {};
   if (dm.face && dm.face.color_label && !isFaceGateJargon(dm.face.color_label)) {
     const faceLabel = String(dm.face.color_label).replace(/^臉[色]?[：:]\s*/, "").trim();
     lastDayLines.face = faceLabel.startsWith("臉") ? faceLabel : `臉：${faceLabel}`;
@@ -1666,10 +1755,8 @@ function updateCircleLinesFromResult(result) {
   if (dm.pulse && (dm.pulse.present || (dm.pulse.findings || []).length)) {
     lastDayLines.pulse = "脈：已測";
   }
-  const stoolNote =
-    result.stool || su.stool || (dm.stool && (dm.stool.note || dm.stool.class)) || null;
-  const urineNote =
-    result.urine || su.urine || (dm.urine && (dm.urine.note || dm.urine.class)) || null;
+  const stoolNote = circleNoteFromPayload(result, "stool");
+  const urineNote = circleNoteFromPayload(result, "urine");
   const stoolLine = briefCircleLine(stoolNote, "stool");
   const urineLine = briefCircleLine(urineNote, "urine");
   if (stoolLine) lastDayLines.stool = stoolLine;
@@ -1705,9 +1792,7 @@ function renderCircleResultPanel() {
     el.classList.add("hidden");
     return;
   }
-  el.textContent = lines
-    .map((line) => (typeof localizeTcmText === "function" ? localizeTcmText(line) : line))
-    .join("\n");
+  el.textContent = lines.map((line) => localizeCircleJudgmentText(line)).join("\n");
   el.classList.remove("hidden");
 }
 
@@ -1738,7 +1823,7 @@ function renderResult(result) {
   findings.innerHTML = "";
   split.summary.forEach((line) => {
     const li = document.createElement("li");
-    li.textContent = typeof localizeTcmText === "function" ? localizeTcmText(line) : line;
+    li.textContent = localizeCircleJudgmentText(line);
     findings.appendChild(li);
   });
   const detailFold = document.getElementById("findings-detail-fold");
@@ -1747,7 +1832,7 @@ function renderResult(result) {
     detailList.innerHTML = "";
     split.detail.forEach((line) => {
       const li = document.createElement("li");
-      li.textContent = typeof localizeTcmText === "function" ? localizeTcmText(line) : line;
+      li.textContent = localizeCircleJudgmentText(line);
       detailList.appendChild(li);
     });
     if (split.detail.length) detailFold.classList.remove("hidden");
@@ -3368,8 +3453,8 @@ async function loadRecords(opts = {}) {
       overlays: latest.overlays || {},
       pattern_scores: latest.pattern_scores,
       organ_health: latest.organ_health,
-      stool: su.stool || null,
-      urine: su.urine || null,
+      stool: circleNoteFromPayload({ organ_health: latest.organ_health, stool: su.stool }, "stool"),
+      urine: circleNoteFromPayload({ organ_health: latest.organ_health, urine: su.urine }, "urine"),
       findings: findings || textBits,
       diet_advice: latest.diet_advice,
       diet_url: latest.diet_url,
@@ -3397,8 +3482,8 @@ async function loadRecords(opts = {}) {
     // Live shot just rendered — refresh persistent day panel from DB merge.
     updateCircleLinesFromResult({
       organ_health: latest.organ_health,
-      stool: su.stool || null,
-      urine: su.urine || null,
+      stool: circleNoteFromPayload({ organ_health: latest.organ_health, stool: su.stool }, "stool"),
+      urine: circleNoteFromPayload({ organ_health: latest.organ_health, urine: su.urine }, "urine"),
       findings: mergedFindings,
     });
     renderCircleResultPanel();
@@ -4337,6 +4422,9 @@ async function sendRecord(extraShot) {
     if (lastShots.face && extraShot !== "face") body.append("face", lastShots.face, "face.jpg");
     if (lastShots.tongue && extraShot !== "tongue") body.append("tongue", lastShots.tongue, "tongue.jpg");
   }
+  if (CIRCLE_SHOTS.has(extraShot)) {
+    body.append("circle_fast", "1");
+  }
   const result = await api("/api/record", { method: "POST", body });
   camMsg.textContent = CIRCLE_SHOTS.has(extraShot)
     ? "已產生文字判斷（未存照片）"
@@ -4355,7 +4443,7 @@ async function sendRecord(extraShot) {
   // Live /api/record wins for the modality just shot (DB same-second race / prior merge).
   if (CIRCLE_SHOTS.has(extraShot) && result) {
     const dm = ((result.organ_health || {}).day_modalities || {})[extraShot] || {};
-    const note = result[extraShot] || dm.note || dm;
+    const note = circleNoteFromPayload(result, extraShot) || dm.note || dm;
     const line = briefCircleLine(note, extraShot)
       || (dm.color_label
         ? `${extraShot === "urine" ? "尿尿" : "大便"}：${dm.color_label}`
