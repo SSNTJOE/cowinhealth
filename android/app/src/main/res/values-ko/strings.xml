@@ -171,6 +171,7 @@
     <string name="toast_face_shot">얼굴/입술 촬영됨</string>
     <string name="toast_logged_in">로그인됨 — MySQL 데이터</string>
     <string name="toast_need_captcha">왼쪽 그림 인증을 입력하세요(이메일 아님)</string>
+    <string name="toast_lang_need_captcha">언어가 변경되었습니다. MySQL 데이터를 읽으려면 그림 인증을 다시 입력하고 로그인하세요</string>
     <string name="toast_registered">MySQL에 계정 생성. 기본 정보를 저장하세요</string>
     <string name="toast_saved_profile">기본 정보를 MySQL에 저장했습니다</string>
     <string name="toast_saved_record">MySQL에 저장. 웹과 앱이 같은 데이터를 봅니다</string>

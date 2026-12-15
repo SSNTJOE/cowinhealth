@@ -171,6 +171,7 @@
     <string name="toast_face_shot">顔／唇を撮影しました</string>
     <string name="toast_logged_in">ログインしました（MySQL）</string>
     <string name="toast_need_captcha">左の画像の文字を入力（メールではありません）</string>
+    <string name="toast_lang_need_captcha">言語を切り替えました。MySQL データを読むには画像認証を再入力してログインしてください</string>
     <string name="toast_registered">MySQL にアカウントを作成しました。基本情報を保存してください</string>
     <string name="toast_saved_profile">基本情報を MySQL に保存しました</string>
     <string name="toast_saved_record">MySQL に保存。サイトと App で同じデータです</string>

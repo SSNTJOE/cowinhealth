@@ -35,6 +35,7 @@ import android.widget.Filter
 import android.widget.GridLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
@@ -80,8 +81,14 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         private const val CAPTCHA_TAG = "HealthingCaptcha"
+        /** Survives Activity recreate from [AppCompatDelegate.setApplicationLocales]. */
+        private const val KEY_LANG_CAPTCHA_REMIND = "lang_change_captcha_remind"
     }
     private val langCodes = listOf("zh", "en", "ja", "ko")
+    /** Ignore the first Spinner selection from [setupLanguageSpinner] setSelection. */
+    private var langSpinnerReady = false
+    /** One toast/scroll per Activity instance (flag stays until login). */
+    private var langCaptchaRemindShownThisInstance = false
     private val organPatterns = listOf(
         "heart_pattern" to "心",
         "liver_pattern" to "肝",
@@ -698,6 +705,7 @@ class MainActivity : AppCompatActivity() {
             val me = api.me()
             val flags = flagsOrNull()
             runOnUiThread {
+                clearLangChangeCaptchaRemind()
                 applyFlagOptions(flags)
                 applyUser(me.optJSONObject("user"), flags)
                 Toast.makeText(this, t("toastLoggedIn"), Toast.LENGTH_SHORT).show()
@@ -735,6 +743,7 @@ class MainActivity : AppCompatActivity() {
             val me = api.me()
             val flags = flagsOrNull()
             runOnUiThread {
+                clearLangChangeCaptchaRemind()
                 applyFlagOptions(flags)
                 applyUser(
                     me.optJSONObject("user") ?: JSONObject().put("user_id", json.optString("user_id")),
@@ -2408,6 +2417,46 @@ class MainActivity : AppCompatActivity() {
 
     private fun apiTokenMissing(): Boolean = !api.hasToken()
 
+    private fun markLangChangeCaptchaRemind() {
+        prefs.edit().putBoolean(KEY_LANG_CAPTCHA_REMIND, true).apply()
+    }
+
+    private fun clearLangChangeCaptchaRemind() {
+        prefs.edit().putBoolean(KEY_LANG_CAPTCHA_REMIND, false).apply()
+    }
+
+    private fun peekLangChangeCaptchaRemind(): Boolean =
+        prefs.getBoolean(KEY_LANG_CAPTCHA_REMIND, false)
+
+    /**
+     * After UI language change, per-app locales often recreate the Activity and drop the
+     * in-memory Bearer token — MySQL-backed screens stay empty until image captcha + login.
+     * Remind clearly (toast + captcha note + meal idle) without changing auth APIs.
+     * Pref flag is cleared only on successful login/register so a dying Activity cannot
+     * swallow the tip before the recreated one runs.
+     */
+    private fun remindCaptchaAfterLangChangeIfNeeded() {
+        if (!peekLangChangeCaptchaRemind()) return
+        if (!apiTokenMissing()) {
+            clearLangChangeCaptchaRemind()
+            return
+        }
+        if (langCaptchaRemindShownThisInstance || isDestroyed || isFinishing) return
+        langCaptchaRemindShownThisInstance = true
+        val msg = t("toastLangNeedCaptcha")
+        showMealIdleState()
+        binding.mealNutrientEmpty.text = msg
+        binding.mealNutrientEmpty.visibility = View.VISIBLE
+        binding.captchaNote.text = msg
+        Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+        binding.root.post {
+            if (isDestroyed || isFinishing) return@post
+            binding.captchaAnswer.requestFocus()
+            (binding.root as? ScrollView)?.smoothScrollTo(0, binding.captchaNote.top)
+        }
+        Thread { refreshCaptcha() }.start()
+    }
+
     private fun unwrapDay(payload: JSONObject?): JSONObject? {
         if (payload == null) return null
         return payload.optJSONObject("day") ?: payload
@@ -2643,12 +2692,15 @@ class MainActivity : AppCompatActivity() {
         binding.langSelect.setSelection(index)
         binding.langSelect.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                if (!langSpinnerReady) return
                 val code = langCodes.getOrNull(position) ?: "zh"
                 if (code == currentLang() && AppLocale.isExplicit(this@MainActivity)) {
                     applyLangChrome()
                     return
                 }
                 acknowledgeLocaleSuggest(deviceUiLang())
+                // Flag before locales apply — Activity may recreate and drop the Bearer token.
+                markLangChangeCaptchaRemind()
                 // Android 13+ per-app language + AppCompatDelegate for older APIs.
                 AppLocale.applyUiLang(this@MainActivity, code, explicit = true)
                 applyLangChrome()
@@ -2675,6 +2727,8 @@ class MainActivity : AppCompatActivity() {
                 else refreshRecipeChoices(keepSelection = true)
                 refreshOpenRecipeGridChrome()
                 if (apiTokenMissing()) showMealIdleState()
+                // Same-Activity path (no recreate): remind after layout; recreate uses onCreate post.
+                binding.root.post { remindCaptchaAfterLangChangeIfNeeded() }
                 refreshTrend()
             }
             override fun onNothingSelected(parent: AdapterView<*>?) {}
@@ -2683,6 +2737,7 @@ class MainActivity : AppCompatActivity() {
             val detected = deviceUiLang() ?: return@setOnClickListener
             acknowledgeLocaleSuggest(detected)
             val indexSwitch = langCodes.indexOf(detected).coerceAtLeast(0)
+            markLangChangeCaptchaRemind()
             AppLocale.applyUiLang(this, detected, explicit = true)
             binding.langSelect.setSelection(indexSwitch)
             applyLangChrome()
@@ -2698,6 +2753,8 @@ class MainActivity : AppCompatActivity() {
                 bindOrganSessionUi(session)
                 if (circlePanelZh.isNotBlank()) setCirclePanelText(circlePanelZh)
             }
+            if (apiTokenMissing()) showMealIdleState()
+            binding.root.post { remindCaptchaAfterLangChangeIfNeeded() }
             refreshTrend()
         }
         binding.localeSuggestKeep.setOnClickListener {
@@ -2707,6 +2764,11 @@ class MainActivity : AppCompatActivity() {
             hideLocaleSuggest()
         }
         maybeShowLocaleSuggest()
+        // Arm after setSelection settles so cold-start does not look like a user lang change.
+        binding.langSelect.post {
+            langSpinnerReady = true
+            remindCaptchaAfterLangChangeIfNeeded()
+        }
     }
 
     private fun setupRecipeSpinners() {
@@ -3386,6 +3448,14 @@ class MainActivity : AppCompatActivity() {
         val summaryJson = JSONObject(json.toString())
         summaryJson.put("scores", shownScores ?: JSONObject())
         summaryJson.put("patterns", shownPatterns ?: JSONObject())
+        // Prefer payload fields; fall back to form (same-day prefill) so blank
+        // latest rows still note today's 感覺／不舒服地方 in 今日總結.
+        val symptoms = json.optString("symptoms", "").trim()
+            .ifBlank { binding.symptoms.text?.toString()?.trim().orEmpty() }
+        val discomfort = json.optString("discomfort", "").trim()
+            .ifBlank { binding.discomfort.text?.toString()?.trim().orEmpty() }
+        summaryJson.put("symptoms", symptoms)
+        summaryJson.put("discomfort", discomfort)
         binding.sessionSummary.text = buildSessionSummary(
             summaryJson,
             female,
@@ -3630,7 +3700,15 @@ class MainActivity : AppCompatActivity() {
             val records = data.optJSONArray("records") ?: return
             if (records.length() == 0) return
             val latest = records.getJSONObject(0)
+            val feeling = sameDayFeelingFromRecords(data)
             runOnUiThread {
+                // Prefill empty 今日感覺／不舒服 from same-day saved values (web parity).
+                if (binding.symptoms.text.isNullOrBlank() && feeling.first.isNotBlank()) {
+                    binding.symptoms.setText(feeling.first)
+                }
+                if (binding.discomfort.text.isNullOrBlank() && feeling.second.isNotBlank()) {
+                    binding.discomfort.setText(feeling.second)
+                }
                 hydrateCircleResult(latest)
                 bindAdvice(latest)
                 bindOrganSessionUi(latest)
@@ -3642,6 +3720,36 @@ class MainActivity : AppCompatActivity() {
             }
         } catch (_: Exception) {
         }
+    }
+
+    /** Prefer API today_feeling; else first non-empty same-day symptoms/discomfort. */
+    private fun sameDayFeelingFromRecords(data: org.json.JSONObject): Pair<String, String> {
+        val fromApi = data.optJSONObject("today_feeling")
+        if (fromApi != null) {
+            val s = fromApi.optString("symptoms", "").trim()
+            val d = fromApi.optString("discomfort", "").trim()
+            if (s.isNotEmpty() || d.isNotEmpty()) return s to d
+        }
+        val records = data.optJSONArray("records") ?: return "" to ""
+        var symptoms = ""
+        var discomfort = ""
+        val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+            .format(java.util.Date())
+        for (i in 0 until records.length()) {
+            val row = records.optJSONObject(i) ?: continue
+            val day = row.optString("record_date", "").replace('T', ' ').take(10)
+            if (day != today) break
+            if (symptoms.isEmpty()) {
+                val text = row.optString("symptoms", "").trim()
+                if (text.isNotEmpty()) symptoms = text
+            }
+            if (discomfort.isEmpty()) {
+                val text = row.optString("discomfort", "").trim()
+                if (text.isNotEmpty()) discomfort = text
+            }
+            if (symptoms.isNotEmpty() && discomfort.isNotEmpty()) break
+        }
+        return symptoms to discomfort
     }
 
     /** Body-map stickers + side callouts with pattern text (心 · 實熱), same as web. */
@@ -4792,9 +4900,9 @@ class MainActivity : AppCompatActivity() {
         val shownScores = withoutMaleUterus(scores)
         val shownPatterns = withoutMaleUterus(patterns)
         // Do not paste raw search URLs here — clickable labels live in dietLink / acupointLink.
+        // Hide diet_advice prose (食療整理／建議參考／教學參考非診斷); keep link hint only.
         val parts = mutableListOf(
             "匿名紀錄已寫入 MySQL（教學參考，非診斷）",
-            "食療：" + withoutMaleUterusText(json.optString("diet_advice")),
             t("dietLinkHint"),
         )
         // Under 連結搜尋: hide 脈診分數／證型 until 寸關尺 has measured data.

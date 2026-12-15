@@ -621,6 +621,16 @@ fun buildSessionSummary(
     val lines = mutableListOf<String>()
     lines.add(L("教學示範，非診斷。"))
 
+    // Today's 感覺 / 不舒服地方 — only when a non-empty value exists.
+    val symptoms = json.optString("symptoms", "").trim()
+    val discomfort = json.optString("discomfort", "").trim()
+    if (symptoms.isNotEmpty()) {
+        lines.add(L("感覺：") + symptoms)
+    }
+    if (discomfort.isNotEmpty()) {
+        lines.add(L("不舒服地方：") + discomfort)
+    }
+
     val health = json.optJSONObject("organ_health")
     val sourceKeys = health?.optJSONArray("source_keys")
     if (sourceKeys != null && sourceKeys.length() > 0) {
@@ -649,11 +659,8 @@ fun buildSessionSummary(
         if (clean.isNotBlank()) lines.add(L(clean))
     }
 
-    val advice = json.optString("diet_advice").trim()
-    if (advice.isNotBlank()) {
-        // Localize wrapper tokens (建議參考／教學參考非診斷); recipe names stay as returned.
-        lines.add(L("食療整理：$advice"))
-    }
+    // Do not show diet_advice prose (食療整理：建議參考：…教學參考非診斷。).
+    // Diet/acupoint search links stay in MainActivity.bindAdvice.
 
     val findings = json.optJSONArray("findings")
     if (findings != null) {
