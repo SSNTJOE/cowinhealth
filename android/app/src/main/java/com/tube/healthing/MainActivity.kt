@@ -80,11 +80,9 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         private const val CAPTCHA_TAG = "HealthingCaptcha"
-        /** Designer email: pulse (debug-only) + detail-expand folds (any build). */
-        private const val DESIGNER_EMAIL = "cowin.parts@gmail.com"
     }
 
-    /** Normalized email from last successful login/register this process (empty until login). */
+    /** Normalized email from last successful login/register (prefs-backed). */
     private var loggedInEmail: String = ""
     private val langCodes = listOf("zh", "en", "ja", "ko")
     private val organPatterns = listOf(
@@ -264,7 +262,11 @@ class MainActivity : AppCompatActivity() {
         binding.preview.implementationMode = PreviewView.ImplementationMode.COMPATIBLE
         binding.preview.scaleType = PreviewView.ScaleType.FILL_CENTER
         ensureLoginFieldsEditable()
+        loggedInEmail = DesignerAccess.normalizeEmail(
+            prefs.getString(DesignerAccess.PREF_LOGGED_IN_EMAIL, null),
+        )
         refreshPulseButtonVisibility()
+        applyFaceTongueDetailVisibility()
         val storedUrl = prefs.getString("base_url", null)
         val savedUrl = sanitizeBaseUrl(
             if (storedUrl.isNullOrBlank()) getString(R.string.default_base_url) else storedUrl,
@@ -835,25 +837,22 @@ class MainActivity : AppCompatActivity() {
         refreshPulseButtonVisibility()
     }
 
-    /** Remember normalized logged-in email for designer-only UI (session / process). */
+    /** Remember normalized logged-in email for designer-only UI (prefs + process). */
     private fun rememberLoggedInEmail(raw: String) {
-        loggedInEmail = raw.trim().lowercase()
+        loggedInEmail = DesignerAccess.normalizeEmail(raw)
+        prefs.edit().putString(DesignerAccess.PREF_LOGGED_IN_EMAIL, loggedInEmail).apply()
         refreshPulseButtonVisibility()
         applyFaceTongueDetailVisibility()
     }
 
-    /** Logged-in designer account (email match + auth token). */
+    /** Logged-in designer account (email after auth only). */
     private fun isDesignerAccount(): Boolean =
-        api.hasToken() && loggedInEmail.equals(DESIGNER_EMAIL, ignoreCase = true)
+        DesignerAccess.canShowDesignerUi(api.hasToken(), loggedInEmail)
 
-    /**
-     * 寸關尺 entry: debug/test builds only, and only when logged in as [DESIGNER_EMAIL].
-     * Release/production builds hide for everyone. PulseActivity backend stays.
-     */
-    private fun canShowPulseMeasure(): Boolean =
-        BuildConfig.DEBUG && isDesignerAccount()
+    /** 寸關尺 entry: [DesignerAccess.DESIGNER_EMAIL] only, any build. */
+    private fun canShowPulseMeasure(): Boolean = isDesignerAccount()
 
-    /** 「細部說明」 folds: designer email only (any build). No Excel backup UI on App. */
+    /** 「細部說明」 folds: designer email only. No Excel backup UI on App. */
     private fun canShowDetailExpand(): Boolean = isDesignerAccount()
 
     private fun refreshPulseButtonVisibility() {

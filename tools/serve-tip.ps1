@@ -74,6 +74,35 @@ if ($html -notmatch 'designer-gates') {
   Write-Warning "Tip cache-bust should include designer-gates tag (found other ?v=). Hard-refresh clients after serve."
 }
 
+# App designer gates (HIRE-108): side-branch APK rebuilds must not wipe these.
+$designerAccess = Join-Path $Root "android\app\src\main\java\com\tube\healthing\DesignerAccess.kt"
+$mainActivity = Join-Path $Root "android\app\src\main\java\com\tube\healthing\MainActivity.kt"
+$mainLayout = Join-Path $Root "android\app\src\main\res\layout\activity_main.xml"
+if (-not (Test-Path $designerAccess)) {
+  throw "Tip missing DesignerAccess.kt (App email gate): $designerAccess"
+}
+$accessText = Get-Content -Raw -Encoding UTF8 $designerAccess
+$mainText = Get-Content -Raw -Encoding UTF8 $mainActivity
+$layoutText = Get-Content -Raw -Encoding UTF8 $mainLayout
+if ($accessText -notmatch 'cowin\.parts@gmail\.com') {
+  throw "DesignerAccess missing DESIGNER_EMAIL: $designerAccess"
+}
+if ($accessText -match 'BuildConfig\.DEBUG') {
+  throw "DesignerAccess must not use BuildConfig.DEBUG (email after auth only): $designerAccess"
+}
+if ($mainText -notmatch 'DesignerAccess\.canShowDesignerUi') {
+  throw "MainActivity missing DesignerAccess gate call: $mainActivity"
+}
+if ($mainText -notmatch 'canShowDetailExpand' -or $mainText -notmatch 'canShowPulseMeasure') {
+  throw "MainActivity missing detail/pulse designer gates: $mainActivity"
+}
+if ($mainText -match 'canShowPulseMeasure\(\)[\s\S]{0,120}BuildConfig\.DEBUG') {
+  throw "canShowPulseMeasure must not use BuildConfig.DEBUG (email after auth only): $mainActivity"
+}
+if ($layoutText -notmatch 'android:id="@\+id/openPulse"[\s\S]*?android:visibility="gone"') {
+  throw "activity_main openPulse must start gone: $mainLayout"
+}
+
 # Stop anything already bound to :8000 so we do not serve a stale process.
 $listeners = Get-NetTCPConnection -LocalPort 8000 -State Listen -ErrorAction SilentlyContinue
 foreach ($c in @($listeners)) {

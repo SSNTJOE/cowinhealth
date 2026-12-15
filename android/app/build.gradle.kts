@@ -9,8 +9,8 @@ android {
         applicationId = "com.tube.healthing"
         minSdk = 26
         targetSdk = 36
-        versionCode = 116
-        versionName = "1.16"
+        versionCode = 118
+        versionName = "1.18"
     }
     buildTypes {
         release {
@@ -23,6 +23,46 @@ android {
     }
     buildFeatures { viewBinding = true }
 }
+
+/** Fail the build if a branch overlay wiped HIRE-108 designer email gates. */
+tasks.register("assertDesignerGates") {
+    doLast {
+        val access = file("src/main/java/com/tube/healthing/DesignerAccess.kt").readText(Charsets.UTF_8)
+        val main = file("src/main/java/com/tube/healthing/MainActivity.kt").readText(Charsets.UTF_8)
+        val layout = file("src/main/res/layout/activity_main.xml").readText(Charsets.UTF_8)
+        fun req(ok: Boolean, msg: String) {
+            if (!ok) throw GradleException("Designer gate missing (HIRE-108): $msg")
+        }
+        req(access.contains("cowin.parts@gmail.com"), "DesignerAccess.DESIGNER_EMAIL")
+        req(access.contains("canShowDesignerUi"), "DesignerAccess.canShowDesignerUi")
+        req(!access.contains("BuildConfig.DEBUG"), "DesignerAccess must not use BuildConfig.DEBUG")
+        req(main.contains("DesignerAccess.canShowDesignerUi"), "MainActivity must call DesignerAccess")
+        req(main.contains("canShowDetailExpand()"), "MainActivity.canShowDetailExpand")
+        req(main.contains("canShowPulseMeasure()"), "MainActivity.canShowPulseMeasure")
+        req(main.contains("rememberLoggedInEmail"), "MainActivity.rememberLoggedInEmail")
+        req(
+            !Regex("""canShowPulseMeasure\(\)[^{]*\{[^}]*BuildConfig\.DEBUG""")
+                .containsMatchIn(main.replace("\r\n", "\n")),
+            "canShowPulseMeasure must not gate on BuildConfig.DEBUG (email after auth only)",
+        )
+        req(
+            Regex("""android:id="@\+id/openPulse"[\s\S]*?android:visibility="gone"""")
+                .containsMatchIn(layout.replace("\r\n", "\n")),
+            "activity_main openPulse must start visibility=gone",
+        )
+        req(
+            Regex("""android:id="@\+id/faceDetailToggle"[\s\S]*?android:visibility="gone"""")
+                .containsMatchIn(layout.replace("\r\n", "\n")),
+            "faceDetailToggle must start visibility=gone",
+        )
+        req(
+            Regex("""android:id="@\+id/tongueDetailToggle"[\s\S]*?android:visibility="gone"""")
+                .containsMatchIn(layout.replace("\r\n", "\n")),
+            "tongueDetailToggle must start visibility=gone",
+        )
+    }
+}
+tasks.named("preBuild").configure { dependsOn("assertDesignerGates") }
 
 dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
