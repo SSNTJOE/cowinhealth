@@ -210,7 +210,7 @@ object TcmI18n {
             val loc = maps[code] ?: continue
             if (s.contains(zh)) s = s.replace(zh, loc)
         }
-        if (code == "en") {
+        if (code == "en" || code == "ja" || code == "ko") {
             s = s
                 .replace("：", ": ")
                 .replace("；", "; ")
