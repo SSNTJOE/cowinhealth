@@ -231,6 +231,10 @@ async function checkMysql() {
 async function loadBackupStatus() {
   const el = document.getElementById("backup-status");
   if (!el) return;
+  if (!canShowDetailFold()) {
+    hideDesignerEl(document.getElementById("backup-detail-fold"));
+    return;
+  }
   try {
     const data = await api("/api/backup/status");
     const c = data.counts || {};
@@ -276,7 +280,7 @@ function fillProfile(user) {
   applyDesignerDetailFolds();
 }
 
-/** Designer-only「細部說明／詳細資料／細項說明」expand controls. */
+/** Designer-only teaching UI: detail expands, 臉/舌分區 grids+icons, Excel backup. */
 const DESIGNER_EMAIL = "cowin.parts@gmail.com";
 
 function isDesignerAccount() {
@@ -295,28 +299,49 @@ const DESIGNER_DETAIL_FOLD_IDS = [
   "tongue-detail-fold",
   "findings-detail-fold",
   "organ-score-detail-fold",
+  "backup-detail-fold",
 ];
 
-/** Hide/remove detail expand UI for everyone except designer. */
+const DESIGNER_TEACHING_WRAP_IDS = ["face-grid-wrap", "tongue-grid-wrap"];
+
+function hideDesignerEl(el) {
+  if (!el) return;
+  if ("open" in el) el.open = false;
+  el.classList.add("hidden");
+  el.setAttribute("hidden", "");
+  el.style.display = "none";
+}
+
+function unlockDesignerEl(el) {
+  if (!el) return;
+  el.removeAttribute("hidden");
+  el.style.display = "";
+}
+
+/** Hide/remove designer teaching UI for everyone except cowin.parts@gmail.com. */
 function applyDesignerDetailFolds() {
   const allow = canShowDetailFold();
-  // CSS lock: folds stay display:none unless body has this class (survives stale JS).
+  // CSS lock: gated nodes stay display:none unless body has this class (survives stale JS).
   document.body.classList.toggle("is-designer-details", allow);
   DESIGNER_DETAIL_FOLD_IDS.forEach((id) => {
     const el = document.getElementById(id);
     if (!el) return;
     if (!allow) {
-      el.open = false;
-      el.classList.add("hidden");
-      el.setAttribute("hidden", "");
-      el.style.display = "none";
+      hideDesignerEl(el);
     } else {
-      el.removeAttribute("hidden");
-      el.style.display = "";
+      unlockDesignerEl(el);
       // Content sync functions decide .hidden when there is something to show.
-      // organ-score-detail-fold is always eligible once designer is known.
-      if (id === "organ-score-detail-fold") el.classList.remove("hidden");
+      // organ-score + backup are always eligible once designer is known.
+      if (id === "organ-score-detail-fold" || id === "backup-detail-fold") {
+        el.classList.remove("hidden");
+      }
     }
+  });
+  DESIGNER_TEACHING_WRAP_IDS.forEach((id) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (!allow) hideDesignerEl(el);
+    // When allow=true, renderFaceGrid / renderTongueGrid own .hidden vs content.
   });
 }
 
@@ -1080,12 +1105,13 @@ function syncFaceDetailFold(hasContent) {
 
 function renderFaceGrid(grid, previewUrl) {
   const wrap = document.getElementById("face-grid-wrap");
-  if (!grid || !grid.cells) {
-    wrap.classList.add("hidden");
+  if (!canShowDetailFold() || !grid || !grid.cells) {
+    hideDesignerEl(wrap);
     syncFaceDetailFold(false);
     return;
   }
   lastFaceGrid = grid;
+  unlockDesignerEl(wrap);
   wrap.classList.remove("hidden");
   syncFaceDetailFold(true);
   const img = document.getElementById("face-preview");
@@ -1191,12 +1217,13 @@ function syncTongueDetailFold(grid) {
 
 function renderTongueGrid(grid, previewUrl) {
   const wrap = document.getElementById("tongue-grid-wrap");
-  if (!grid || !grid.cells) {
-    wrap.classList.add("hidden");
+  if (!canShowDetailFold() || !grid || !grid.cells) {
+    hideDesignerEl(wrap);
     syncTongueDetailFold(null);
     return;
   }
   lastTongueGrid = grid;
+  unlockDesignerEl(wrap);
   wrap.classList.remove("hidden");
   syncTongueDetailFold(grid);
   const img = document.getElementById("tongue-preview");
