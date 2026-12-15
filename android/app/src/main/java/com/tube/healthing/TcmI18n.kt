@@ -47,6 +47,7 @@ object TcmI18n {
         "未見黃" to mapOf("en" to "No yellow", "ja" to "黄なし", "ko" to "황태 없음"),
         "中性" to mapOf("en" to "Neutral", "ja" to "中性", "ko" to "중성"),
         "近似" to mapOf("en" to "approx.", "ja" to "近似", "ko" to "근사"),
+        "膩苔" to mapOf("en" to "Greasy coating", "ja" to "膩苔", "ko" to "니태"),
         "接近" to mapOf("en" to "Near", "ja" to "近い", "ko" to "가까움"),
         "淡紅" to mapOf("en" to "Pale-red", "ja" to "淡紅", "ko" to "담홍"),
         "少苔" to mapOf("en" to "Scant coating", "ja" to "少苔", "ko" to "소태"),
@@ -104,6 +105,16 @@ object TcmI18n {
         "建議參考" to mapOf("en" to "Suggested recipes", "ja" to "参考レシピ", "ko" to "참고 레시피"),
         "教學參考非診斷。" to mapOf("en" to "Teaching reference, not a diagnosis.", "ja" to "教材参考であり診断ではありません。", "ko" to "교육 참고이며 진단이 아닙니다."),
         "教學參考非診斷" to mapOf("en" to "Teaching reference, not a diagnosis", "ja" to "教材参考であり診断ではありません", "ko" to "교육 참고이며 진단이 아닙니다"),
+        "簡結" to mapOf("en" to "summary", "ja" to "要約", "ko" to "요약"),
+        "口乾" to mapOf("en" to "Dry mouth", "ja" to "口渇", "ko" to "구건"),
+        "燥熱" to mapOf("en" to "Dry heat", "ja" to "燥熱", "ko" to "조열"),
+        "寒濕阻滯" to mapOf("en" to "Cold-damp obstruction", "ja" to "寒湿阻滞", "ko" to "한습 저체"),
+        "阻滯" to mapOf("en" to "obstruction", "ja" to "阻滞", "ko" to "저체"),
+        "白膩苔" to mapOf("en" to "Thick greasy white coating", "ja" to "白膩苔", "ko" to "백니태"),
+        "黃膩苔" to mapOf("en" to "Thick greasy yellow coating", "ja" to "黄膩苔", "ko" to "황니태"),
+        "上區白膩苔" to mapOf("en" to "Upper-zone thick greasy white coating", "ja" to "上区の白膩苔", "ko" to "상구 백니태"),
+        "上區黃膩苔" to mapOf("en" to "Upper-zone thick greasy yellow coating", "ja" to "上区の黄膩苔", "ko" to "상구 황니태"),
+        "教學示範" to mapOf("en" to "Teaching demo", "ja" to "教材デモ", "ko" to "교육 시연"),
         "臉色簡結" to mapOf("en" to "Face summary", "ja" to "顔色要約", "ko" to "안색 요약"),
         "五臟六腑簡結" to mapOf("en" to "Organ summary", "ja" to "五臓六腑要約", "ko" to "오장육부 요약"),
         "接近正常" to mapOf("en" to "Near normal", "ja" to "正常に近い", "ko" to "정상에 가까움"),
@@ -183,6 +194,7 @@ object TcmI18n {
         "教學示範，非診斷。" to mapOf("en" to "Teaching demo, not a diagnosis.", "ja" to "教材デモであり診断ではありません。", "ko" to "교육 시연이며 진단이 아닙니다."),
     )
 
+
     fun localize(text: String, lang: String): String {
         val code = when (lang.lowercase()) {
             "en", "english" -> "en"
@@ -192,11 +204,21 @@ object TcmI18n {
         }
         if (code == "zh" || text.isBlank()) return text
         var s = text
-        for (table in listOf(phrase, bias, prefix)) {
-            for ((zh, maps) in table.entries.sortedByDescending { it.key.length }) {
-                val loc = maps[code] ?: continue
-                if (s.contains(zh)) s = s.replace(zh, loc)
-            }
+        val entries = (phrase.entries + bias.entries + prefix.entries)
+            .sortedByDescending { it.key.length }
+        for ((zh, maps) in entries) {
+            val loc = maps[code] ?: continue
+            if (s.contains(zh)) s = s.replace(zh, loc)
+        }
+        if (code == "en") {
+            s = s
+                .replace("：", ": ")
+                .replace("；", "; ")
+                .replace("、", ", ")
+                .replace("／", " / ")
+                .replace("（", " (")
+                .replace("）", ")")
+            s = s.replace(Regex("""[ \t]{2,}"""), " ").trim()
         }
         return s
     }

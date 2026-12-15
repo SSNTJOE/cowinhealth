@@ -6,6 +6,7 @@ UI lang ≠ zh: replace known tokens when rendering short conclusions and prefix
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 # Bias / pattern tokens that appear in face/tongue conclusions and organ stickers.
@@ -51,6 +52,7 @@ BIAS_I18N: dict[str, dict[str, str]] = {
     "未見黃": {"en": "No yellow", "ja": "黄なし", "ko": "황태 없음"},
     "中性": {"en": "Neutral", "ja": "中性", "ko": "중성"},
     "近似": {"en": "approx.", "ja": "近似", "ko": "근사"},
+    "膩苔": {"en": "Greasy coating", "ja": "膩苔", "ko": "니태"},
     "接近": {"en": "Near", "ja": "近い", "ko": "가까움"},
     "淡紅": {"en": "Pale-red", "ja": "淡紅", "ko": "담홍"},
     "少苔": {"en": "Scant coating", "ja": "少苔", "ko": "소태"},
@@ -225,6 +227,16 @@ PHRASE_I18N: dict[str, dict[str, str]] = {
         "ja": "尿を撮影して判定してください",
         "ko": "소변을 촬영해 판독하세요",
     },
+    "簡結": {"en": "summary", "ja": "要約", "ko": "요약"},
+    "口乾": {"en": "Dry mouth", "ja": "口渇", "ko": "구건"},
+    "燥熱": {"en": "Dry heat", "ja": "燥熱", "ko": "조열"},
+    "寒濕阻滯": {"en": "Cold-damp obstruction", "ja": "寒湿阻滞", "ko": "한습 저체"},
+    "阻滯": {"en": "obstruction", "ja": "阻滞", "ko": "저체"},
+    "白膩苔": {"en": "Thick greasy white coating", "ja": "白膩苔", "ko": "백니태"},
+    "黃膩苔": {"en": "Thick greasy yellow coating", "ja": "黄膩苔", "ko": "황니태"},
+    "上區白膩苔": {"en": "Upper-zone thick greasy white coating", "ja": "上区の白膩苔", "ko": "상구 백니태"},
+    "上區黃膩苔": {"en": "Upper-zone thick greasy yellow coating", "ja": "上区の黄膩苔", "ko": "상구 황니태"},
+    "教學示範": {"en": "Teaching demo", "ja": "教材デモ", "ko": "교육 시연"},
     "臉色簡結": {"en": "Face summary", "ja": "顔色要約", "ko": "안색 요약"},
     "五臟六腑簡結": {"en": "Organ summary", "ja": "五臓六腑要約", "ko": "오장육부 요약"},
     "接近正常": {"en": "Near normal", "ja": "正常に近い", "ko": "정상에 가까움"},
@@ -328,12 +340,25 @@ def localize_token(text: str, lang: str | None) -> str:
     if code == "zh" or not text:
         return text
     s = str(text)
-    # Longer phrases first so 肝膽濕熱 wins over 濕熱.
+    # Global longest-match across phrase/bias/prefix so PREFIX 舌 cannot
+    # carve 淡紅舌 into 淡紅Tongue when the full phrase exists.
+    entries: list[tuple[str, dict[str, str]]] = []
     for table in (PHRASE_I18N, BIAS_I18N, PREFIX_I18N):
-        for zh, maps in sorted(table.items(), key=lambda kv: -len(kv[0])):
-            loc = maps.get(code)
-            if loc and zh in s:
-                s = s.replace(zh, loc)
+        entries.extend(table.items())
+    for zh, maps in sorted(entries, key=lambda kv: -len(kv[0])):
+        loc = maps.get(code)
+        if loc and zh in s:
+            s = s.replace(zh, loc)
+    if code == "en":
+        s = (
+            s.replace("：", ": ")
+            .replace("；", "; ")
+            .replace("、", ", ")
+            .replace("／", " / ")
+            .replace("（", " (")
+            .replace("）", ")")
+        )
+        s = re.sub(r"[ \t]{2,}", " ", s).strip()
     return s
 
 
