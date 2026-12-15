@@ -311,6 +311,36 @@ class MainActivity : AppCompatActivity() {
                 saveProfile(nickname, birthYear, gender, height, weight, conditions, allergies)
             }.start()
         }
+        binding.changePassword.setOnClickListener {
+            val currentPassword = binding.currentPassword.text.toString()
+            val newPassword = binding.newPassword.text.toString()
+            val newPasswordConfirm = binding.newPasswordConfirm.text.toString()
+            if (currentPassword.isBlank()) {
+                Toast.makeText(this, t("changePasswordNeedCurrent"), Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            if (newPassword.length < 6) {
+                Toast.makeText(this, t("passwordMinHint"), Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            if (newPassword != newPasswordConfirm) {
+                Toast.makeText(this, t("changePasswordMismatch"), Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            if (newPassword == currentPassword) {
+                Toast.makeText(this, t("changePasswordSame"), Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            AlertDialog.Builder(this)
+                .setMessage(t("changePasswordConfirm"))
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(android.R.string.ok) { _, _ ->
+                    Thread {
+                        changePassword(currentPassword, newPassword, newPasswordConfirm)
+                    }.start()
+                }
+                .show()
+        }
         binding.shotFace.setOnClickListener { captureAligned("face") }
         binding.shotTongue.setOnClickListener { captureAligned("tongue") }
         binding.shotStool.setOnClickListener { captureAligned("stool") }
@@ -1129,6 +1159,25 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun changePassword(
+        currentPassword: String,
+        newPassword: String,
+        newPasswordConfirm: String,
+    ) {
+        try {
+            rememberServer()
+            api.changePassword(currentPassword, newPassword, newPasswordConfirm)
+            runOnUiThread {
+                binding.currentPassword.setText("")
+                binding.newPassword.setText("")
+                binding.newPasswordConfirm.setText("")
+                Toast.makeText(this, t("toastChangedPassword"), Toast.LENGTH_LONG).show()
+            }
+        } catch (e: Exception) {
+            runOnUiThread { Toast.makeText(this, e.message, Toast.LENGTH_LONG).show() }
+        }
+    }
+
     private fun pulseReady(raw: String?): Boolean {
         if (raw.isNullOrBlank()) return false
         return try {
@@ -1674,6 +1723,12 @@ class MainActivity : AppCompatActivity() {
         binding.conditionsHeading.text = t("conditions")
         binding.allergiesHeading.text = t("allergies")
         binding.saveProfile.text = t("saveProfile")
+        binding.changePasswordHeading.text = t("changePasswordHeading")
+        binding.changePasswordNote.text = t("changePasswordNote")
+        binding.currentPassword.hint = t("currentPassword")
+        binding.newPassword.hint = t("newPassword")
+        binding.newPasswordConfirm.hint = t("newPasswordConfirm")
+        binding.changePassword.text = t("changePasswordBtn")
         binding.symptoms.hint = t("symptoms")
         binding.discomfort.hint = t("discomfort")
         binding.cct2700.text = t("cct2700")

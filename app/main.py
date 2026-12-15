@@ -1791,6 +1791,45 @@ def update_profile(
     return {"ok": True, "user": public, "profile_complete": public["profile_complete"]}
 
 
+@app.post("/api/change-password")
+@limiter.limit(AUTH_RATE_LIMIT)
+def change_password(
+    request: Request,
+    current_password: str = Form(...),
+    new_password: str = Form(...),
+    new_password_confirm: str = Form(...),
+):
+    """Require current password; set a new bcrypt hash in MySQL for this session user."""
+    user_id = require_user(request)
+    if len(new_password) < 6:
+        raise HTTPException(status_code=400, detail="密碼至少 6 個字元")
+    if new_password != new_password_confirm:
+        raise HTTPException(status_code=400, detail="兩次輸入的新密碼不一致")
+    if new_password == current_password:
+        raise HTTPException(status_code=400, detail="新密碼不可與目前密碼相同")
+
+    conn = connect()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT password_hash FROM users WHERE user_id = %s",
+                (user_id,),
+            )
+            row = cur.fetchone()
+            if not row or not verify_password(current_password, row.get("password_hash")):
+                raise HTTPException(status_code=401, detail="目前密碼不正確")
+            cur.execute(
+                "UPDATE users SET password_hash = %s WHERE user_id = %s",
+                (hash_password(new_password), user_id),
+            )
+    except HTTPException:
+        raise
+    finally:
+        conn.close()
+
+    return {"ok": True}
+
+
 async def collect_images(
     face: UploadFile | None,
     tongue: UploadFile | None,

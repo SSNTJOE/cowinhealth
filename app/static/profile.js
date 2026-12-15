@@ -1,4 +1,5 @@
 const profileMsg = document.getElementById("profile-msg");
+const changePasswordMsg = document.getElementById("change-password-msg");
 fillHealthFlags(document, {});
 
 async function loadProfile() {
@@ -46,6 +47,56 @@ document.getElementById("profile-form").addEventListener("submit", async (event)
   } catch (err) {
     profileMsg.textContent = formatApiError(err);
     profileMsg.className = "status err";
+  }
+});
+
+document.getElementById("change-password-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  changePasswordMsg.textContent = "";
+  changePasswordMsg.className = "status";
+  const currentPassword = document.getElementById("current_password").value;
+  const newPassword = document.getElementById("new_password").value;
+  const newPasswordConfirm = document.getElementById("new_password_confirm").value;
+  if (!currentPassword) {
+    changePasswordMsg.textContent = uiText("changePasswordNeedCurrent");
+    changePasswordMsg.className = "status err";
+    return;
+  }
+  if (newPassword.length < 6) {
+    changePasswordMsg.textContent = uiText("passwordMinHint");
+    changePasswordMsg.className = "status err";
+    return;
+  }
+  if (newPassword !== newPasswordConfirm) {
+    changePasswordMsg.textContent = uiText("changePasswordMismatch");
+    changePasswordMsg.className = "status err";
+    return;
+  }
+  if (newPassword === currentPassword) {
+    changePasswordMsg.textContent = uiText("changePasswordSame");
+    changePasswordMsg.className = "status err";
+    return;
+  }
+  if (!window.confirm(uiText("changePasswordConfirm"))) {
+    return;
+  }
+  try {
+    await api("/api/change-password", {
+      method: "POST",
+      body: formBody({
+        current_password: currentPassword,
+        new_password: newPassword,
+        new_password_confirm: newPasswordConfirm,
+      }),
+    });
+    document.getElementById("current_password").value = "";
+    document.getElementById("new_password").value = "";
+    document.getElementById("new_password_confirm").value = "";
+    changePasswordMsg.textContent = uiText("changePasswordOk");
+    changePasswordMsg.className = "status ok";
+  } catch (err) {
+    changePasswordMsg.textContent = formatApiError(err);
+    changePasswordMsg.className = "status err";
   }
 });
 
