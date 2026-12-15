@@ -262,11 +262,15 @@ class MainActivity : AppCompatActivity() {
         binding.preview.implementationMode = PreviewView.ImplementationMode.COMPATIBLE
         binding.preview.scaleType = PreviewView.ScaleType.FILL_CENTER
         ensureLoginFieldsEditable()
-        loggedInEmail = DesignerAccess.normalizeEmail(
-            prefs.getString(DesignerAccess.PREF_LOGGED_IN_EMAIL, null),
-        )
-        refreshPulseButtonVisibility()
-        applyFaceTongueDetailVisibility()
+        // Token is process-lifetime only; never unlock from a stale prefs email.
+        if (!api.hasToken()) {
+            clearLoggedInEmail()
+        } else {
+            loggedInEmail = DesignerAccess.normalizeEmail(
+                prefs.getString(DesignerAccess.PREF_LOGGED_IN_EMAIL, null),
+            )
+        }
+        refreshDesignerOnlyUi()
         val storedUrl = prefs.getString("base_url", null)
         val savedUrl = sanitizeBaseUrl(
             if (storedUrl.isNullOrBlank()) getString(R.string.default_base_url) else storedUrl,
@@ -356,6 +360,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        // Re-assert designer gates after auth/account switch / returning from Pulse.
+        refreshDesignerOnlyUi()
         // Restore preview only if user already armed a shoot session.
         if (cameraWanted &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
@@ -706,14 +712,19 @@ class MainActivity : AppCompatActivity() {
                 answer,
                 honeypot,
             )
+            // Gate on the email used to authenticate before any advice/UI bind
+            // (avoids stale prefs email unlocking designer UI for the new account).
+            rememberLoggedInEmail(email)
             runCatching { api.updatePreferredLang(currentLang()) }
             val me = api.me(includeEmail = true)
             val flags = flagsOrNull()
+            val serverEmail = DesignerAccess.normalizeEmail(
+                me.optJSONObject("user")?.optString("email"),
+            )
+            if (serverEmail.isNotBlank()) rememberLoggedInEmail(serverEmail)
             runOnUiThread {
                 applyFlagOptions(flags)
-                rememberLoggedInEmail(
-                    me.optJSONObject("user")?.optString("email").orEmpty().ifBlank { email },
-                )
+                refreshDesignerOnlyUi()
                 applyUser(me.optJSONObject("user"), flags)
                 Toast.makeText(this, t("toastLoggedIn"), Toast.LENGTH_SHORT).show()
                 refreshRecipeChoices(keepSelection = false)
@@ -725,8 +736,12 @@ class MainActivity : AppCompatActivity() {
             requestSyncSteps()
             refreshCaptcha()
         } catch (e: Exception) {
+            clearLoggedInEmail()
             refreshCaptcha()
-            runOnUiThread { Toast.makeText(this, friendlyNetworkError(e), Toast.LENGTH_LONG).show() }
+            runOnUiThread {
+                refreshDesignerOnlyUi()
+                Toast.makeText(this, friendlyNetworkError(e), Toast.LENGTH_LONG).show()
+            }
         }
     }
 
@@ -747,14 +762,17 @@ class MainActivity : AppCompatActivity() {
                 answer,
                 honeypot,
             )
+            rememberLoggedInEmail(email)
             runCatching { api.updatePreferredLang(currentLang()) }
             val me = api.me(includeEmail = true)
             val flags = flagsOrNull()
+            val serverEmail = DesignerAccess.normalizeEmail(
+                me.optJSONObject("user")?.optString("email"),
+            )
+            if (serverEmail.isNotBlank()) rememberLoggedInEmail(serverEmail)
             runOnUiThread {
                 applyFlagOptions(flags)
-                rememberLoggedInEmail(
-                    me.optJSONObject("user")?.optString("email").orEmpty().ifBlank { email },
-                )
+                refreshDesignerOnlyUi()
                 applyUser(
                     me.optJSONObject("user") ?: JSONObject().put("user_id", json.optString("user_id")),
                     flags
@@ -767,8 +785,12 @@ class MainActivity : AppCompatActivity() {
             requestSyncSteps()
             refreshCaptcha()
         } catch (e: Exception) {
+            clearLoggedInEmail()
             refreshCaptcha()
-            runOnUiThread { Toast.makeText(this, friendlyNetworkError(e), Toast.LENGTH_LONG).show() }
+            runOnUiThread {
+                refreshDesignerOnlyUi()
+                Toast.makeText(this, friendlyNetworkError(e), Toast.LENGTH_LONG).show()
+            }
         }
     }
 
@@ -834,30 +856,47 @@ class MainActivity : AppCompatActivity() {
         female = jsonText(user, "gender") == "female"
         loadBodyImage()
         refreshBmi()
-        refreshPulseButtonVisibility()
+        refreshDesignerOnlyUi()
     }
 
-    /** Remember normalized logged-in email for designer-only UI (prefs + process). */
+    /**
+     * Remember normalized logged-in email for designer-only UI (prefs + process).
+     * Safe from background threads — does not touch views; call [refreshDesignerOnlyUi] on UI.
+     */
     private fun rememberLoggedInEmail(raw: String) {
         loggedInEmail = DesignerAccess.normalizeEmail(raw)
         prefs.edit().putString(DesignerAccess.PREF_LOGGED_IN_EMAIL, loggedInEmail).apply()
-        refreshPulseButtonVisibility()
-        applyFaceTongueDetailVisibility()
     }
 
-    /** Logged-in designer account (email after auth only). */
+    /** Drop gate email (login failure / cold start without token / account wipe). */
+    private fun clearLoggedInEmail() {
+        loggedInEmail = ""
+        prefs.edit().remove(DesignerAccess.PREF_LOGGED_IN_EMAIL).apply()
+    }
+
+    /** Logged-in designer account (email after auth only — never DEBUG alone). */
     private fun isDesignerAccount(): Boolean =
         DesignerAccess.canShowDesignerUi(api.hasToken(), loggedInEmail)
 
-    /** 寸關尺 entry: [DesignerAccess.DESIGNER_EMAIL] only, any build. */
-    private fun canShowPulseMeasure(): Boolean = isDesignerAccount()
+    /**
+     * 寸關尺 entry: debug/test builds + [DesignerAccess.DESIGNER_EMAIL] only.
+     * Release/production builds hide for everyone. PulseActivity backend stays.
+     */
+    private fun canShowPulseMeasure(): Boolean =
+        DesignerAccess.canShowPulseUi(BuildConfig.DEBUG, api.hasToken(), loggedInEmail)
 
-    /** 「細部說明」 folds: designer email only. No Excel backup UI on App. */
+    /** 「細部說明」 folds: designer email only (any build). No Excel backup UI on App. */
     private fun canShowDetailExpand(): Boolean = isDesignerAccount()
 
     private fun refreshPulseButtonVisibility() {
         binding.openPulse.visibility =
             if (canShowPulseMeasure()) View.VISIBLE else View.GONE
+    }
+
+    /** Force-hide pulse + detail expands unless the logged-in email is designer. */
+    private fun refreshDesignerOnlyUi() {
+        refreshPulseButtonVisibility()
+        applyFaceTongueDetailVisibility()
     }
 
     private fun refreshBmi() {
@@ -1161,11 +1200,12 @@ class MainActivity : AppCompatActivity() {
                 allergiesJson,
                 preferredLang = currentLang(),
             )
-            val me = api.me()
+            val me = api.me(includeEmail = true)
             val flags = flagsOrNull()
             runOnUiThread {
                 applyFlagOptions(flags)
                 applyUser(me.optJSONObject("user"), flags)
+                refreshDesignerOnlyUi()
                 synchronized(recipeCountryCache) { recipeCountryCache.clear() }
                 Toast.makeText(this, t("toastSavedProfile"), Toast.LENGTH_SHORT).show()
                 refreshRecipeChoices(keepSelection = true)
@@ -1732,7 +1772,7 @@ class MainActivity : AppCompatActivity() {
         binding.shotUrine.text = t("shotUrine")
         refreshAlignHint(alignKind)
         binding.openPulse.text = t("openPulse")
-        refreshPulseButtonVisibility()
+        refreshDesignerOnlyUi()
         binding.save.text = t("save")
         binding.bodyHeading.text = t("bodyHeading")
         binding.bodyNote.text = t("bodyNote")
@@ -1751,7 +1791,6 @@ class MainActivity : AppCompatActivity() {
         ) {
             binding.sessionSummary.text = t("sessionSummaryIdle")
         }
-        applyFaceTongueDetailVisibility()
         binding.trendHeading.text = t("trendHeading")
         binding.trendNote.text = t("trendNote")
         binding.trendEmpty.text = t("trendEmpty")

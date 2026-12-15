@@ -1,10 +1,21 @@
 # Start tip SoT uvicorn from this Health-ing tree only (port 8000).
 # Asserts recipe-grid dialog, diet_advice hide, and designer teaching gates.
 # Siblings: never leave :8000 on a checkout that fails these asserts.
-# Durable tip branch: cursor/designer-gates-durable-6df5 (keeps gates + diet-hide).
+# Durable tip SoT: cursor/designer-gates-durable-6df5 (or harden successor with same asserts).
+# Also run: python tools/_verify_designer_gates.py
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location $Root
+
+$verifyPy = Join-Path $Root "tools\_verify_designer_gates.py"
+if (Test-Path $verifyPy) {
+  $pyCheck = Join-Path $Root ".venv\Scripts\python.exe"
+  if (-not (Test-Path $pyCheck)) { $pyCheck = "python" }
+  & $pyCheck $verifyPy
+  if ($LASTEXITCODE -ne 0) {
+    throw "tools/_verify_designer_gates.py failed — tip/App gates missing or wiped"
+  }
+}
 
 $index = Join-Path $Root "app\static\index.html"
 $appJs = Join-Path $Root "app\static\app.js"
@@ -71,7 +82,13 @@ if ($cssText -and ($cssText -notmatch 'is-designer-details' -or $cssText -notmat
   throw "Tip styles.css missing designer CSS lock for backup/grids: $css"
 }
 if ($html -notmatch 'designer-gates') {
-  Write-Warning "Tip cache-bust should include designer-gates tag (found other ?v=). Hard-refresh clients after serve."
+  throw "Tip cache-bust must include designer-gates tag (i18n/feature checkout wiped it): $index"
+}
+if ($js -notmatch '__healthingUser\s*=\s*Object\.assign\([\s\S]{0,80}email:\s*loginEmail') {
+  throw "Tip app.js must set login email on __healthingUser immediately (account switch): $appJs"
+}
+if ($js -notmatch 'logout-btn[\s\S]{0,400}__healthingUser\s*=\s*\{\}[\s\S]{0,80}applyDesignerDetailFolds') {
+  throw "Tip logout must clear __healthingUser and re-apply designer folds: $appJs"
 }
 
 # App designer gates (HIRE-108): side-branch APK rebuilds must not wipe these.
@@ -87,8 +104,11 @@ $layoutText = Get-Content -Raw -Encoding UTF8 $mainLayout
 if ($accessText -notmatch 'cowin\.parts@gmail\.com') {
   throw "DesignerAccess missing DESIGNER_EMAIL: $designerAccess"
 }
-if ($accessText -match 'BuildConfig\.DEBUG') {
-  throw "DesignerAccess must not use BuildConfig.DEBUG (email after auth only): $designerAccess"
+# KDoc may mention BuildConfig.DEBUG; forbid executable use in DesignerAccess.
+$accessCode = [regex]::Replace($accessText, '(?ms)/\*.*?\*/', '')
+$accessCode = [regex]::Replace($accessCode, '(?m)^\s*//.*$', '')
+if ($accessCode -match 'BuildConfig\.DEBUG') {
+  throw "DesignerAccess must not use BuildConfig.DEBUG (pass isDebugBuild from caller): $designerAccess"
 }
 if ($mainText -notmatch 'DesignerAccess\.canShowDesignerUi') {
   throw "MainActivity missing DesignerAccess gate call: $mainActivity"
@@ -96,11 +116,26 @@ if ($mainText -notmatch 'DesignerAccess\.canShowDesignerUi') {
 if ($mainText -notmatch 'canShowDetailExpand' -or $mainText -notmatch 'canShowPulseMeasure') {
   throw "MainActivity missing detail/pulse designer gates: $mainActivity"
 }
-if ($mainText -match 'canShowPulseMeasure\(\)[\s\S]{0,120}BuildConfig\.DEBUG') {
-  throw "canShowPulseMeasure must not use BuildConfig.DEBUG (email after auth only): $mainActivity"
+if ($mainText -notmatch 'clearLoggedInEmail' -or $mainText -notmatch 'refreshDesignerOnlyUi') {
+  throw "MainActivity missing clearLoggedInEmail/refreshDesignerOnlyUi (account-switch harden): $mainActivity"
+}
+if ($accessText -notmatch 'canShowPulseUi') {
+  throw "DesignerAccess missing canShowPulseUi (release hide + designer email): $designerAccess"
+}
+if ($mainText -notmatch 'DesignerAccess\.canShowPulseUi\(\s*BuildConfig\.DEBUG') {
+  throw "canShowPulseMeasure must call canShowPulseUi(BuildConfig.DEBUG, ...) so release always hides: $mainActivity"
+}
+if ($mainText -match 'fun canShowPulseMeasure\(\)[\s\S]{0,80}return\s+BuildConfig\.DEBUG\s*\}') {
+  throw "canShowPulseMeasure must not unlock on BuildConfig.DEBUG alone: $mainActivity"
 }
 if ($layoutText -notmatch 'android:id="@\+id/openPulse"[\s\S]*?android:visibility="gone"') {
   throw "activity_main openPulse must start gone: $mainLayout"
+}
+if ($layoutText -notmatch 'android:id="@\+id/faceDetailToggle"[\s\S]*?android:visibility="gone"') {
+  throw "faceDetailToggle must start gone: $mainLayout"
+}
+if ($layoutText -notmatch 'android:id="@\+id/tongueDetailToggle"[\s\S]*?android:visibility="gone"') {
+  throw "tongueDetailToggle must start gone: $mainLayout"
 }
 
 # Stop anything already bound to :8000 so we do not serve a stale process.
