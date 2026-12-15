@@ -11,3 +11,11 @@ android/build/
 android/app/build/
 android/**/*.apk
 android/local.properties
+
+# Temp MySQL dumps / one-shot exports (keep formal schema)
+*.sql
+!sql/**/*.sql
+!docs/**/*.sql
+*.sql.gz
+*.sql.bak
+backup.sql
