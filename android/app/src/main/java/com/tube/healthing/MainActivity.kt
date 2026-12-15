@@ -35,6 +35,7 @@ import android.widget.Filter
 import android.widget.GridLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
@@ -80,8 +81,14 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         private const val CAPTCHA_TAG = "HealthingCaptcha"
+        /** Survives Activity recreate from [AppCompatDelegate.setApplicationLocales]. */
+        private const val KEY_LANG_CAPTCHA_REMIND = "lang_change_captcha_remind"
     }
     private val langCodes = listOf("zh", "en", "ja", "ko")
+    /** Ignore the first Spinner selection from [setupLanguageSpinner] setSelection. */
+    private var langSpinnerReady = false
+    /** One toast/scroll per Activity instance (flag stays until login). */
+    private var langCaptchaRemindShownThisInstance = false
     private val organPatterns = listOf(
         "heart_pattern" to "心",
         "liver_pattern" to "肝",
@@ -698,6 +705,7 @@ class MainActivity : AppCompatActivity() {
             val me = api.me()
             val flags = flagsOrNull()
             runOnUiThread {
+                clearLangChangeCaptchaRemind()
                 applyFlagOptions(flags)
                 applyUser(me.optJSONObject("user"), flags)
                 Toast.makeText(this, t("toastLoggedIn"), Toast.LENGTH_SHORT).show()
@@ -735,6 +743,7 @@ class MainActivity : AppCompatActivity() {
             val me = api.me()
             val flags = flagsOrNull()
             runOnUiThread {
+                clearLangChangeCaptchaRemind()
                 applyFlagOptions(flags)
                 applyUser(
                     me.optJSONObject("user") ?: JSONObject().put("user_id", json.optString("user_id")),
@@ -2408,6 +2417,46 @@ class MainActivity : AppCompatActivity() {
 
     private fun apiTokenMissing(): Boolean = !api.hasToken()
 
+    private fun markLangChangeCaptchaRemind() {
+        prefs.edit().putBoolean(KEY_LANG_CAPTCHA_REMIND, true).apply()
+    }
+
+    private fun clearLangChangeCaptchaRemind() {
+        prefs.edit().putBoolean(KEY_LANG_CAPTCHA_REMIND, false).apply()
+    }
+
+    private fun peekLangChangeCaptchaRemind(): Boolean =
+        prefs.getBoolean(KEY_LANG_CAPTCHA_REMIND, false)
+
+    /**
+     * After UI language change, per-app locales often recreate the Activity and drop the
+     * in-memory Bearer token — MySQL-backed screens stay empty until image captcha + login.
+     * Remind clearly (toast + captcha note + meal idle) without changing auth APIs.
+     * Pref flag is cleared only on successful login/register so a dying Activity cannot
+     * swallow the tip before the recreated one runs.
+     */
+    private fun remindCaptchaAfterLangChangeIfNeeded() {
+        if (!peekLangChangeCaptchaRemind()) return
+        if (!apiTokenMissing()) {
+            clearLangChangeCaptchaRemind()
+            return
+        }
+        if (langCaptchaRemindShownThisInstance || isDestroyed || isFinishing) return
+        langCaptchaRemindShownThisInstance = true
+        val msg = t("toastLangNeedCaptcha")
+        showMealIdleState()
+        binding.mealNutrientEmpty.text = msg
+        binding.mealNutrientEmpty.visibility = View.VISIBLE
+        binding.captchaNote.text = msg
+        Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+        binding.root.post {
+            if (isDestroyed || isFinishing) return@post
+            binding.captchaAnswer.requestFocus()
+            (binding.root as? ScrollView)?.smoothScrollTo(0, binding.captchaNote.top)
+        }
+        Thread { refreshCaptcha() }.start()
+    }
+
     private fun unwrapDay(payload: JSONObject?): JSONObject? {
         if (payload == null) return null
         return payload.optJSONObject("day") ?: payload
@@ -2643,12 +2692,15 @@ class MainActivity : AppCompatActivity() {
         binding.langSelect.setSelection(index)
         binding.langSelect.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                if (!langSpinnerReady) return
                 val code = langCodes.getOrNull(position) ?: "zh"
                 if (code == currentLang() && AppLocale.isExplicit(this@MainActivity)) {
                     applyLangChrome()
                     return
                 }
                 acknowledgeLocaleSuggest(deviceUiLang())
+                // Flag before locales apply — Activity may recreate and drop the Bearer token.
+                markLangChangeCaptchaRemind()
                 // Android 13+ per-app language + AppCompatDelegate for older APIs.
                 AppLocale.applyUiLang(this@MainActivity, code, explicit = true)
                 applyLangChrome()
@@ -2675,6 +2727,8 @@ class MainActivity : AppCompatActivity() {
                 else refreshRecipeChoices(keepSelection = true)
                 refreshOpenRecipeGridChrome()
                 if (apiTokenMissing()) showMealIdleState()
+                // Same-Activity path (no recreate): remind after layout; recreate uses onCreate post.
+                binding.root.post { remindCaptchaAfterLangChangeIfNeeded() }
                 refreshTrend()
             }
             override fun onNothingSelected(parent: AdapterView<*>?) {}
@@ -2683,6 +2737,7 @@ class MainActivity : AppCompatActivity() {
             val detected = deviceUiLang() ?: return@setOnClickListener
             acknowledgeLocaleSuggest(detected)
             val indexSwitch = langCodes.indexOf(detected).coerceAtLeast(0)
+            markLangChangeCaptchaRemind()
             AppLocale.applyUiLang(this, detected, explicit = true)
             binding.langSelect.setSelection(indexSwitch)
             applyLangChrome()
@@ -2698,6 +2753,8 @@ class MainActivity : AppCompatActivity() {
                 bindOrganSessionUi(session)
                 if (circlePanelZh.isNotBlank()) setCirclePanelText(circlePanelZh)
             }
+            if (apiTokenMissing()) showMealIdleState()
+            binding.root.post { remindCaptchaAfterLangChangeIfNeeded() }
             refreshTrend()
         }
         binding.localeSuggestKeep.setOnClickListener {
@@ -2707,6 +2764,11 @@ class MainActivity : AppCompatActivity() {
             hideLocaleSuggest()
         }
         maybeShowLocaleSuggest()
+        // Arm after setSelection settles so cold-start does not look like a user lang change.
+        binding.langSelect.post {
+            langSpinnerReady = true
+            remindCaptchaAfterLangChangeIfNeeded()
+        }
     }
 
     private fun setupRecipeSpinners() {

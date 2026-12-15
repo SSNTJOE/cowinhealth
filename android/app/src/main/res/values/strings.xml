@@ -171,6 +171,7 @@
     <string name="toast_face_shot">已拍臉／唇</string>
     <string name="toast_logged_in">已登入，資料來自 MySQL</string>
     <string name="toast_need_captcha">請輸入左圖驗證碼（不是郵件）</string>
+    <string name="toast_lang_need_captcha">語言已切換：請重新輸入圖片驗證碼並登入，才能讀取 MySQL 資料</string>
     <string name="toast_registered">已在 MySQL 建立帳號，請補齊基本資料後儲存</string>
     <string name="toast_saved_profile">基本資料已寫入 MySQL</string>
     <string name="toast_saved_record">已寫入 MySQL，網站與 App 會看到同一份資料</string>

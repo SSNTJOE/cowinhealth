@@ -171,6 +171,7 @@
     <string name="toast_face_shot">Face/lips captured</string>
     <string name="toast_logged_in">Signed in — data from MySQL</string>
     <string name="toast_need_captcha">Enter the image captcha (not email)</string>
+    <string name="toast_lang_need_captcha">Language changed: re-enter the image captcha and sign in to load MySQL data</string>
     <string name="toast_registered">Account created in MySQL; complete profile and save</string>
     <string name="toast_saved_profile">Profile saved to MySQL</string>
     <string name="toast_saved_record">Saved to MySQL; website and app share the same data</string>
