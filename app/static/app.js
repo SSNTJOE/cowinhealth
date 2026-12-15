@@ -374,6 +374,7 @@ async function loadMe() {
     if (detail) detail.textContent = formatApiError(err);
   }
   // Camera opens only on shoot buttons (拍臉/舌/大便/尿尿), then closes after capture.
+  // applyFeelingFields replaces when user_id differs from feelingOwnerUserId (login/logout clear).
   await loadRecords();
   await loadBackupStatus();
   try {
@@ -3490,24 +3491,56 @@ function sameDayFeelingFromRecords(data) {
   return { symptoms, discomfort };
 }
 
-/** Prefill empty feeling fields from same-day saved values; never wipe typed text. */
-function prefillFeelingFields(data) {
+/** Auth owner of the feeling textareas (health_records.user_id). */
+let feelingOwnerUserId = null;
+
+/** Drop prior account's 今日感覺／不舒服 before login/logout. */
+function clearFeelingFields() {
+  ["symptoms", "discomfort", "dialog-symptoms", "dialog-discomfort"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.value = "";
+  });
+  feelingOwnerUserId = null;
+}
+
+/**
+ * Apply same-day feeling from /api/records.
+ * Soft: only fill empty fields (same session, never wipe typed text).
+ * Replace: account switch / first bind for this user_id — set from DB (blank if none).
+ */
+function applyFeelingFields(data, { replace = false } = {}) {
   const feeling = sameDayFeelingFromRecords(data);
+  const owner = data && data.user_id ? String(data.user_id) : "";
+  const mustReplace = replace || (owner && owner !== feelingOwnerUserId);
   const symEl = document.getElementById("symptoms");
   const disEl = document.getElementById("discomfort");
-  if (symEl && feeling.symptoms && !String(symEl.value || "").trim()) {
-    symEl.value = feeling.symptoms;
+  if (symEl) {
+    if (mustReplace) {
+      symEl.value = feeling.symptoms || "";
+    } else if (feeling.symptoms && !String(symEl.value || "").trim()) {
+      symEl.value = feeling.symptoms;
+    }
   }
-  if (disEl && feeling.discomfort && !String(disEl.value || "").trim()) {
-    disEl.value = feeling.discomfort;
+  if (disEl) {
+    if (mustReplace) {
+      disEl.value = feeling.discomfort || "";
+    } else if (feeling.discomfort && !String(disEl.value || "").trim()) {
+      disEl.value = feeling.discomfort;
+    }
   }
+  if (owner) feelingOwnerUserId = owner;
+}
+
+/** @deprecated name kept for callers; soft prefill only. */
+function prefillFeelingFields(data) {
+  applyFeelingFields(data, { replace: false });
 }
 
 async function loadRecords(opts = {}) {
   const data = await api("/api/records");
   const box = document.getElementById("records");
   renderTrend(data.trend);
-  prefillFeelingFields(data);
+  applyFeelingFields(data, { replace: Boolean(opts.replaceFeeling) });
   if (!data.records.length) {
     box.textContent = "尚無紀錄";
     renderComplexionHistory([]);
@@ -4553,6 +4586,8 @@ document.getElementById("auth-form").addEventListener("submit", async (e) => {
     // Gate email immediately (login payload has no email); /api/me refreshes next.
     window.__healthingUser = Object.assign({}, window.__healthingUser || {}, { email: loginEmail });
     applyDesignerDetailFolds();
+    // Drop prior account feeling before loadMe binds the new user's DB row.
+    clearFeelingFields();
     try {
       await api("/api/profile", {
         method: "POST",
@@ -4576,6 +4611,7 @@ document.getElementById("logout-btn").addEventListener("click", async () => {
   await api("/api/logout", { method: "POST" });
   sessionStorage.removeItem("daily-asked");
   window.__healthingUser = {};
+  clearFeelingFields();
   applyDesignerDetailFolds();
   await loadMe();
 });
