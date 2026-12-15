@@ -1109,15 +1109,15 @@ TENDENCY_DELTA_E = 15.0
 # Legacy severe cut (~0.65·ΔE_ref) kept for tongue / older callers.
 SEVERE_DELTA_E_FRAC = 0.65
 # Quiet cohort (no special disease / severe wording): never show below this.
-# Raised 2026-12-13 with ORGAN_SCORE_BIAS (+1 teaching shift): was 4 → 5.
+# Raised 2026-12-13 with prior teaching +1 shift; kept after ORGAN_SCORE_BIAS→0 (2026-12-15).
 QUIET_HEALTH_FLOOR = 5
 # Composites ≥ this may clear to 健康 (was 8; +1 shift → 7).
 HEALTHY_SCORE_MIN = 7
 # Soft menopause/BMI stickers skip only at strong numeric health (keep 8 so score 7
-# can still show 腎虛／肺虛寒 hints after the +1 teaching shift).
+# can still show 腎虛／肺虛寒 hints).
 SOFT_PATTERN_SKIP_SCORE = 8
-# Final teaching bump on every 五臟六腑 composite (心3→4, 肝2→3, 肺4→5, …).
-ORGAN_SCORE_BIAS = 1
+# Teaching bump on every 五臟六腑 composite. Disabled 2026-12-15 (product: no +1).
+ORGAN_SCORE_BIAS = 0
 # Disease organ without 4-modality damage consensus: floor after bias (was 2 → 3).
 SEVERE_MIN_WITHOUT_CONSENSUS = 3
 # Cold/heat stickers only when health ≤ this (scores 5–6 stay 待觀察; ≥7 健康).
@@ -1139,8 +1139,25 @@ HEALTHY_PROXIMITY_LAB_DE_MAX = NORMAL_DELTA_E
 HEALTHY_PROXIMITY_LAB_SCORE_MIN = 7
 # When bianzheng is 正常, soft modality health toward this (not full 8–10).
 NEAR_NORMAL_MODALITY_FLOOR = 7
+# Dual-modality organ hit (face × tongue body × coat): any two indicate the same
+# organ among 心/肝/脾/胃/腎/大腸/小腸 → composite must drop (beats proximity alone).
+DUAL_MODALITY_HIT_ORGANS = frozenset(
+    {
+        "heart",
+        "liver",
+        "spleen",
+        "stomach",
+        "kidney",
+        "large_intestine",
+        "small_intestine",
+    }
+)
+# Subtract this many points from the composite after proximity/bias, then hard-cap.
+DUAL_MODALITY_HIT_PENALTY = 2
+# Hard ceiling after dual-hit (below HEALTHY_SCORE_MIN so card stays off 健康).
+DUAL_MODALITY_HIT_MAX = 5
 # Mild special-disease ceilings when modalities lean near-healthy (ballpark for
-# ~50yo 壯年). +1 with ORGAN_SCORE_BIAS so mild HTN/GERD/fatty-liver caps stay sensible.
+# ~50yo 壯年). Caps kept at prior +1-era levels; ORGAN_SCORE_BIAS is now 0.
 MILD_DISEASE_ORGAN_CEILING: dict[str, dict[str, int]] = {
     "高血壓": {"heart": 8, "kidney": 7, "liver": 7},
     "心臟病": {"heart": 7, "lung": 8},
@@ -1387,7 +1404,10 @@ def apply_organ_score_bias(
     scores: dict[str, int] | None,
     bias: int = ORGAN_SCORE_BIAS,
 ) -> dict[str, int] | None:
-    """Teaching +1 on every organ composite (cap 10). None-safe."""
+    """Optional teaching bump on every organ composite (cap 10). None-safe.
+
+    Product 2026-12-15: ORGAN_SCORE_BIAS defaults to 0 (no +1).
+    """
     if not scores:
         return scores
     bump = int(bias)
@@ -1398,6 +1418,335 @@ def apply_organ_score_bias(
         for key, value in scores.items()
         if value is not None
     }
+
+
+_COMPOUND_ZH_ORGANS: dict[str, tuple[str, ...]] = {
+    "腸胃": ("large_intestine", "stomach"),
+    "胃腸": ("stomach", "large_intestine"),
+    "脾胃": ("spleen", "stomach"),
+    "肝膽": ("liver", "gallbladder"),
+    "心肺": ("heart", "lung"),
+    "脾腎": ("spleen", "kidney"),
+    "肝腎": ("liver", "kidney"),
+}
+
+_DUAL_HIT_PATH_TOKENS = (
+    "實熱",
+    "虛熱",
+    "實寒",
+    "虛寒",
+    "濕熱",
+    "寒濕",
+    "濕氣",
+    "陰虛",
+    "陽虛",
+    "血虛",
+    "血瘀",
+    "寒凝",
+    "胃虛",
+    "脾虛",
+    "腎虛",
+    "實證",
+    "虛證",
+    "熱證",
+    "寒證",
+)
+
+
+def _text_has_pathology_token(text: str) -> bool:
+    raw = str(text or "").strip()
+    if not raw:
+        return False
+    if pattern_short_bias(raw):
+        return True
+    return any(tok in raw for tok in _DUAL_HIT_PATH_TOKENS)
+
+
+def organs_from_teaching_text(text: str) -> set[str]:
+    """Organ keys named in teaching/pattern prose (incl. 腸胃／脾胃 compounds)."""
+    blob = str(text or "")
+    out = set(organs_from_zh(blob))
+    for compound, keys in _COMPOUND_ZH_ORGANS.items():
+        if compound in blob:
+            out.update(keys)
+    return out
+
+
+def _label_indicates_organ_pathology(label: str | None) -> bool:
+    """True for syndrome/teaching labels that implicate an organ (not 健康/待觀察)."""
+    raw = str(label or "").strip()
+    if not raw:
+        return False
+    if raw in _HEALTHY_PATTERN_LABELS:
+        return False
+    if is_healthy_leaning_label(raw):
+        return False
+    if pattern_short_bias(raw):
+        return True
+    return _text_has_pathology_token(raw)
+
+
+def _add_indicated_organs(bucket: set[str], organ_keys: Any) -> None:
+    if isinstance(organ_keys, str):
+        keys = organs_from_teaching_text(organ_keys) or {organ_keys}
+    elif isinstance(organ_keys, (list, tuple, set)):
+        keys = set()
+        for item in organ_keys:
+            if isinstance(item, str) and item in SCORE_KEY_TO_ORGAN.values():
+                keys.add(item)
+            elif isinstance(item, str):
+                keys.update(organs_from_teaching_text(item))
+                if item in {k for k, *_ in ORGAN_META}:
+                    keys.add(item)
+            else:
+                continue
+    else:
+        return
+    for key in keys:
+        if key in DUAL_MODALITY_HIT_ORGANS:
+            bucket.add(str(key))
+
+
+def _indicate_from_pattern_map(
+    bucket: set[str],
+    patterns: dict[str, str] | None,
+) -> None:
+    for organ_key, label in (patterns or {}).items():
+        if organ_key not in DUAL_MODALITY_HIT_ORGANS:
+            continue
+        if _label_indicates_organ_pathology(label):
+            bucket.add(str(organ_key))
+
+
+def _indicate_from_marks(
+    bucket: set[str],
+    marks: list[dict[str, Any]] | None,
+    *,
+    source_filter: str | None = None,
+) -> None:
+    for mark in marks or []:
+        if not isinstance(mark, dict):
+            continue
+        if source_filter is not None:
+            src = str(mark.get("source") or "").strip()
+            # Face marks omit source; tongue marks use body/coat.
+            if source_filter == "face":
+                if src and src not in ("face", ""):
+                    continue
+            elif src and src != source_filter:
+                # Empty source on tongue marks: treat as body unless coat-only filter.
+                if source_filter == "coat":
+                    continue
+                if source_filter == "body" and src not in ("body", ""):
+                    continue
+        organ = str(mark.get("organ") or "").strip()
+        pattern = str(mark.get("pattern") or "").strip()
+        if not organ or organ not in DUAL_MODALITY_HIT_ORGANS:
+            continue
+        # Marks are syndrome weights (實證/熱證/…) — any weight indicates the organ.
+        if pattern or mark.get("weight") is not None:
+            bucket.add(organ)
+
+
+def _indicate_from_text_blobs(bucket: set[str], *blobs: Any) -> None:
+    for blob in blobs:
+        if blob is None:
+            continue
+        if isinstance(blob, (list, tuple)):
+            texts = [str(x) for x in blob if x]
+        else:
+            texts = [str(blob)]
+        for text in texts:
+            if not _text_has_pathology_token(text):
+                # Still allow plain organ+虛/實 compounds already covered by tokens;
+                # skip healthy-only lines.
+                if not any(tok in text for tok in ("虛", "實", "寒", "熱", "濕", "火", "瘀")):
+                    continue
+            organs = organs_from_teaching_text(text)
+            for key in organs:
+                if key in DUAL_MODALITY_HIT_ORGANS:
+                    bucket.add(key)
+
+
+def collect_modality_organ_indications(
+    *,
+    face_grid: dict[str, Any] | None = None,
+    tongue_grid: dict[str, Any] | None = None,
+    face_patterns: dict[str, str] | None = None,
+    body_patterns: dict[str, str] | None = None,
+    coat_patterns: dict[str, str] | None = None,
+    face_findings: list[str] | None = None,
+    tongue_findings: list[str] | None = None,
+) -> dict[str, set[str]]:
+    """Organs implicated by 臉色 / 舌色 / 舌苔 teaching text or syndrome mapping."""
+    face_hit: set[str] = set()
+    body_hit: set[str] = set()
+    coat_hit: set[str] = set()
+
+    _indicate_from_pattern_map(face_hit, face_patterns)
+    _indicate_from_pattern_map(body_hit, body_patterns)
+    _indicate_from_pattern_map(coat_hit, coat_patterns)
+
+    if isinstance(face_grid, dict):
+        _indicate_from_marks(face_hit, face_grid.get("marks"), source_filter="face")
+        for organ, filename in (face_grid.get("organ_overlays") or {}).items():
+            if filename and organ in DUAL_MODALITY_HIT_ORGANS:
+                face_hit.add(str(organ))
+        complexion = face_grid.get("complexion") if isinstance(face_grid.get("complexion"), dict) else {}
+        _indicate_from_text_blobs(
+            face_hit,
+            complexion.get("meaning"),
+            complexion.get("pattern"),
+            complexion.get("bias"),
+            face_findings,
+        )
+        for cell in face_grid.get("cells") or []:
+            if not isinstance(cell, dict):
+                continue
+            meaning = str(cell.get("meaning") or cell.get("bias") or "")
+            if not _text_has_pathology_token(meaning) and not any(
+                tok in meaning for tok in ("虛", "實", "寒", "熱", "濕", "火")
+            ):
+                continue
+            named = organs_from_teaching_text(meaning)
+            if named:
+                _add_indicated_organs(face_hit, named)
+            else:
+                _add_indicated_organs(face_hit, cell.get("organs") or cell.get("targets"))
+
+    if isinstance(tongue_grid, dict):
+        marks = tongue_grid.get("marks")
+        _indicate_from_marks(body_hit, marks, source_filter="body")
+        _indicate_from_marks(coat_hit, marks, source_filter="coat")
+        for organ, filename in (tongue_grid.get("organ_overlays") or {}).items():
+            if not filename or organ not in DUAL_MODALITY_HIT_ORGANS:
+                continue
+            # Overlay alone: attribute to body unless coating meaning names it.
+            body_hit.add(str(organ))
+        body_obj = tongue_grid.get("body") if isinstance(tongue_grid.get("body"), dict) else {}
+        coat_obj = tongue_grid.get("coating") if isinstance(tongue_grid.get("coating"), dict) else {}
+        _indicate_from_text_blobs(
+            body_hit,
+            body_obj.get("meaning"),
+            body_obj.get("bias"),
+            tongue_grid.get("tongue_body_color"),
+        )
+        _indicate_from_text_blobs(
+            coat_hit,
+            coat_obj.get("meaning"),
+            coat_obj.get("bias"),
+            coat_obj.get("reading"),
+            coat_obj.get("interpretation"),
+        )
+        # Zone cells: center body→脾, center coat→胃 teaching split.
+        for zone in tongue_grid.get("cells") or []:
+            if not isinstance(zone, dict):
+                continue
+            zid = str(zone.get("id") or "")
+            meaning = str(zone.get("meaning") or zone.get("bias") or zone.get("interpretation") or "")
+            if not meaning:
+                continue
+            named = organs_from_teaching_text(meaning)
+            pathologic = _text_has_pathology_token(meaning) or any(
+                tok in meaning for tok in ("虛", "實", "寒", "熱", "濕", "火")
+            )
+            if not pathologic:
+                continue
+            if zid == "center":
+                # Teaching: 舌中質偏脾、苔偏胃.
+                if named:
+                    for key in named:
+                        if key == "stomach":
+                            coat_hit.add(key)
+                        elif key == "spleen":
+                            body_hit.add(key)
+                        elif key in DUAL_MODALITY_HIT_ORGANS:
+                            body_hit.add(key)
+                            coat_hit.add(key)
+                elif "苔" in meaning:
+                    coat_hit.add("stomach")
+                else:
+                    body_hit.add("spleen")
+            else:
+                target = body_hit
+                if "苔" in meaning or "coat" in str(zone.get("part") or ""):
+                    target = coat_hit
+                if named:
+                    _add_indicated_organs(target, named)
+                else:
+                    _add_indicated_organs(target, zone.get("organs"))
+        # Split tongue findings: 舌苔 lines → coat; otherwise body.
+        for line in tongue_findings or []:
+            text = str(line or "")
+            if "舌苔" in text or "苔" in text[:6]:
+                _indicate_from_text_blobs(coat_hit, text)
+            else:
+                _indicate_from_text_blobs(body_hit, text)
+
+    return {
+        "face": face_hit,
+        "tongue_body": body_hit,
+        "tongue_coat": coat_hit,
+    }
+
+
+def dual_modality_hit_organs(
+    indications: dict[str, set[str]] | None,
+) -> set[str]:
+    """Organs indicated by any two of face / tongue_body / tongue_coat."""
+    if not indications:
+        return set()
+    face = set(indications.get("face") or ())
+    body = set(indications.get("tongue_body") or ())
+    coat = set(indications.get("tongue_coat") or ())
+    hits: set[str] = set()
+    for organ in DUAL_MODALITY_HIT_ORGANS:
+        n = sum(1 for bucket in (face, body, coat) if organ in bucket)
+        if n >= 2:
+            hits.add(organ)
+    return hits
+
+
+def apply_dual_modality_organ_drop(
+    scores: dict[str, int] | None,
+    hit_organs: set[str] | None,
+    *,
+    penalty: int = DUAL_MODALITY_HIT_PENALTY,
+    score_max: int = DUAL_MODALITY_HIT_MAX,
+) -> tuple[dict[str, int], dict[str, Any]]:
+    """Lower composites for dual-modality hits so proximity/bias cannot keep them high.
+
+    Formula: next = min(current − penalty, score_max), clamped 1–10.
+    Default penalty=2, max=5 (below 健康 threshold 7).
+    """
+    meta: dict[str, Any] = {
+        "applied": False,
+        "penalty": int(penalty),
+        "score_max": int(score_max),
+        "hit_organs": sorted(hit_organs or ()),
+        "dropped": {},
+    }
+    if not scores:
+        return {}, meta
+    out = {k: int(v) for k, v in scores.items() if v is not None}
+    if not hit_organs:
+        return out, meta
+    dropped: dict[str, dict[str, int]] = {}
+    for organ in hit_organs:
+        if organ not in DUAL_MODALITY_HIT_ORGANS:
+            continue
+        score_key = next((sk for k, _n, sk, _pk in ORGAN_META if k == organ), None)
+        if not score_key or score_key not in out:
+            continue
+        curr = int(out[score_key])
+        nxt = min(curr - int(penalty), int(score_max))
+        nxt = max(1, min(10, nxt))
+        if nxt != curr:
+            dropped[score_key] = {"before": curr, "after": nxt}
+            out[score_key] = nxt
+    meta["applied"] = bool(dropped)
+    meta["dropped"] = dropped
+    return out, meta
 
 
 def clamp_score_map_for_conditions(
@@ -2104,6 +2453,7 @@ def apply_healthy_proximity_boost(
     *,
     source_maps: dict[str, dict[str, int] | None] | None = None,
     pathologic_organs: set[str] | None = None,
+    blocked_organs: set[str] | None = None,
     conditions: list[str] | tuple[str, ...] | None = None,
     profile_ctx: dict[str, Any] | None = None,
 ) -> tuple[dict[str, int], dict[str, Any]]:
@@ -2113,12 +2463,16 @@ def apply_healthy_proximity_boost(
     modalities do not lean near-healthy. Mild special diseases + menopause age band
     + BMI fatty-liver risk cap related organs so a near-healthy 壯年／更年期 is
     not painted all-9 / childlike healthy.
+
+    ``blocked_organs`` (e.g. dual-modality hits) always skip the lift — even when
+    overall near_healthy — so proximity cannot keep those composites high.
     """
     disease_caps = mild_disease_organ_ceilings(conditions)
     profile_caps = dict((profile_ctx or {}).get("profile_ceilings") or {})
     # Prefer pre-merged ceilings from assess_profile_tcm_context when present.
     merged = dict((profile_ctx or {}).get("ceilings") or {})
     disease_caps = _merge_organ_ceilings(disease_caps, profile_caps, merged)
+    blocked = set(blocked_organs or ())
     meta: dict[str, Any] = {
         "applied": False,
         "lean_ratio": 0.0,
@@ -2145,6 +2499,7 @@ def apply_healthy_proximity_boost(
         "boosted": [],
         "capped_disease": [],
         "skipped_pathology": [],
+        "skipped_dual_hit": [],
     }
     if not scores:
         return {}, meta
@@ -2166,11 +2521,16 @@ def apply_healthy_proximity_boost(
     boosted: list[str] = []
     capped: list[str] = []
     skipped: list[str] = []
+    skipped_dual: list[str] = []
     for score_key, value in scores.items():
         if value is None:
             continue
         organ_key = SCORE_KEY_TO_ORGAN.get(score_key, "")
         curr = int(value)
+        if organ_key and organ_key in blocked:
+            out[score_key] = curr
+            skipped_dual.append(score_key)
+            continue
         if _organ_has_pathology_guard(
             score_key,
             organ_key,
@@ -2212,6 +2572,7 @@ def apply_healthy_proximity_boost(
     meta["boosted"] = boosted
     meta["capped_disease"] = capped
     meta["skipped_pathology"] = skipped
+    meta["skipped_dual_hit"] = skipped_dual
     meta["soft_floor_used"] = soft_floor
     return out, meta
 
@@ -7145,6 +7506,16 @@ def analyze_session(
     face_patterns_for_boost = dict(face_patterns_raw)
     body_patterns_for_boost = dict(body_patterns_raw)
     coat_patterns_for_boost = dict(coat_patterns_raw)
+    modality_indications = collect_modality_organ_indications(
+        face_grid=face_grid,
+        tongue_grid=tongue_grid,
+        face_patterns=face_patterns_for_boost,
+        body_patterns=body_patterns_for_boost,
+        coat_patterns=coat_patterns_for_boost,
+        face_findings=face_findings,
+        tongue_findings=tongue_findings,
+    )
+    dual_hit = dual_modality_hit_organs(modality_indications)
     healthy_proximity = assess_healthy_proximity(
         face_grid=face_grid,
         tongue_grid=tongue_grid,
@@ -7165,6 +7536,7 @@ def analyze_session(
         healthy_proximity,
         source_maps=source_maps,
         pathologic_organs=pathologic_for_boost,
+        blocked_organs=dual_hit,
         conditions=conditions,
         profile_ctx=profile_ctx,
     )
@@ -7177,8 +7549,9 @@ def analyze_session(
         apply_one_consensus=True,
     ) or {}
 
-    # Teaching +1 on every 五臟六腑 composite, then re-clamp floors/disease gates.
+    # Optional teaching bump (ORGAN_SCORE_BIAS=0 → no-op), then dual-hit drop wins.
     scores = apply_organ_score_bias(scores) or {}
+    scores, dual_hit_meta = apply_dual_modality_organ_drop(scores, dual_hit)
     scores = clamp_score_map_for_conditions(
         scores,
         conditions,
@@ -7202,6 +7575,11 @@ def analyze_session(
     stabilize_meta["symptom_severe"] = bool(severe_symptom_wording(symptoms, discomfort))
     stabilize_meta["healthy_proximity"] = healthy_proximity
     stabilize_meta["healthy_boost"] = healthy_boost_meta
+    stabilize_meta["dual_modality_hit"] = {
+        "indications": {k: sorted(v) for k, v in modality_indications.items()},
+        "hit_organs": sorted(dual_hit),
+        "drop": dual_hit_meta,
+    }
     stabilize_meta["profile_tcm"] = profile_ctx
     stabilize_meta["organ_score_bias"] = ORGAN_SCORE_BIAS
     stabilize_meta["quiet_floor"] = QUIET_HEALTH_FLOOR
