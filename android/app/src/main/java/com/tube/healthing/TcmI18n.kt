@@ -118,6 +118,8 @@ object TcmI18n {
         "主要證型" to mapOf("en" to "Main patterns", "ja" to "主な証型", "ko" to "주요 증형"),
         "本場有測來源" to mapOf("en" to "Sources this session", "ja" to "今回の測定源", "ko" to "이번 측정 출처"),
         "教學示範，非診斷。" to mapOf("en" to "Teaching demo, not a diagnosis.", "ja" to "教材デモであり診断ではありません。", "ko" to "교육 시연이며 진단이 아닙니다."),
+        "感覺：" to mapOf("en" to "Feeling: ", "ja" to "体調：", "ko" to "컨디션: "),
+        "不舒服地方：" to mapOf("en" to "Discomfort: ", "ja" to "つらい箇所：", "ko" to "불편한 곳: "),
     )
 
     fun localize(text: String, lang: String): String {

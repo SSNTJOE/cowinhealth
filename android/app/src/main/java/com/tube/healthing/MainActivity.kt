@@ -3386,6 +3386,14 @@ class MainActivity : AppCompatActivity() {
         val summaryJson = JSONObject(json.toString())
         summaryJson.put("scores", shownScores ?: JSONObject())
         summaryJson.put("patterns", shownPatterns ?: JSONObject())
+        // Prefer payload fields; fall back to form (same-day prefill) so blank
+        // latest rows still note today's 感覺／不舒服地方 in 今日總結.
+        val symptoms = json.optString("symptoms", "").trim()
+            .ifBlank { binding.symptoms.text?.toString()?.trim().orEmpty() }
+        val discomfort = json.optString("discomfort", "").trim()
+            .ifBlank { binding.discomfort.text?.toString()?.trim().orEmpty() }
+        summaryJson.put("symptoms", symptoms)
+        summaryJson.put("discomfort", discomfort)
         binding.sessionSummary.text = buildSessionSummary(
             summaryJson,
             female,
