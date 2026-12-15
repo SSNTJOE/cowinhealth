@@ -4830,9 +4830,9 @@ class MainActivity : AppCompatActivity() {
         val shownScores = withoutMaleUterus(scores)
         val shownPatterns = withoutMaleUterus(patterns)
         // Do not paste raw search URLs here — clickable labels live in dietLink / acupointLink.
+        // Hide diet_advice prose (食療整理／建議參考／教學參考非診斷); keep link hint only.
         val parts = mutableListOf(
             "匿名紀錄已寫入 MySQL（教學參考，非診斷）",
-            "食療：" + withoutMaleUterusText(json.optString("diet_advice")),
             t("dietLinkHint"),
         )
         // Under 連結搜尋: hide 脈診分數／證型 until 寸關尺 has measured data.
