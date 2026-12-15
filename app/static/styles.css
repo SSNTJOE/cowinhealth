@@ -1296,6 +1296,19 @@ dialog.recipe-grid-dialog::backdrop {
   padding: 0 12px 4px;
   background: rgba(255, 253, 248, 0.7);
 }
+/* Designer-only teaching expands: never paint unless JS sets body.is-designer-details. */
+#face-detail-fold,
+#tongue-detail-fold,
+#findings-detail-fold,
+#organ-score-detail-fold {
+  display: none !important;
+}
+body.is-designer-details #face-detail-fold:not([hidden]),
+body.is-designer-details #tongue-detail-fold:not([hidden]),
+body.is-designer-details #findings-detail-fold:not([hidden]),
+body.is-designer-details #organ-score-detail-fold:not([hidden]) {
+  display: block !important;
+}
 .detail-fold > summary {
   cursor: pointer;
   list-style: none;
