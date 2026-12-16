@@ -17,7 +17,6 @@ from itsdangerous import BadSignature, SignatureExpired, TimestampSigner
 from pymysql.err import IntegrityError
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
-from slowapi.util import get_remote_address
 
 from .advice import build_advice, enrich_stored_advice
 from .affiliate import router as affiliate_router
@@ -51,6 +50,7 @@ from .recipes import (
 from .security import (
     assert_allowed_columns,
     assert_allowed_table,
+    client_ip,
     hash_password,
     issue_captcha,
     needs_rehash,
@@ -80,8 +80,10 @@ MEDIA_ALIASES = {
 signer = TimestampSigner(SECRET_KEY)
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 AUTH_RATE_LIMIT = "5/minute"
+# App may refresh captcha often; keep per-IP room without a global CGNAT bucket.
+CAPTCHA_RATE_LIMIT = "25/minute"
 
-limiter = Limiter(key_func=get_remote_address, default_limits=[])
+limiter = Limiter(key_func=client_ip, default_limits=[])
 app = FastAPI(title="Health-ing")
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
@@ -537,10 +539,10 @@ def health():
 
 
 @app.get("/api/captcha")
-@limiter.limit(AUTH_RATE_LIMIT)
+@limiter.limit(CAPTCHA_RATE_LIMIT)
 def api_captcha(request: Request):
     """Local ImageCaptcha — no third-party API quota."""
-    del request  # required by slowapi
+    del request  # required by slowapi; key_func=client_ip uses CF / XFF
     payload = issue_captcha()
     return {
         "captcha_token": payload["captcha_token"],
