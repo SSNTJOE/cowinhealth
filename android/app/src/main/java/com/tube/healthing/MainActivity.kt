@@ -4634,8 +4634,12 @@ class MainActivity : AppCompatActivity() {
         val base = normalizeServerUrl(binding.server.text.toString()).ifBlank {
             prefs.getString("base_url", "") ?: ""
         }
-        val path = goUrl.trim()
+        var path = goUrl.trim()
         if (path.isBlank()) return
+        val lang = currentLang()
+        if (lang.isNotBlank() && !path.contains("lang=")) {
+            path += if (path.contains("?")) "&lang=$lang" else "?lang=$lang"
+        }
         val absolute = when {
             path.startsWith("http://") || path.startsWith("https://") -> path
             base.isBlank() -> return

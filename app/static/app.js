@@ -2434,12 +2434,25 @@ async function fetchAffiliateCarouselItems(category) {
   return affiliateCarouselPromiseByCategory[key];
 }
 
+/** Append UI lang (zh/en/ja/ko) onto `/go/{slug}` so redirect matches the switcher. */
+function affiliateGoHref(goUrl) {
+  let href = String(goUrl || "").trim();
+  if (!href) return "";
+  if (/[?&]lang=/.test(href)) return href;
+  const lang = typeof normalizeUiLang === "function"
+    ? normalizeUiLang(typeof getUiLang === "function" ? getUiLang() : "zh")
+    : "zh";
+  if (!lang || !/^(zh|en|ja|ko)$/.test(lang)) return href;
+  return href + (href.includes("?") ? "&" : "?") + "lang=" + encodeURIComponent(lang);
+}
+
 function affiliateCarouselCardHtml(aff) {
   if (!aff || !aff.go_url) return "";
   const title = aff.title || aff.button_text || "健康推薦";
   const platform = aff.platform_name || "";
   const cta = aff.button_text || "前往查看優惠";
-  return `<a class="affiliate-carousel-card" href="${aff.go_url}" target="_blank" rel="nofollow sponsored noopener" role="listitem">
+  const href = affiliateGoHref(aff.go_url);
+  return `<a class="affiliate-carousel-card" href="${href}" target="_blank" rel="nofollow sponsored noopener" role="listitem">
     <span class="affiliate-carousel-title">${title}</span>
     ${platform ? `<span class="affiliate-carousel-platform">${platform}</span>` : ""}
     <span class="affiliate-carousel-cta">${cta}</span>
@@ -2589,7 +2602,8 @@ function affiliateCtaHtml(aff, extraClass) {
   if (!aff || !aff.go_url) return "";
   const label = `${aff.button_text || "前往查看優惠"}${aff.platform_name ? `（${aff.platform_name}）` : ""}`;
   const cls = extraClass ? ` class="${extraClass}"` : "";
-  return `<a${cls} href="${aff.go_url}" target="_blank" rel="nofollow sponsored noopener">${label}</a>`;
+  const href = affiliateGoHref(aff.go_url);
+  return `<a${cls} href="${href}" target="_blank" rel="nofollow sponsored noopener">${label}</a>`;
 }
 
 function renderRecipeAffiliate(aff) {
@@ -2600,7 +2614,7 @@ function renderRecipeAffiliate(aff) {
     box.innerHTML = "";
     return;
   }
-  const href = aff.go_url;
+  const href = affiliateGoHref(aff.go_url);
   box.innerHTML = `
     <h4>懶人外食／體驗替代方案</h4>
     <a href="${href}" target="_blank" rel="nofollow sponsored noopener">沒時間自己煮？👉 預訂周邊健康蔬食餐廳（OpenTable / Klook 優惠餐券）</a>
