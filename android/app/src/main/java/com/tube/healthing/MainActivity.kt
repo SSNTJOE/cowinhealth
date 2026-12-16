@@ -1798,6 +1798,7 @@ class MainActivity : AppCompatActivity() {
         binding.fitnessAffiliateCarouselLabel.text = t("fitnessAffiliateCarouselLabel")
         binding.mealNearbyAffiliateCarouselLabel.text = t("mealNearbyAffiliateLabel")
         binding.mealRecipeDestAffiliateCarouselLabel.text = t("mealRecipeDestAffiliateLabel")
+        binding.affiliateDisclosure.text = t("affiliateDisclosure")
         refreshSyndromeLegend()
         binding.recipeHeading.text = t("recipeHeading")
         binding.recipeNote.text = ""

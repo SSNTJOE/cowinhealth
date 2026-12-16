@@ -4,6 +4,7 @@
     <string name="acupoint_link_images">穴道按摩圖片搜尋（點開）</string>
     <string name="acupoint_link_videos">穴道按摩影片搜尋（點開）</string>
     <string name="affiliate_carousel_label">健康導購推薦</string>
+    <string name="affiliate_disclosure">聯盟行銷揭露聲明：本站部分文章與頁面包含聯盟行銷（Affiliate）導購連結。當您透過這些連結前往合作電商或品牌完成購買時，本站可能會獲得少許推薦佣金，但完全不會增加您的購買價格。我們僅推薦經過評估、符合健康與飲食理念的優質商品與服務，感謝您支持本站持續營運。</string>
     <string name="allergies">過敏（可複選，食療搜尋會避開）</string>
     <string name="anon_prefix">匿名 ID：</string>
     <string name="app_sub">與網站共用同一 MySQL：帳號、檢測、食譜皆同步。教學示範，非診斷。</string>
