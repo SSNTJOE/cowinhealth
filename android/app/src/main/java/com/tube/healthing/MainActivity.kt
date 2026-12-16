@@ -81,6 +81,9 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private const val CAPTCHA_TAG = "HealthingCaptcha"
     }
+
+    /** Normalized email from last successful login/register (prefs-backed). */
+    private var loggedInEmail: String = ""
     private val langCodes = listOf("zh", "en", "ja", "ko")
     private val organPatterns = listOf(
         "heart_pattern" to "心",
@@ -259,6 +262,15 @@ class MainActivity : AppCompatActivity() {
         binding.preview.implementationMode = PreviewView.ImplementationMode.COMPATIBLE
         binding.preview.scaleType = PreviewView.ScaleType.FILL_CENTER
         ensureLoginFieldsEditable()
+        // Token is process-lifetime only; never unlock from a stale prefs email.
+        if (!api.hasToken()) {
+            clearLoggedInEmail()
+        } else {
+            loggedInEmail = DesignerAccess.normalizeEmail(
+                prefs.getString(DesignerAccess.PREF_LOGGED_IN_EMAIL, null),
+            )
+        }
+        refreshDesignerOnlyUi()
         val storedUrl = prefs.getString("base_url", null)
         val savedUrl = sanitizeBaseUrl(
             if (storedUrl.isNullOrBlank()) getString(R.string.default_base_url) else storedUrl,
@@ -319,14 +331,17 @@ class MainActivity : AppCompatActivity() {
         alignKind = CameraFacing.FACE
         applyAlignGuides(alignKind)
         binding.faceDetailToggle.setOnClickListener {
+            if (!canShowDetailExpand()) return@setOnClickListener
             faceDetailExpanded = !faceDetailExpanded
             applyFaceTongueDetailVisibility()
         }
         binding.tongueDetailToggle.setOnClickListener {
+            if (!canShowDetailExpand()) return@setOnClickListener
             tongueDetailExpanded = !tongueDetailExpanded
             applyFaceTongueDetailVisibility()
         }
         binding.openPulse.setOnClickListener {
+            if (!canShowPulseMeasure()) return@setOnClickListener
             pulseLauncher.launch(Intent(this, PulseActivity::class.java))
         }
         binding.save.setOnClickListener { Thread { save() }.start() }
@@ -345,6 +360,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        // Re-assert designer gates after auth/account switch / returning from Pulse.
+        refreshDesignerOnlyUi()
         // Restore preview only if user already armed a shoot session.
         if (cameraWanted &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
@@ -687,18 +704,27 @@ class MainActivity : AppCompatActivity() {
                 runOnUiThread { Toast.makeText(this, t("toastNeedCaptcha"), Toast.LENGTH_SHORT).show() }
                 return
             }
+            val email = binding.email.text.toString()
             api.login(
-                binding.email.text.toString(),
+                email,
                 binding.password.text.toString(),
                 captchaToken,
                 answer,
                 honeypot,
             )
+            // Gate on the email used to authenticate before any advice/UI bind
+            // (avoids stale prefs email unlocking designer UI for the new account).
+            rememberLoggedInEmail(email)
             runCatching { api.updatePreferredLang(currentLang()) }
-            val me = api.me()
+            val me = api.me(includeEmail = true)
             val flags = flagsOrNull()
+            val serverEmail = DesignerAccess.normalizeEmail(
+                me.optJSONObject("user")?.optString("email"),
+            )
+            if (serverEmail.isNotBlank()) rememberLoggedInEmail(serverEmail)
             runOnUiThread {
                 applyFlagOptions(flags)
+                refreshDesignerOnlyUi()
                 applyUser(me.optJSONObject("user"), flags)
                 Toast.makeText(this, t("toastLoggedIn"), Toast.LENGTH_SHORT).show()
                 refreshRecipeChoices(keepSelection = false)
@@ -710,8 +736,12 @@ class MainActivity : AppCompatActivity() {
             requestSyncSteps()
             refreshCaptcha()
         } catch (e: Exception) {
+            clearLoggedInEmail()
             refreshCaptcha()
-            runOnUiThread { Toast.makeText(this, friendlyNetworkError(e), Toast.LENGTH_LONG).show() }
+            runOnUiThread {
+                refreshDesignerOnlyUi()
+                Toast.makeText(this, friendlyNetworkError(e), Toast.LENGTH_LONG).show()
+            }
         }
     }
 
@@ -724,18 +754,25 @@ class MainActivity : AppCompatActivity() {
                 runOnUiThread { Toast.makeText(this, t("toastNeedCaptcha"), Toast.LENGTH_SHORT).show() }
                 return
             }
+            val email = binding.email.text.toString()
             val json = api.register(
-                binding.email.text.toString(),
+                email,
                 binding.password.text.toString(),
                 captchaToken,
                 answer,
                 honeypot,
             )
+            rememberLoggedInEmail(email)
             runCatching { api.updatePreferredLang(currentLang()) }
-            val me = api.me()
+            val me = api.me(includeEmail = true)
             val flags = flagsOrNull()
+            val serverEmail = DesignerAccess.normalizeEmail(
+                me.optJSONObject("user")?.optString("email"),
+            )
+            if (serverEmail.isNotBlank()) rememberLoggedInEmail(serverEmail)
             runOnUiThread {
                 applyFlagOptions(flags)
+                refreshDesignerOnlyUi()
                 applyUser(
                     me.optJSONObject("user") ?: JSONObject().put("user_id", json.optString("user_id")),
                     flags
@@ -748,8 +785,12 @@ class MainActivity : AppCompatActivity() {
             requestSyncSteps()
             refreshCaptcha()
         } catch (e: Exception) {
+            clearLoggedInEmail()
             refreshCaptcha()
-            runOnUiThread { Toast.makeText(this, friendlyNetworkError(e), Toast.LENGTH_LONG).show() }
+            runOnUiThread {
+                refreshDesignerOnlyUi()
+                Toast.makeText(this, friendlyNetworkError(e), Toast.LENGTH_LONG).show()
+            }
         }
     }
 
@@ -793,6 +834,10 @@ class MainActivity : AppCompatActivity() {
             binding.langSelect.setSelection(index)
         }
         binding.anon.text = t("anonPrefix") + user.optString("user_id")
+        val emailFromUser = jsonText(user, "email")
+        if (emailFromUser.isNotBlank()) {
+            rememberLoggedInEmail(emailFromUser)
+        }
         binding.nickname.setText(jsonText(user, "nickname"))
         binding.birthYear.setText(jsonText(user, "birth_year"))
         binding.height.setText(jsonText(user, "height"))
@@ -811,6 +856,47 @@ class MainActivity : AppCompatActivity() {
         female = jsonText(user, "gender") == "female"
         loadBodyImage()
         refreshBmi()
+        refreshDesignerOnlyUi()
+    }
+
+    /**
+     * Remember normalized logged-in email for designer-only UI (prefs + process).
+     * Safe from background threads — does not touch views; call [refreshDesignerOnlyUi] on UI.
+     */
+    private fun rememberLoggedInEmail(raw: String) {
+        loggedInEmail = DesignerAccess.normalizeEmail(raw)
+        prefs.edit().putString(DesignerAccess.PREF_LOGGED_IN_EMAIL, loggedInEmail).apply()
+    }
+
+    /** Drop gate email (login failure / cold start without token / account wipe). */
+    private fun clearLoggedInEmail() {
+        loggedInEmail = ""
+        prefs.edit().remove(DesignerAccess.PREF_LOGGED_IN_EMAIL).apply()
+    }
+
+    /** Logged-in designer account (email after auth only — never DEBUG alone). */
+    private fun isDesignerAccount(): Boolean =
+        DesignerAccess.canShowDesignerUi(api.hasToken(), loggedInEmail)
+
+    /**
+     * 寸關尺 entry: debug/test builds + [DesignerAccess.DESIGNER_EMAIL] only.
+     * Release/production builds hide for everyone. PulseActivity backend stays.
+     */
+    private fun canShowPulseMeasure(): Boolean =
+        DesignerAccess.canShowPulseUi(BuildConfig.DEBUG, api.hasToken(), loggedInEmail)
+
+    /** 「細部說明」 folds: designer email only (any build). No Excel backup UI on App. */
+    private fun canShowDetailExpand(): Boolean = isDesignerAccount()
+
+    private fun refreshPulseButtonVisibility() {
+        binding.openPulse.visibility =
+            if (canShowPulseMeasure()) View.VISIBLE else View.GONE
+    }
+
+    /** Force-hide pulse + detail expands unless the logged-in email is designer. */
+    private fun refreshDesignerOnlyUi() {
+        refreshPulseButtonVisibility()
+        applyFaceTongueDetailVisibility()
     }
 
     private fun refreshBmi() {
@@ -1114,11 +1200,12 @@ class MainActivity : AppCompatActivity() {
                 allergiesJson,
                 preferredLang = currentLang(),
             )
-            val me = api.me()
+            val me = api.me(includeEmail = true)
             val flags = flagsOrNull()
             runOnUiThread {
                 applyFlagOptions(flags)
                 applyUser(me.optJSONObject("user"), flags)
+                refreshDesignerOnlyUi()
                 synchronized(recipeCountryCache) { recipeCountryCache.clear() }
                 Toast.makeText(this, t("toastSavedProfile"), Toast.LENGTH_SHORT).show()
                 refreshRecipeChoices(keepSelection = true)
@@ -1685,6 +1772,7 @@ class MainActivity : AppCompatActivity() {
         binding.shotUrine.text = t("shotUrine")
         refreshAlignHint(alignKind)
         binding.openPulse.text = t("openPulse")
+        refreshDesignerOnlyUi()
         binding.save.text = t("save")
         binding.bodyHeading.text = t("bodyHeading")
         binding.bodyNote.text = t("bodyNote")
@@ -1703,7 +1791,6 @@ class MainActivity : AppCompatActivity() {
         ) {
             binding.sessionSummary.text = t("sessionSummaryIdle")
         }
-        applyFaceTongueDetailVisibility()
         binding.trendHeading.text = t("trendHeading")
         binding.trendNote.text = t("trendNote")
         binding.trendEmpty.text = t("trendEmpty")
@@ -1711,6 +1798,7 @@ class MainActivity : AppCompatActivity() {
         binding.fitnessAffiliateCarouselLabel.text = t("fitnessAffiliateCarouselLabel")
         binding.mealNearbyAffiliateCarouselLabel.text = t("mealNearbyAffiliateLabel")
         binding.mealRecipeDestAffiliateCarouselLabel.text = t("mealRecipeDestAffiliateLabel")
+        binding.affiliateDisclosure.text = t("affiliateDisclosure")
         refreshSyndromeLegend()
         binding.recipeHeading.text = t("recipeHeading")
         binding.recipeNote.text = ""
@@ -3414,6 +3502,16 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun applyFaceTongueDetailVisibility() {
+        val allow = canShowDetailExpand()
+        if (!allow) {
+            faceDetailExpanded = false
+            tongueDetailExpanded = false
+            binding.faceDetailToggle.visibility = View.GONE
+            binding.faceDetailBody.visibility = View.GONE
+            binding.tongueDetailToggle.visibility = View.GONE
+            binding.tongueDetailBody.visibility = View.GONE
+            return
+        }
         val lang = currentLang()
         val faceLabel = t("faceDetailToggle")
         val tongueLabel = t("tongueDetailToggle")
@@ -3630,7 +3728,15 @@ class MainActivity : AppCompatActivity() {
             val records = data.optJSONArray("records") ?: return
             if (records.length() == 0) return
             val latest = records.getJSONObject(0)
+            val feeling = sameDayFeelingFromRecords(data)
             runOnUiThread {
+                // Prefill empty 今日感覺／不舒服 from same-day saved values (web parity).
+                if (binding.symptoms.text.isNullOrBlank() && feeling.first.isNotBlank()) {
+                    binding.symptoms.setText(feeling.first)
+                }
+                if (binding.discomfort.text.isNullOrBlank() && feeling.second.isNotBlank()) {
+                    binding.discomfort.setText(feeling.second)
+                }
                 hydrateCircleResult(latest)
                 bindAdvice(latest)
                 bindOrganSessionUi(latest)
@@ -3642,6 +3748,36 @@ class MainActivity : AppCompatActivity() {
             }
         } catch (_: Exception) {
         }
+    }
+
+    /** Prefer API today_feeling; else first non-empty same-day symptoms/discomfort. */
+    private fun sameDayFeelingFromRecords(data: org.json.JSONObject): Pair<String, String> {
+        val fromApi = data.optJSONObject("today_feeling")
+        if (fromApi != null) {
+            val s = fromApi.optString("symptoms", "").trim()
+            val d = fromApi.optString("discomfort", "").trim()
+            if (s.isNotEmpty() || d.isNotEmpty()) return s to d
+        }
+        val records = data.optJSONArray("records") ?: return "" to ""
+        var symptoms = ""
+        var discomfort = ""
+        val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+            .format(java.util.Date())
+        for (i in 0 until records.length()) {
+            val row = records.optJSONObject(i) ?: continue
+            val day = row.optString("record_date", "").replace('T', ' ').take(10)
+            if (day != today) break
+            if (symptoms.isEmpty()) {
+                val text = row.optString("symptoms", "").trim()
+                if (text.isNotEmpty()) symptoms = text
+            }
+            if (discomfort.isEmpty()) {
+                val text = row.optString("discomfort", "").trim()
+                if (text.isNotEmpty()) discomfort = text
+            }
+            if (symptoms.isNotEmpty() && discomfort.isNotEmpty()) break
+        }
+        return symptoms to discomfort
     }
 
     /** Body-map stickers + side callouts with pattern text (心 · 實熱), same as web. */
@@ -4792,9 +4928,9 @@ class MainActivity : AppCompatActivity() {
         val shownScores = withoutMaleUterus(scores)
         val shownPatterns = withoutMaleUterus(patterns)
         // Do not paste raw search URLs here — clickable labels live in dietLink / acupointLink.
+        // Hide diet_advice prose (食療整理／建議參考／教學參考非診斷); keep link hint only.
         val parts = mutableListOf(
             "匿名紀錄已寫入 MySQL（教學參考，非診斷）",
-            "食療：" + withoutMaleUterusText(json.optString("diet_advice")),
             t("dietLinkHint"),
         )
         // Under 連結搜尋: hide 脈診分數／證型 until 寸關尺 has measured data.

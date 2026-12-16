@@ -329,6 +329,8 @@ def _qwen_generate_json(prompt: str) -> dict[str, Any]:
                 or "HTTP 503" in msg
                 or "HTTP 502" in msg
                 or "Timeout" in msg
+                or "URLError" in msg
+                or "ConnectionError" in msg
             )
             if retryable and attempt < _QWEN_RETRIES:
                 delay = _backoff_seconds(attempt)
@@ -376,6 +378,8 @@ def _qwen_chat_json_retry(messages: list[dict[str, str]]) -> dict[str, Any]:
                 or "HTTP 503" in msg
                 or "HTTP 502" in msg
                 or "Timeout" in msg
+                or "URLError" in msg
+                or "ConnectionError" in msg
             )
             if retryable and attempt < _QWEN_RETRIES:
                 delay = _backoff_seconds(attempt)

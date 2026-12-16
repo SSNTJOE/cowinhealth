@@ -4,6 +4,7 @@
     <string name="acupoint_link_images">経穴マッサージ画像（タップ）</string>
     <string name="acupoint_link_videos">経穴マッサージ動画（タップ）</string>
     <string name="affiliate_carousel_label">ヘルシー導購</string>
+    <string name="affiliate_disclosure">アフィリエイト開示事項：当サイトの一部の記事やページには、アフィリエイトリンク（広告）が含まれています。リンクを経由して商品やサービスをご購入いただいた場合、当サイトに紹介料が支払われることがありますが、お客様の購入価格が上がることは一切ありません。</string>
     <string name="allergies">アレルギー（複数可・レシピは回避）</string>
     <string name="anon_prefix">匿名 ID：</string>
     <string name="app_sub">サイトと同じ MySQL：アカウント・検査・レシピを同期。教材デモであり診断ではありません。</string>
