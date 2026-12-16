@@ -15,7 +15,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from itsdangerous import BadSignature, SignatureExpired, TimestampSigner
 from pymysql.err import IntegrityError
-from slowapi import Limiter, _rate_limit_exceeded_handler
+from slowapi import Limiter
 from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
 
@@ -79,12 +79,29 @@ MEDIA_ALIASES = {
 }
 signer = TimestampSigner(SECRET_KEY)
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+# Login/register stay strict; captcha must be looser — App auto-refreshes on
+# launch, 套用, 換一張圖, and after every failed auth. Sharing 5/minute with
+# login made phones hit HTTP 429 and show a blank captcha (cannot log in).
 AUTH_RATE_LIMIT = "5/minute"
+CAPTCHA_RATE_LIMIT = "60/minute"
 
 limiter = Limiter(key_func=get_remote_address, default_limits=[])
 app = FastAPI(title="Health-ing")
 app.state.limiter = limiter
-app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+
+
+def _auth_rate_limit_handler(request: Request, exc: RateLimitExceeded):
+    """Chinese 429 detail; distinguish captcha refresh vs login/register."""
+    del exc
+    path = request.url.path if request else ""
+    if path.rstrip("/").endswith("/api/captcha"):
+        detail = "驗證碼請求過於頻繁，請稍候再按「換一張圖」"
+    else:
+        detail = "嘗試次數過多，請稍後再試（帳號／密碼，不是驗證碼）"
+    return JSONResponse(status_code=429, content={"detail": detail})
+
+
+app.add_exception_handler(RateLimitExceeded, _auth_rate_limit_handler)
 app.add_middleware(
     CORSMiddleware,
     # LAN phone/browser origins vary by ipconfig IPv4; regex covers local + RFC1918.
@@ -537,7 +554,7 @@ def health():
 
 
 @app.get("/api/captcha")
-@limiter.limit(AUTH_RATE_LIMIT)
+@limiter.limit(CAPTCHA_RATE_LIMIT)
 def api_captcha(request: Request):
     """Local ImageCaptcha — no third-party API quota."""
     del request  # required by slowapi
