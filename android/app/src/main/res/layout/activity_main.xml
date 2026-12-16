@@ -832,5 +832,15 @@
             android:paddingTop="4dp"
             android:textSize="12sp"
             android:text="登入後可查看飲食日曆與營養對照"/>
+        <TextView
+            android:id="@+id/affiliateDisclosure"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="20dp"
+            android:paddingBottom="8dp"
+            android:textSize="11sp"
+            android:lineSpacingMultiplier="1.35"
+            android:textColor="#6D6256"
+            android:text="@string/affiliate_disclosure"/>
     </LinearLayout>
 </ScrollView>

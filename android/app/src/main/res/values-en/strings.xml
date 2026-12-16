@@ -4,6 +4,7 @@
     <string name="acupoint_link_images">Acupoint massage image search (tap)</string>
     <string name="acupoint_link_videos">Acupoint massage video search (tap)</string>
     <string name="affiliate_carousel_label">Healthy picks</string>
+    <string name="affiliate_disclosure">Affiliate Disclosure: This website contains affiliate links. If you click through and make a purchase, we may earn a small commission at no additional cost to you. We only recommend products and services that align with our health and nutrition standards. Thank you for supporting our site!</string>
     <string name="allergies">Allergies (multi-select; recipes avoid these)</string>
     <string name="anon_prefix">Anonymous ID: </string>
     <string name="app_sub">Same MySQL as the website: accounts, readings, recipes stay in sync. Teaching demo, not a diagnosis.</string>
