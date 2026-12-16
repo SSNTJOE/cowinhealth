@@ -147,6 +147,67 @@ CREATE TABLE IF NOT EXISTS affiliate_links (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Four UI-zone placeholders (iHerb). Nearby restaurant GPS ads remain separate.
+INSERT INTO affiliate_links (
+  slug, title, platform_name, button_text, category,
+  url_tw, url_us, url_jp, url_default
+)
+VALUES
+(
+  'slot-organ-advice',
+  '臟腑建議保健品',
+  'iHerb',
+  '查看保健推薦',
+  'diet',
+  'https://www.iherb.com/',
+  'https://www.iherb.com/',
+  'https://www.iherb.com/',
+  'https://www.iherb.com/'
+),
+(
+  'slot-recipe-detail',
+  '食譜推薦好物',
+  'iHerb',
+  '購買推薦食材',
+  'recipe',
+  'https://www.iherb.com/',
+  'https://www.iherb.com/',
+  'https://www.iherb.com/',
+  'https://www.iherb.com/'
+),
+(
+  'slot-after-meals',
+  '餐後健康補給',
+  'iHerb',
+  '餐後補給推薦',
+  'recipe_dest',
+  'https://www.iherb.com/',
+  'https://www.iherb.com/',
+  'https://www.iherb.com/',
+  'https://www.iherb.com/'
+),
+(
+  'slot-fitness',
+  '運動營養補給',
+  'iHerb',
+  '健身補給推薦',
+  'fitness',
+  'https://www.iherb.com/',
+  'https://www.iherb.com/',
+  'https://www.iherb.com/',
+  'https://www.iherb.com/'
+)
+ON DUPLICATE KEY UPDATE
+  title=VALUES(title),
+  platform_name=VALUES(platform_name),
+  button_text=VALUES(button_text),
+  category=VALUES(category),
+  url_tw=VALUES(url_tw),
+  url_us=VALUES(url_us),
+  url_jp=VALUES(url_jp),
+  url_default=VALUES(url_default),
+  is_active=1;
+
 INSERT INTO affiliate_links (slug, title, platform_name, button_text, category, url_tw, url_us, url_default)
 VALUES (
   'test-olive-oil',

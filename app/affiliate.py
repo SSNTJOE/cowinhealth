@@ -35,9 +35,58 @@ def detect_country_code(request: Request) -> str:
         return "TW"
     if "ja" in accept_lang:
         return "JP"
+    if "ko" in accept_lang:
+        return "KR"
     if "en-us" in accept_lang or "en" in accept_lang:
         return "US"
     return "DEFAULT"
+
+
+_UI_LANG_TO_COUNTRY = {
+    "zh": "TW",
+    "zh-tw": "TW",
+    "zh-hant": "TW",
+    "zh-hk": "TW",
+    "en": "US",
+    "en-us": "US",
+    "en-gb": "US",
+    "ja": "JP",
+    "jp": "JP",
+    "ko": "KR",
+    "kr": "KR",
+}
+
+
+def resolve_redirect_country(request: Request) -> str:
+    """Prefer explicit ``?lang=zh|en|ja|ko`` from UI, else CF / Accept-Language."""
+    raw = str(request.query_params.get("lang") or "").strip().lower()
+    if raw in _UI_LANG_TO_COUNTRY:
+        return _UI_LANG_TO_COUNTRY[raw]
+    return detect_country_code(request)
+
+
+def with_lang_query(go_path: str, lang: str | None) -> str:
+    """Append ``lang=zh|en|ja|ko`` onto a ``/go/{slug}`` path when missing."""
+    path = str(go_path or "").strip()
+    code = str(lang or "").strip().lower()
+    if not path or code not in ("zh", "en", "ja", "ko"):
+        return path
+    if "lang=" in path:
+        return path
+    sep = "&" if "?" in path else "?"
+    return f"{path}{sep}lang={code}"
+
+
+def pick_affiliate_target_url(link: dict[str, Any], country: str) -> str:
+    """Choose country URL columns; KR (and unknown) fall back to url_default."""
+    target = str(link.get("url_default") or "").strip()
+    if country == "TW" and link.get("url_tw"):
+        target = str(link["url_tw"]).strip() or target
+    elif country == "US" and link.get("url_us"):
+        target = str(link["url_us"]).strip() or target
+    elif country == "JP" and link.get("url_jp"):
+        target = str(link["url_jp"]).strip() or target
+    return target
 
 
 def increment_click_count(link_id: int) -> None:
@@ -151,14 +200,8 @@ def smart_geo_redirect(slug: str, request: Request, background_tasks: Background
     if not link:
         return RedirectResponse(url="/", status_code=302)
 
-    country = detect_country_code(request)
-    target_url = link["url_default"]
-    if country == "TW" and link.get("url_tw"):
-        target_url = link["url_tw"]
-    elif country == "US" and link.get("url_us"):
-        target_url = link["url_us"]
-    elif country == "JP" and link.get("url_jp"):
-        target_url = link["url_jp"]
+    country = resolve_redirect_country(request)
+    target_url = pick_affiliate_target_url(link, country)
 
     lat = _parse_coord(request.query_params.get("lat"))
     lng = _parse_coord(request.query_params.get("lng"))
@@ -549,6 +592,57 @@ def admin_toggle_affiliate(
         conn.close()
 
 
+IHERB_PLACEHOLDER = "https://www.iherb.com/"
+
+# Four durable UI-zone placeholders (iHerb). Nearby restaurant GPS ads stay separate.
+# (slug, title, platform, button, category, url_tw, url_us, url_jp, url_default)
+_FOUR_SLOT_SEED_ROWS = (
+    (
+        "slot-organ-advice",
+        "臟腑建議保健品",
+        "iHerb",
+        "查看保健推薦",
+        "diet",
+        IHERB_PLACEHOLDER,
+        IHERB_PLACEHOLDER,
+        IHERB_PLACEHOLDER,
+        IHERB_PLACEHOLDER,
+    ),
+    (
+        "slot-recipe-detail",
+        "食譜推薦好物",
+        "iHerb",
+        "購買推薦食材",
+        "recipe",
+        IHERB_PLACEHOLDER,
+        IHERB_PLACEHOLDER,
+        IHERB_PLACEHOLDER,
+        IHERB_PLACEHOLDER,
+    ),
+    (
+        "slot-after-meals",
+        "餐後健康補給",
+        "iHerb",
+        "餐後補給推薦",
+        "recipe_dest",
+        IHERB_PLACEHOLDER,
+        IHERB_PLACEHOLDER,
+        IHERB_PLACEHOLDER,
+        IHERB_PLACEHOLDER,
+    ),
+    (
+        "slot-fitness",
+        "運動營養補給",
+        "iHerb",
+        "健身補給推薦",
+        "fitness",
+        IHERB_PLACEHOLDER,
+        IHERB_PLACEHOLDER,
+        IHERB_PLACEHOLDER,
+        IHERB_PLACEHOLDER,
+    ),
+)
+
 # (slug, title, platform, button, category, url_tw, url_us, url_default)
 _CAROUSEL_SEED_ROWS = (
     (
@@ -677,6 +771,46 @@ def seed_demo_affiliate_rows() -> None:
                 category,
                 url_tw,
                 url_us,
+                url_jp,
+                url_default,
+            ) in _FOUR_SLOT_SEED_ROWS:
+                cur.execute(
+                    """
+                    INSERT INTO affiliate_links (
+                      slug, title, platform_name, button_text, category,
+                      url_tw, url_us, url_jp, url_default
+                    ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                    ON DUPLICATE KEY UPDATE
+                      title=VALUES(title),
+                      platform_name=VALUES(platform_name),
+                      button_text=VALUES(button_text),
+                      category=VALUES(category),
+                      url_tw=VALUES(url_tw),
+                      url_us=VALUES(url_us),
+                      url_jp=VALUES(url_jp),
+                      url_default=VALUES(url_default),
+                      is_active=1
+                    """,
+                    (
+                        slug,
+                        title,
+                        platform,
+                        button,
+                        category,
+                        url_tw,
+                        url_us,
+                        url_jp,
+                        url_default,
+                    ),
+                )
+            for (
+                slug,
+                title,
+                platform,
+                button,
+                category,
+                url_tw,
+                url_us,
                 url_default,
             ) in _CAROUSEL_SEED_ROWS:
                 cur.execute(
@@ -710,7 +844,7 @@ def seed_demo_affiliate_rows() -> None:
             cur.execute(
                 """
                 UPDATE catalog_foods
-                SET affiliate_slug = 'test-olive-oil'
+                SET affiliate_slug = 'slot-recipe-detail'
                 WHERE name_zh IN ('橄欖油', '橄欖', '油橄欖')
                 """
             )
@@ -718,7 +852,7 @@ def seed_demo_affiliate_rows() -> None:
             cur.execute(
                 """
                 UPDATE catalog_recipes
-                SET affiliate_slug = 'test-olive-oil'
+                SET affiliate_slug = 'slot-recipe-detail'
                 WHERE country = 'Taiwan'
                   AND name_zh IN ('番茄炒蛋', '蔬菜沙拉', '家常燉雞')
                 """
@@ -727,7 +861,7 @@ def seed_demo_affiliate_rows() -> None:
             cur.execute(
                 """
                 UPDATE catalog_recipes
-                SET affiliate_slug = 'test-olive-oil'
+                SET affiliate_slug = 'slot-recipe-detail'
                 WHERE affiliate_slug IS NULL
                   AND (name_zh LIKE %s OR recipe LIKE %s)
                 LIMIT 2

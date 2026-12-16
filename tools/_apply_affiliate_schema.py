@@ -50,13 +50,29 @@ def main() -> None:
             )
             print("seed", cur.fetchone())
             cur.execute(
+                """
+                SELECT slug, category, url_default, url_tw, url_us, url_jp
+                FROM affiliate_links
+                WHERE slug IN (
+                  'slot-organ-advice', 'slot-recipe-detail',
+                  'slot-after-meals', 'slot-fitness'
+                )
+                ORDER BY FIELD(
+                  slug,
+                  'slot-organ-advice', 'slot-recipe-detail',
+                  'slot-after-meals', 'slot-fitness'
+                )
+                """
+            )
+            print("four_slots", cur.fetchall())
+            cur.execute(
                 "SELECT COUNT(*) AS c FROM catalog_foods WHERE affiliate_slug=%s",
-                ("test-olive-oil",),
+                ("slot-recipe-detail",),
             )
             print("foods_linked", cur.fetchone())
             cur.execute(
                 "SELECT COUNT(*) AS c FROM catalog_recipes WHERE affiliate_slug=%s",
-                ("test-olive-oil",),
+                ("slot-recipe-detail",),
             )
             print("recipes_linked", cur.fetchone())
     finally:
