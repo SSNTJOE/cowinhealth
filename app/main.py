@@ -744,12 +744,64 @@ def _is_same_local_day(record_date) -> bool:
         return False
 
 
+def fetch_same_day_feeling(user_id: str) -> dict[str, str]:
+    """Latest non-empty 今日感覺／不舒服 for today (scan past blank same-day rows)."""
+    conn = connect()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT record_date, symptoms, discomfort
+                FROM health_records
+                WHERE user_id = %s
+                ORDER BY record_date DESC, record_id DESC
+                LIMIT 30
+                """,
+                (user_id,),
+            )
+            rows = cur.fetchall()
+    finally:
+        conn.close()
+    symptoms = ""
+    discomfort = ""
+    for row in rows or []:
+        if not _is_same_local_day(row.get("record_date")):
+            break
+        if not symptoms:
+            text = str(row.get("symptoms") or "").strip()
+            if text:
+                symptoms = text
+        if not discomfort:
+            text = str(row.get("discomfort") or "").strip()
+            if text:
+                discomfort = text
+        if symptoms and discomfort:
+            break
+    return {"symptoms": symptoms, "discomfort": discomfort}
+
+
+def resolve_day_feeling(
+    user_id: str,
+    symptoms: str | None,
+    discomfort: str | None,
+) -> tuple[str, str]:
+    """Keep same-day saved feeling unless the client sends new non-empty text."""
+    incoming_s = str(symptoms or "").strip()
+    incoming_d = str(discomfort or "").strip()
+    if incoming_s and incoming_d:
+        return incoming_s, incoming_d
+    prior = fetch_same_day_feeling(user_id)
+    return incoming_s or prior["symptoms"], incoming_d or prior["discomfort"]
+
+
 def fetch_prior_session_context(user_id: str) -> dict | None:
     """Latest record: scores/lighting for stabilize; same-day modalities to carry forward."""
     allowed = [
         *ORGAN_KEYS,
         "organ_composite_json",
         "record_date",
+        "symptoms",
+        "discomfort",
         "face_grid_json",
         "tongue_grid_json",
         "pulse_json",
@@ -839,6 +891,8 @@ def fetch_prior_session_context(user_id: str) -> dict | None:
     }
     out.update(
         {
+            "symptoms": str(row.get("symptoms") or "").strip() or None,
+            "discomfort": str(row.get("discomfort") or "").strip() or None,
             "face_grid": face_grid,
             "tongue_grid": tongue_grid,
             "pulse": pulse,
@@ -1804,6 +1858,8 @@ async def analyze(
     shot_kinds = {s for s, _ in images}
     circle_only = bool(shot_kinds) and shot_kinds.issubset({"stool", "urine"})
     use_circle_fast = circle_only
+    # Blank form fields keep today's prior 今日感覺／不舒服 (do not wipe on re-shot).
+    symptoms, discomfort = resolve_day_feeling(user_id, symptoms, discomfort)
     pulse = None
     if pulse_json:
         try:
@@ -2073,4 +2129,10 @@ def records(request: Request):
             allergies=user_allergies(profile),
             conditions=user_conditions(profile),
         )
-    return {"user_id": user_id, "records": rows, "trend": build_trend(rows, include_uterus=female)}
+    today_feeling = fetch_same_day_feeling(user_id)
+    return {
+        "user_id": user_id,
+        "records": rows,
+        "trend": build_trend(rows, include_uterus=female),
+        "today_feeling": today_feeling,
+    }

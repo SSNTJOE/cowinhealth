@@ -649,11 +649,8 @@ fun buildSessionSummary(
         if (clean.isNotBlank()) lines.add(L(clean))
     }
 
-    val advice = json.optString("diet_advice").trim()
-    if (advice.isNotBlank()) {
-        // Localize wrapper tokens (建議參考／教學參考非診斷); recipe names stay as returned.
-        lines.add(L("食療整理：$advice"))
-    }
+    // Do not show diet_advice prose (食療整理：建議參考：…教學參考非診斷。).
+    // Diet/acupoint search links stay in MainActivity.bindAdvice.
 
     val findings = json.optJSONArray("findings")
     if (findings != null) {

@@ -43,6 +43,14 @@ body {
 .wrap { max-width: 920px; margin: 0 auto; padding: 24px 16px 64px; }
 h1 { margin: 0 0 8px; font-size: 28px; }
 .sub { color: var(--muted); margin-bottom: 20px; }
+.affiliate-disclosure {
+  margin-top: 32px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--muted);
+}
 .lang-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 8px; }
 .lang-row label { margin: 0; }
 .js-ui-lang, #ui-lang, #ui-lang-app {
@@ -1295,6 +1303,25 @@ dialog.recipe-grid-dialog::backdrop {
   border-radius: 12px;
   padding: 0 12px 4px;
   background: rgba(255, 253, 248, 0.7);
+}
+/* Designer-only teaching UI: never paint unless JS sets body.is-designer-details. */
+#face-detail-fold,
+#tongue-detail-fold,
+#findings-detail-fold,
+#organ-score-detail-fold,
+#backup-detail-fold,
+#face-grid-wrap,
+#tongue-grid-wrap {
+  display: none !important;
+}
+body.is-designer-details #face-detail-fold:not([hidden]),
+body.is-designer-details #tongue-detail-fold:not([hidden]),
+body.is-designer-details #findings-detail-fold:not([hidden]),
+body.is-designer-details #organ-score-detail-fold:not([hidden]),
+body.is-designer-details #backup-detail-fold:not([hidden]),
+body.is-designer-details #face-grid-wrap:not([hidden]),
+body.is-designer-details #tongue-grid-wrap:not([hidden]) {
+  display: block !important;
 }
 .detail-fold > summary {
   cursor: pointer;
