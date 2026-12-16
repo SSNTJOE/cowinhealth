@@ -136,6 +136,7 @@
     <string name="session_summary_heading">오늘 검사 요약</string>
     <string name="session_summary_idle">기록을 보내면 오늘 요약이 표시됩니다(교육 시연, 진단 아님).</string>
     <string name="day_cumulative_disclaimer">아래는 오늘 누적 검사입니다(같은 날 재촬영은 해당 항목만 갱신). 교육 시연이며 진단이 아닙니다.</string>
+    <string name="teaching_disclaimer">본 자료는 교육 및 시연을 목적으로 제작되었습니다. 구체적으로는 식이 요법 및 혈자리 선택과 관련된 선택지를 좁히는 데 도움을 주고, 신체 활동과 체중 관리를 장려하기 위한 것이며, 의학적 진단, 치료 권고, 또는 영양 계획 수립을 위한 용도가 아닙니다.</string>
     <string name="shot_face">얼굴/입술</string>
     <string name="shot_stool">대변</string>
     <string name="shot_tongue">혀</string>

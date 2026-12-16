@@ -136,6 +136,7 @@
     <string name="session_summary_heading">本日の検査まとめ</string>
     <string name="session_summary_idle">記録を送ると本日のまとめが表示されます（教材デモ、診断ではありません）。</string>
     <string name="day_cumulative_disclaimer">以下は本日の累積検査です（同日内の撮り直しはその項目のみ更新）。教材デモであり診断ではありません。</string>
+    <string name="teaching_disclaimer">教育・デモンストレーション用です。食事療法やツボ探しの方向性を絞り込んだり、運動の促進や体重管理に役立てたりするためのものであり、診断、投薬、あるいは栄養設計に関する助言を行うものではありません。</string>
     <string name="shot_face">顔／唇</string>
     <string name="shot_stool">便</string>
     <string name="shot_tongue">舌</string>

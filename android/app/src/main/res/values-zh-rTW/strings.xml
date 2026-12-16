@@ -136,6 +136,7 @@
     <string name="session_summary_heading">今日檢測總結</string>
     <string name="session_summary_idle">送出紀錄後會顯示今日總結（教學示範，非診斷）。</string>
     <string name="day_cumulative_disclaimer">以下為今日累積檢測（同一天內換拍只更新該項）。教學示範，非診斷。</string>
+    <string name="teaching_disclaimer">教學示範用，用來篩選食療與穴道搜尋方向，督促運動和控制體重用，不是用於診斷或用藥或營養調配的建議。</string>
     <string name="shot_face">拍臉／唇</string>
     <string name="shot_stool">拍大便</string>
     <string name="shot_tongue">拍舌頭</string>
