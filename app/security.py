@@ -14,6 +14,7 @@ from typing import Iterable
 import bcrypt
 from captcha.image import ImageCaptcha
 from itsdangerous import BadSignature, SignatureExpired, TimestampSigner
+from starlette.requests import Request
 
 from .config import SECRET_KEY
 
@@ -44,6 +45,27 @@ ALLOWED_TABLES = frozenset(
 )
 
 _IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+_IP_TOKEN_RE = re.compile(r"^[0-9a-fA-F:.]+$")
+
+
+def client_ip(request: Request) -> str:
+    """Real client IP behind Cloudflare → Railway (not the CGNAT peer).
+
+    Prefer CF-Connecting-IP, then the first X-Forwarded-For hop, then
+    request.client.host. Without this, all users share Railway's 100.64.x
+    address and trip a single captcha rate-limit bucket (HTTP 429).
+    """
+    cf = (request.headers.get("cf-connecting-ip") or "").strip()
+    if cf and _IP_TOKEN_RE.match(cf):
+        return cf
+    xff = (request.headers.get("x-forwarded-for") or "").strip()
+    if xff:
+        first = xff.split(",", 1)[0].strip()
+        if first and _IP_TOKEN_RE.match(first):
+            return first
+    if request.client and request.client.host:
+        return request.client.host
+    return "unknown"
 
 
 def assert_safe_identifier(name: str, *, kind: str = "identifier") -> str:
