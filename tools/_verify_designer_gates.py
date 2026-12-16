@@ -179,9 +179,9 @@ def assert_app() -> None:
             fail(f"layout missing teaching disclaimer @{cap}")
     if "teachingDisclaimer" not in main:
         fail("MainActivity must wire teachingDisclaimer captions")
-    # APK bump for this teaching-disclaimer ship (was 1.19 on durable gates).
-    if ver.group(1) < "1.20":
-        fail(f"APK version should be >= 1.20 after teaching disclaimer (got {ver.group(1)})")
+    # APK bump for this teaching-disclaimer ship (skip 1.21 affiliate; ship as 1.22).
+    if ver.group(1) < "1.22":
+        fail(f"APK version should be >= 1.22 after teaching disclaimer (got {ver.group(1)})")
     ok("App DesignerAccess + MainActivity + layout + gradle assert")
 
 
