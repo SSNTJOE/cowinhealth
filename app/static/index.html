@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Health-ing</title>
-  <link rel="stylesheet" href="/static/styles.css?v=affiliate-disclosure1" />
+  <link rel="stylesheet" href="/static/styles.css?v=affiliate-disclosure2" />
   <!-- Inline lock so stale CSS caches cannot show designer-only teaching UI. -->
   <style>
     #face-detail-fold, #tongue-detail-fold, #findings-detail-fold, #organ-score-detail-fold,
@@ -61,6 +61,9 @@
         </div>
       </form>
       <p id="auth-msg" class="status"></p>
+      <footer id="affiliate-disclosure" class="affiliate-disclosure" data-i18n="affiliateDisclosure" role="contentinfo">
+        聯盟行銷揭露聲明：本站部分文章與頁面包含聯盟行銷（Affiliate）導購連結。當您透過這些連結前往合作電商或品牌完成購買時，本站可能會獲得少許推薦佣金，但完全不會增加您的購買價格。我們僅推薦經過評估、符合健康與飲食理念的優質商品與服務，感謝您支持本站持續營運。
+      </footer>
     </section>
 
     <section id="app-card" class="card hidden">
@@ -377,11 +380,11 @@
         <summary data-i18n="recordsSummary">歷史紀錄</summary>
         <div id="records"></div>
       </details>
-    </section>
 
-    <footer id="affiliate-disclosure" class="affiliate-disclosure" data-i18n="affiliateDisclosure" role="contentinfo">
-      聯盟行銷揭露聲明：本站部分文章與頁面包含聯盟行銷（Affiliate）導購連結。當您透過這些連結前往合作電商或品牌完成購買時，本站可能會獲得少許推薦佣金，但完全不會增加您的購買價格。我們僅推薦經過評估、符合健康與飲食理念的優質商品與服務，感謝您支持本站持續營運。
-    </footer>
+      <footer id="affiliate-disclosure-app" class="affiliate-disclosure" data-i18n="affiliateDisclosure" role="contentinfo">
+        聯盟行銷揭露聲明：本站部分文章與頁面包含聯盟行銷（Affiliate）導購連結。當您透過這些連結前往合作電商或品牌完成購買時，本站可能會獲得少許推薦佣金，但完全不會增加您的購買價格。我們僅推薦經過評估、符合健康與飲食理念的優質商品與服務，感謝您支持本站持續營運。
+      </footer>
+    </section>
   </div>
 
   <dialog id="daily-dialog">
@@ -432,7 +435,7 @@
   </dialog>
 
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
-  <script src="/static/common.js?v=affiliate-disclosure1"></script>
+  <script src="/static/common.js?v=affiliate-disclosure2"></script>
   <script src="/static/app.js?v=designer-gates5"></script>
 </body>
 </html>

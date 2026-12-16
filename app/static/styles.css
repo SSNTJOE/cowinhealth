@@ -44,12 +44,17 @@ body {
 h1 { margin: 0 0 8px; font-size: 28px; }
 .sub { color: var(--muted); margin-bottom: 20px; }
 .affiliate-disclosure {
-  margin-top: 32px;
-  padding-top: 16px;
+  display: block;
+  margin-top: 28px;
+  padding-top: 14px;
   border-top: 1px solid var(--line);
   font-size: 12px;
   line-height: 1.55;
   color: var(--muted);
+}
+#auth-card .affiliate-disclosure,
+#app-card .affiliate-disclosure {
+  margin-bottom: 4px;
 }
 .lang-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 8px; }
 .lang-row label { margin: 0; }
