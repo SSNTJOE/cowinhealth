@@ -1774,6 +1774,11 @@ class MainActivity : AppCompatActivity() {
         binding.openPulse.text = t("openPulse")
         refreshDesignerOnlyUi()
         binding.save.text = t("save")
+        val teachingDisclaimer = t("teachingDisclaimer")
+        binding.teachingDisclaimerJudgments.text = teachingDisclaimer
+        binding.teachingDisclaimerOrganScores.text = teachingDisclaimer
+        binding.teachingDisclaimerOrganTrend.text = teachingDisclaimer
+        binding.teachingDisclaimerMealTrends.text = teachingDisclaimer
         binding.bodyHeading.text = t("bodyHeading")
         binding.bodyNote.text = t("bodyNote")
         // Website shows #scores; keep the same organ-average grid on App.

@@ -72,6 +72,22 @@ def assert_tip_web() -> None:
         fail("app.js still injects diet summary line")
     if "designer-gates" not in index:
         fail("index.html cache-bust missing designer-gates")
+    for cap in (
+        "teaching-disclaimer-judgments",
+        "teaching-disclaimer-organ-scores",
+        "teaching-disclaimer-organ-trend",
+        "teaching-disclaimer-meal-trends",
+    ):
+        if f'id="{cap}"' not in index:
+            fail(f"index.html missing teaching disclaimer #{cap}")
+        if not re.search(
+            rf'id="{cap}"[^>]*data-i18n="teachingDisclaimer"',
+            index,
+        ):
+            fail(f"#{cap} must use data-i18n=teachingDisclaimer")
+    common = (ROOT / "app/static/common.js").read_text(encoding="utf-8")
+    if '"teachingDisclaimer"' not in common:
+        fail("common.js missing teachingDisclaimer i18n key")
     for fid in (
         "face-detail-fold",
         "tongue-detail-fold",
@@ -143,10 +159,29 @@ def assert_app() -> None:
             fail(f"{vid} must start visibility=gone")
     if "assertDesignerGates" not in gradle:
         fail("build.gradle.kts missing assertDesignerGates")
-    if 'versionName = "1.19"' not in gradle and "versionName = \"1.19\"" not in gradle:
-        # allow either quoting style
-        if "1.19" not in gradle:
-            fail("APK version should be 1.19 after harden")
+    ver = re.search(r'versionName\s*=\s*"([^"]+)"', gradle)
+    if not ver:
+        fail("build.gradle.kts missing versionName")
+    # Keep help captions hidden (HIRE-110); teaching disclaimer captions are separate.
+    for hid in ("appSub", "serverNote"):
+        if not re.search(
+            rf'android:id="@\+id/{hid}"[\s\S]*?android:visibility="gone"',
+            layout,
+        ):
+            fail(f"{hid} must stay visibility=gone")
+    for cap in (
+        "teachingDisclaimerJudgments",
+        "teachingDisclaimerOrganScores",
+        "teachingDisclaimerOrganTrend",
+        "teachingDisclaimerMealTrends",
+    ):
+        if f'android:id="@+id/{cap}"' not in layout:
+            fail(f"layout missing teaching disclaimer @{cap}")
+    if "teachingDisclaimer" not in main:
+        fail("MainActivity must wire teachingDisclaimer captions")
+    # APK bump for this teaching-disclaimer ship (skip 1.21 affiliate; ship as 1.22).
+    if ver.group(1) < "1.22":
+        fail(f"APK version should be >= 1.22 after teaching disclaimer (got {ver.group(1)})")
     ok("App DesignerAccess + MainActivity + layout + gradle assert")
 
 
