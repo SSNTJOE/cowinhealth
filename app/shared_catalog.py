@@ -1441,12 +1441,18 @@ def export_deviation_xls(path: Path | None = None) -> Path:
         ]
         for offset, value in enumerate(tail):
             sheet.write(row_index, 20 + offset, "" if value is None else value, plain)
+        from .deviation import MST_XLS_TAIL_KEYS
+
+        for offset, key in enumerate(MST_XLS_TAIL_KEYS):
+            value = item.get(key) if isinstance(item, dict) else None
+            sheet.write(row_index, 27 + offset, "" if value is None else value, plain)
     learning = book.add_sheet("年齡性別學習")
     note = (
         "差異值是與教學正常色的ΔE。ΔE在3以內為綠色，超過為紅色。"
         "沒有特殊疾病、也沒有不舒服的人，臉色、舌色、舌苔平均健康分應在4到7（規格外一般色差；健康帶為8–10）；"
         "平均1到3視為重症（不應在無嚴重門時出現）。"
         "同一年齡區塊、同一性別累積至少5次無不適紀錄後，用這個範圍核對判讀偏鬆或偏嚴。"
+        "MST／圖表年齡帶／特殊疾病類型／符合標記等欄僅供設計師聚合（青少年10–19、成年人20–64、老年≥65；未滿10不進三組）。"
         "完整每次紀錄在 MySQL catalog_deviations；本表只顯示最近65000列。"
     )
     learning.write_merge(0, 0, 0, 8, note, plain)

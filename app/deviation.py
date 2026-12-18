@@ -72,11 +72,47 @@ MATCH_OK = "符合"
 MATCH_BAD = "不符合"
 MATCH_SPARSE = "樣本不足"
 
+# Core teaching sheet + MST chart fields (Excel SoT for designer aggregates only).
 HEADER = (
     ["年齡", "性別", "特殊疾病與不舒服"]
     + [f"臉色{cell_id}" for cell_id in FACE_IDS]
     + [f"{label}質／苔" for _zone_id, label in TONGUE_ZONES]
-    + ["檢測時間", "年齡區塊", "臉色均分", "舌色均分", "舌苔均分", "三者均分", "學習標記"]
+    + [
+        "檢測時間",
+        "年齡區塊",
+        "臉色均分",
+        "舌色均分",
+        "舌苔均分",
+        "三者均分",
+        "學習標記",
+        "MST",
+        "圖表年齡帶",
+        "特殊疾病類型",
+        "符合標記",
+        "CCT",
+        "亮度增益",
+        "同儕數",
+        "同儕均分",
+        "分數差",
+        "臉色判斷",
+        "舌色判斷",
+        "舌苔判斷",
+    ]
+)
+
+MST_XLS_TAIL_KEYS = (
+    "mst",
+    "chart_age_band",
+    "disease_types",
+    "match_bucket",
+    "cct",
+    "brightness_gain",
+    "peer_n",
+    "peer_mean_all",
+    "score_delta",
+    "judgment_face",
+    "judgment_tongue",
+    "judgment_coat",
 )
 
 SQLITE_EXTRA_COLUMNS = (
@@ -685,13 +721,20 @@ def export_workbook(conn: sqlite3.Connection) -> None:
         ]
         for offset, value in enumerate(tail):
             sheet.write(row_index, 20 + offset, "" if value is None else value, plain)
+        for offset, key in enumerate(MST_XLS_TAIL_KEYS):
+            try:
+                value = item[key]
+            except (KeyError, IndexError, TypeError):
+                value = None
+            sheet.write(row_index, 27 + offset, "" if value is None else value, plain)
     learning = book.add_sheet("年齡性別學習")
     note = (
         "差異值是與教學正常色的ΔE。ΔE在3以內為綠色，超過為紅色。"
         "沒有特殊疾病、也沒有不舒服的人，臉色、舌色、舌苔平均健康分應在4到7（規格外一般色差；健康帶為8–10）；"
         "平均1到3視為重症（不應在無嚴重門時出現）。"
         "同一年齡區塊、同一性別累積至少5次無不適紀錄後，用這個範圍核對判讀偏鬆或偏嚴。"
-        "完整每次紀錄在 deviation.db；本表只顯示最近65000列。"
+        "MST／圖表年齡帶／特殊疾病類型／符合標記等欄僅供設計師聚合（青少年10–19、成年人20–64、老年≥65；未滿10不進三組）。"
+        "完整每次紀錄在 deviation.db／MySQL catalog_deviations；本表只顯示最近65000列。"
     )
     learning.write_merge(0, 0, 0, 8, note, plain)
     learning_header = ["年齡區塊", "性別", "全部次數", "無不適次數", "臉色均分", "舌色均分", "舌苔均分", "三者均分", "對照"]
@@ -721,9 +764,6 @@ def record_deviation(
     discomfort: str = "",
 ) -> None:
     row = build_deviation_row(profile, result, symptoms, discomfort)
-    # Attach silent MST onto analyze result for logging only (no UI copy).
-    if isinstance(result, dict) and result.get("mst") is None and row.get("mst") is not None:
-        result["mst"] = row["mst"]
     with _LOCK:
         peers: list[dict[str, Any]] = []
         sqlite_conn: sqlite3.Connection | None = None

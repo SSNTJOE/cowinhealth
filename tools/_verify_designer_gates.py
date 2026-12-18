@@ -140,12 +140,18 @@ def assert_app() -> None:
         main,
     ):
         fail("canShowPulseMeasure must call canShowPulseUi(BuildConfig.DEBUG, …)")
-    for vid in ("openPulse", "faceDetailToggle", "tongueDetailToggle"):
+    for vid in ("openPulse", "faceDetailToggle", "tongueDetailToggle", "mstDeviationSection"):
         if not re.search(
             rf'android:id="@\+id/{vid}"[\s\S]*?android:visibility="gone"',
             layout,
         ):
             fail(f"{vid} must start visibility=gone")
+    if "mstDeviationSection" not in main:
+        fail("MainActivity missing mstDeviationSection designer gate")
+    if "mstDeviationCharts" not in (
+        ROOT / "android/app/src/main/java/com/tube/healthing/ApiClient.kt"
+    ).read_text(encoding="utf-8"):
+        fail("ApiClient missing mstDeviationCharts")
     if "assertDesignerGates" not in gradle:
         fail("build.gradle.kts missing assertDesignerGates")
     if "versionName" not in gradle:

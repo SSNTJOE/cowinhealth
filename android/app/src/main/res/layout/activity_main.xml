@@ -454,6 +454,73 @@
             android:textSize="12sp"
             android:visibility="gone"
             android:text="尚無足夠紀錄可畫趨勢。"/>
+        <!-- Designer-only MST deviation charts (cowin.parts@gmail.com). Start GONE. -->
+        <LinearLayout
+            android:id="@+id/mstDeviationSection"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingTop="12dp"
+            android:visibility="gone">
+            <TextView
+                android:id="@+id/mstDeviationHeading"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textStyle="bold"
+                android:text="MST 檢測差異圖（設計師）"/>
+            <TextView
+                android:id="@+id/mstDeviationNote"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textSize="12sp"
+                android:text="相機膚色自動分 MST1–10（僅記錄）。每位 MST 兩張長條圖：符合／不符合；系列＝男／女 × 青少年／成年人／老年 × 特殊疾病。"/>
+            <HorizontalScrollView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:scrollbars="none">
+                <LinearLayout
+                    android:id="@+id/mstDeviationTabs"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:paddingTop="8dp"
+                    android:paddingBottom="8dp"/>
+            </HorizontalScrollView>
+            <TextView
+                android:id="@+id/mstDeviationMeta"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textSize="12sp"/>
+            <TextView
+                android:id="@+id/mstDeviationOkTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingTop="4dp"
+                android:textStyle="bold"
+                android:text="符合"/>
+            <com.github.mikephil.charting.charts.BarChart
+                android:id="@+id/mstDeviationOkChart"
+                android:layout_width="match_parent"
+                android:layout_height="220dp"/>
+            <TextView
+                android:id="@+id/mstDeviationBadTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingTop="8dp"
+                android:textStyle="bold"
+                android:text="不符合"/>
+            <com.github.mikephil.charting.charts.BarChart
+                android:id="@+id/mstDeviationBadChart"
+                android:layout_width="match_parent"
+                android:layout_height="220dp"/>
+            <TextView
+                android:id="@+id/mstDeviationEmpty"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textSize="12sp"
+                android:visibility="gone"
+                android:text="尚無足夠 MST 符合／不符合紀錄可畫圖。"/>
+        </LinearLayout>
         <TextView android:id="@+id/result" android:text="" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingTop="8dp" android:linksClickable="true"/>
         <TextView
             android:id="@+id/dietLink"

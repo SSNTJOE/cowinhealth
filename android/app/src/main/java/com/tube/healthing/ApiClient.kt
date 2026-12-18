@@ -261,6 +261,20 @@ class ApiClient(
         }
     }
 
+    /** Designer-only MST 符合／不符合 aggregates (403 for non-designer). */
+    fun mstDeviationCharts(): JSONObject {
+        val req = Request.Builder()
+            .url("$baseUrl/api/designer/mst-deviation-charts")
+            .auth()
+            .get()
+            .build()
+        client.newCall(req).execute().use { resp ->
+            val json = JSONObject(resp.body?.string().orEmpty().ifBlank { "{}" })
+            if (!resp.isSuccessful) throw RuntimeException(errorDetail(json, "讀取 MST 差異圖失敗"))
+            return json
+        }
+    }
+
     fun flags(lang: String? = null): JSONObject {
         val url = "$baseUrl/api/flags".toHttpUrl().newBuilder().apply {
             if (!lang.isNullOrBlank()) addQueryParameter("lang", lang)

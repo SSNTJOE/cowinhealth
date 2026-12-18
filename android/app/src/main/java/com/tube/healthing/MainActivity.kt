@@ -84,6 +84,9 @@ class MainActivity : AppCompatActivity() {
 
     /** Normalized email from last successful login/register (prefs-backed). */
     private var loggedInEmail: String = ""
+    private var mstChartPayload: JSONObject? = null
+    private var mstChartSelected: Int = 1
+    private var mstChartLoading: Boolean = false
     private val langCodes = listOf("zh", "en", "ja", "ko")
     private val organPatterns = listOf(
         "heart_pattern" to "心",
@@ -897,6 +900,69 @@ class MainActivity : AppCompatActivity() {
     private fun refreshDesignerOnlyUi() {
         refreshPulseButtonVisibility()
         applyFaceTongueDetailVisibility()
+        refreshMstDeviationSection()
+    }
+
+    private fun refreshMstDeviationSection() {
+        val allow = isDesignerAccount()
+        binding.mstDeviationSection.visibility = if (allow) View.VISIBLE else View.GONE
+        if (!allow) {
+            mstChartPayload = null
+            return
+        }
+        ensureMstDeviationChartsLoaded()
+    }
+
+    private fun ensureMstDeviationChartsLoaded() {
+        if (!isDesignerAccount() || mstChartLoading) return
+        if (mstChartPayload != null) {
+            paintMstDeviationCharts()
+            return
+        }
+        mstChartLoading = true
+        binding.mstDeviationMeta.text = "載入 MST 差異統計…"
+        Thread {
+            try {
+                val payload = api.mstDeviationCharts()
+                runOnUiThread {
+                    mstChartPayload = payload
+                    mstChartLoading = false
+                    paintMstDeviationCharts()
+                }
+            } catch (err: Exception) {
+                runOnUiThread {
+                    mstChartLoading = false
+                    binding.mstDeviationMeta.text = "MST 圖載入失敗：${err.message ?: err}"
+                }
+            }
+        }.start()
+    }
+
+    private fun paintMstDeviationCharts() {
+        if (!isDesignerAccount()) {
+            binding.mstDeviationSection.visibility = View.GONE
+            return
+        }
+        val payload = mstChartPayload
+        MstDeviationCharts.bindTabs(binding.mstDeviationTabs, mstChartSelected) { mst ->
+            mstChartSelected = mst
+            paintMstDeviationCharts()
+        }
+        val ok = MstDeviationCharts.seriesFor(payload, mstChartSelected, "符合")
+        val bad = MstDeviationCharts.seriesFor(payload, mstChartSelected, "不符合")
+        binding.mstDeviationOkTitle.text = "MST$mstChartSelected · 符合"
+        binding.mstDeviationBadTitle.text = "MST$mstChartSelected · 不符合"
+        val totals = payload?.optJSONObject("totals")
+        val thresholds = payload?.optJSONObject("thresholds")
+        binding.mstDeviationMeta.text =
+            "累計：符合 ${totals?.optInt("符合") ?: 0}／不符合 ${totals?.optInt("不符合") ?: 0}" +
+                "／樣本不足 ${totals?.optInt("樣本不足") ?: 0}" +
+                "（CCT±${thresholds?.opt("similar_cct_delta_k") ?: "—"}K）"
+        MstDeviationCharts.paint(binding.mstDeviationOkChart, "符合", ok, null)
+        MstDeviationCharts.paint(binding.mstDeviationBadChart, "不符合", bad, null)
+        val hasAny =
+            (ok != null && ok.keys().hasNext()) || (bad != null && bad.keys().hasNext())
+        binding.mstDeviationEmpty.visibility = if (hasAny) View.GONE else View.VISIBLE
     }
 
     private fun refreshBmi() {
