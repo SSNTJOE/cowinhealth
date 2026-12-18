@@ -189,6 +189,18 @@ EXTRA_COLUMNS = [
         "category",
         "VARCHAR(32) NOT NULL DEFAULT 'diet' COMMENT 'carousel bucket: diet | fitness | restaurant | recipe_dest'",
     ),
+    ("catalog_deviations", "mst", "INT NULL"),
+    ("catalog_deviations", "cct", "DOUBLE NULL"),
+    ("catalog_deviations", "brightness_gain", "DOUBLE NULL"),
+    ("catalog_deviations", "chart_age_band", "VARCHAR(32) NULL"),
+    ("catalog_deviations", "disease_types", "TEXT NULL"),
+    ("catalog_deviations", "match_bucket", "VARCHAR(32) NULL"),
+    ("catalog_deviations", "peer_n", "INT NULL"),
+    ("catalog_deviations", "peer_mean_all", "DOUBLE NULL"),
+    ("catalog_deviations", "score_delta", "DOUBLE NULL"),
+    ("catalog_deviations", "judgment_face", "VARCHAR(32) NULL"),
+    ("catalog_deviations", "judgment_tongue", "VARCHAR(32) NULL"),
+    ("catalog_deviations", "judgment_coat", "VARCHAR(32) NULL"),
 ] + [
     ("health_records", col, "VARCHAR(10) NOT NULL DEFAULT '未定'")
     for col in PATTERN_KEYS

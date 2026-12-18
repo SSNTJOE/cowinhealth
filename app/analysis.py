@@ -7504,6 +7504,17 @@ def analyze_session(
     if not all_findings:
         all_findings = ["資料不足：尚未有可判分來源的臟腑不記分，請依各格提示拍攝"]
 
+    # Silent MST 1–10 from face ROI Lab (logging / deviation only — no user-facing MST copy).
+    silent_mst = None
+    try:
+        from .mst import mst_from_face_result
+
+        silent_mst = mst_from_face_result(
+            {"face_grid": face_grid, "complexion": (face_grid or {}).get("complexion")}
+        )
+    except Exception:
+        silent_mst = None
+
     result = {
         "dominant_color": dominant,
         "hsv": hsv,
@@ -7541,6 +7552,7 @@ def analyze_session(
             for report in color_reports
         ],
         "online_calib": online_by_mod,
+        "mst": silent_mst,
         "disclaimer": "此為教學示範用色彩／臟腑對應邏輯，不能取代醫師診斷。CNN 醫學模型可於蒐集標註照片後再訓練。",
     }
     if not female:

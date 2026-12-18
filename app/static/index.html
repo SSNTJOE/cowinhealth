@@ -8,12 +8,13 @@
   <!-- Inline lock so stale CSS caches cannot show designer-only teaching UI. -->
   <style>
     #face-detail-fold, #tongue-detail-fold, #findings-detail-fold, #organ-score-detail-fold,
-    #backup-detail-fold, #face-grid-wrap, #tongue-grid-wrap { display: none !important; }
+    #backup-detail-fold, #mst-deviation-charts-fold, #face-grid-wrap, #tongue-grid-wrap { display: none !important; }
     body.is-designer-details #face-detail-fold:not([hidden]),
     body.is-designer-details #tongue-detail-fold:not([hidden]),
     body.is-designer-details #findings-detail-fold:not([hidden]),
     body.is-designer-details #organ-score-detail-fold:not([hidden]),
     body.is-designer-details #backup-detail-fold:not([hidden]),
+    body.is-designer-details #mst-deviation-charts-fold:not([hidden]),
     body.is-designer-details #face-grid-wrap:not([hidden]),
     body.is-designer-details #tongue-grid-wrap:not([hidden]) { display: block !important; }
   </style>
@@ -376,6 +377,22 @@
         <p id="backup-msg" class="status"></p>
       </details>
 
+      <details class="detail-fold hidden" id="mst-deviation-charts-fold" hidden>
+        <summary>MST 檢測差異圖（設計師）</summary>
+        <p class="note">相機膚色自動分 MST1–10（僅記錄，一般使用者畫面不顯示）。每位 MST 兩張長條圖：符合／不符合；系列＝男／女 × 青少年／成年人／老年 × 特殊疾病。年齡：10–19／20–64／≥65；未滿 10 歲不列入這三組。無特殊疾病者不進疾病系列。</p>
+        <div class="actions" id="mst-chart-mst-tabs" aria-label="MST selector"></div>
+        <p id="mst-chart-meta" class="status"></p>
+        <h4 id="mst-chart-ok-title">符合</h4>
+        <div class="trend-wrap meal-chart-wrap">
+          <canvas id="mst-chart-ok"></canvas>
+        </div>
+        <h4 id="mst-chart-bad-title">不符合</h4>
+        <div class="trend-wrap meal-chart-wrap">
+          <canvas id="mst-chart-bad"></canvas>
+        </div>
+        <p id="mst-chart-empty" class="note hidden">尚無足夠 MST 符合／不符合紀錄可畫圖。</p>
+      </details>
+
       <details class="detail-fold" id="records-detail-fold">
         <summary data-i18n="recordsSummary">歷史紀錄</summary>
         <div id="records"></div>
@@ -436,6 +453,6 @@
 
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
   <script src="/static/common.js?v=affiliate-disclosure2"></script>
-  <script src="/static/app.js?v=designer-gates5"></script>
+  <script src="/static/app.js?v=designer-gates5-mst1"></script>
 </body>
 </html>
