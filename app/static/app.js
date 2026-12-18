@@ -300,6 +300,7 @@ const DESIGNER_DETAIL_FOLD_IDS = [
   "findings-detail-fold",
   "organ-score-detail-fold",
   "backup-detail-fold",
+  "mst-deviation-charts-fold",
 ];
 
 const DESIGNER_TEACHING_WRAP_IDS = ["face-grid-wrap", "tongue-grid-wrap"];
@@ -331,8 +332,12 @@ function applyDesignerDetailFolds() {
     } else {
       unlockDesignerEl(el);
       // Content sync functions decide .hidden when there is something to show.
-      // organ-score + backup are always eligible once designer is known.
-      if (id === "organ-score-detail-fold" || id === "backup-detail-fold") {
+      // organ-score + backup + MST charts are always eligible once designer is known.
+      if (
+        id === "organ-score-detail-fold" ||
+        id === "backup-detail-fold" ||
+        id === "mst-deviation-charts-fold"
+      ) {
         el.classList.remove("hidden");
       }
     }
@@ -343,6 +348,147 @@ function applyDesignerDetailFolds() {
     if (!allow) hideDesignerEl(el);
     // When allow=true, renderFaceGrid / renderTongueGrid own .hidden vs content.
   });
+  if (allow) {
+    ensureMstDeviationChartsLoaded();
+  }
+}
+
+let __mstChartPayload = null;
+let __mstChartSelected = 1;
+let __mstChartOk = null;
+let __mstChartBad = null;
+let __mstChartLoading = false;
+
+function destroyMstCharts() {
+  if (__mstChartOk) {
+    try {
+      __mstChartOk.destroy();
+    } catch (_err) {
+      /* ignore */
+    }
+    __mstChartOk = null;
+  }
+  if (__mstChartBad) {
+    try {
+      __mstChartBad.destroy();
+    } catch (_err) {
+      /* ignore */
+    }
+    __mstChartBad = null;
+  }
+}
+
+function renderMstBarChart(canvasId, title, seriesMap) {
+  const canvas = document.getElementById(canvasId);
+  if (!canvas || typeof Chart === "undefined") return null;
+  const labels = Object.keys(seriesMap || {});
+  const values = labels.map((key) => Number(seriesMap[key]) || 0);
+  return new Chart(canvas, {
+    type: "bar",
+    data: {
+      labels,
+      datasets: [
+        {
+          label: title,
+          data: values,
+          backgroundColor: "rgba(46, 125, 90, 0.55)",
+          borderColor: "rgba(46, 125, 90, 0.9)",
+          borderWidth: 1,
+        },
+      ],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        title: { display: false },
+      },
+      scales: {
+        x: {
+          ticks: {
+            maxRotation: 60,
+            minRotation: 30,
+            autoSkip: false,
+            font: { size: 10 },
+          },
+        },
+        y: {
+          beginAtZero: true,
+          ticks: { precision: 0 },
+          title: { display: true, text: "次數" },
+        },
+      },
+    },
+  });
+}
+
+function paintMstDeviationCharts() {
+  const empty = document.getElementById("mst-chart-empty");
+  const meta = document.getElementById("mst-chart-meta");
+  const okTitle = document.getElementById("mst-chart-ok-title");
+  const badTitle = document.getElementById("mst-chart-bad-title");
+  const payload = __mstChartPayload;
+  destroyMstCharts();
+  if (!payload || !payload.mst) {
+    if (empty) empty.classList.remove("hidden");
+    if (meta) meta.textContent = "";
+    return;
+  }
+  const block = payload.mst[String(__mstChartSelected)] || {};
+  const okMap = block["符合"] || {};
+  const badMap = block["不符合"] || {};
+  const hasAny = Object.keys(okMap).length + Object.keys(badMap).length > 0;
+  if (empty) empty.classList.toggle("hidden", hasAny);
+  if (okTitle) okTitle.textContent = `MST${__mstChartSelected} · 符合`;
+  if (badTitle) badTitle.textContent = `MST${__mstChartSelected} · 不符合`;
+  const totals = payload.totals || {};
+  if (meta) {
+    meta.textContent =
+      `累計：符合 ${totals["符合"] ?? 0}／不符合 ${totals["不符合"] ?? 0}／樣本不足 ${totals["樣本不足"] ?? 0}` +
+      `（相似門檻 CCT±${payload.thresholds?.similar_cct_delta_k ?? "—"}K，亮度增益±${payload.thresholds?.similar_brightness_gain_delta ?? "—"}）`;
+  }
+  __mstChartOk = renderMstBarChart("mst-chart-ok", "符合", okMap);
+  __mstChartBad = renderMstBarChart("mst-chart-bad", "不符合", badMap);
+}
+
+function buildMstChartTabs() {
+  const wrap = document.getElementById("mst-chart-mst-tabs");
+  if (!wrap) return;
+  wrap.innerHTML = "";
+  for (let mst = 1; mst <= 10; mst += 1) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = mst === __mstChartSelected ? "secondary" : "ghost";
+    btn.textContent = `MST${mst}`;
+    btn.addEventListener("click", () => {
+      __mstChartSelected = mst;
+      buildMstChartTabs();
+      paintMstDeviationCharts();
+    });
+    wrap.appendChild(btn);
+  }
+}
+
+async function ensureMstDeviationChartsLoaded() {
+  if (!canShowDetailFold() || __mstChartLoading) return;
+  if (__mstChartPayload) {
+    buildMstChartTabs();
+    paintMstDeviationCharts();
+    return;
+  }
+  __mstChartLoading = true;
+  const meta = document.getElementById("mst-chart-meta");
+  if (meta) meta.textContent = "載入 MST 差異統計…";
+  try {
+    __mstChartPayload = await api("/api/designer/mst-deviation-charts");
+    buildMstChartTabs();
+    paintMstDeviationCharts();
+  } catch (err) {
+    if (meta) meta.textContent = `MST 圖載入失敗：${err?.message || err}`;
+  } finally {
+    __mstChartLoading = false;
+  }
 }
 
 async function loadMe() {

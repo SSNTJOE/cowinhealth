@@ -1315,6 +1315,7 @@ dialog.recipe-grid-dialog::backdrop {
 #findings-detail-fold,
 #organ-score-detail-fold,
 #backup-detail-fold,
+#mst-deviation-charts-fold,
 #face-grid-wrap,
 #tongue-grid-wrap {
   display: none !important;
@@ -1324,6 +1325,7 @@ body.is-designer-details #tongue-detail-fold:not([hidden]),
 body.is-designer-details #findings-detail-fold:not([hidden]),
 body.is-designer-details #organ-score-detail-fold:not([hidden]),
 body.is-designer-details #backup-detail-fold:not([hidden]),
+body.is-designer-details #mst-deviation-charts-fold:not([hidden]),
 body.is-designer-details #face-grid-wrap:not([hidden]),
 body.is-designer-details #tongue-grid-wrap:not([hidden]) {
   display: block !important;

@@ -321,6 +321,19 @@ def require_user(request: Request) -> str:
     return user_id
 
 
+DESIGNER_EMAIL = "cowin.parts@gmail.com"
+
+
+def require_designer(request: Request) -> str:
+    """Same gate as tip/App DesignerAccess: logged-in cowin.parts@gmail.com only."""
+    user_id = require_user(request)
+    user = fetch_user(user_id) or {}
+    email = str(user.get("email") or "").strip().lower()
+    if email != DESIGNER_EMAIL:
+        raise HTTPException(status_code=403, detail="僅設計師帳號可用")
+    return user_id
+
+
 def fetch_user(user_id: str) -> dict | None:
     conn = connect()
     try:
@@ -1702,6 +1715,15 @@ def me(request: Request, include_email: bool = False):
         "user": public,
         "profile_complete": public["profile_complete"],
     }
+
+
+@app.get("/api/designer/mst-deviation-charts")
+def designer_mst_deviation_charts(request: Request):
+    """Designer-only MST 符合／不符合 aggregate counts for tip charts."""
+    require_designer(request)
+    from .deviation import fetch_mst_chart_payload
+
+    return fetch_mst_chart_payload()
 
 
 def normalize_preferred_lang(value: str | None) -> str | None:

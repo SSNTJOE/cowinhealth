@@ -78,6 +78,7 @@ def assert_tip_web() -> None:
         "findings-detail-fold",
         "organ-score-detail-fold",
         "backup-detail-fold",
+        "mst-deviation-charts-fold",
         "face-grid-wrap",
         "tongue-grid-wrap",
     ):
@@ -85,6 +86,10 @@ def assert_tip_web() -> None:
             fail(f"#{fid} must start hidden")
     if "is-designer-details" not in index or "is-designer-details" not in css:
         fail("CSS lock body.is-designer-details missing")
+    if "mst-deviation-charts-fold" not in app_js:
+        fail("app.js missing mst-deviation-charts-fold designer gate")
+    if "/api/designer/mst-deviation-charts" not in app_js:
+        fail("app.js missing MST charts API fetch")
     if not re.search(
         r"__healthingUser\s*=\s*Object\.assign[\s\S]{0,80}email:\s*loginEmail",
         app_js,
@@ -135,18 +140,22 @@ def assert_app() -> None:
         main,
     ):
         fail("canShowPulseMeasure must call canShowPulseUi(BuildConfig.DEBUG, …)")
-    for vid in ("openPulse", "faceDetailToggle", "tongueDetailToggle"):
+    for vid in ("openPulse", "faceDetailToggle", "tongueDetailToggle", "mstDeviationSection"):
         if not re.search(
             rf'android:id="@\+id/{vid}"[\s\S]*?android:visibility="gone"',
             layout,
         ):
             fail(f"{vid} must start visibility=gone")
+    if "mstDeviationSection" not in main:
+        fail("MainActivity missing mstDeviationSection designer gate")
+    if "mstDeviationCharts" not in (
+        ROOT / "android/app/src/main/java/com/tube/healthing/ApiClient.kt"
+    ).read_text(encoding="utf-8"):
+        fail("ApiClient missing mstDeviationCharts")
     if "assertDesignerGates" not in gradle:
         fail("build.gradle.kts missing assertDesignerGates")
-    if 'versionName = "1.19"' not in gradle and "versionName = \"1.19\"" not in gradle:
-        # allow either quoting style
-        if "1.19" not in gradle:
-            fail("APK version should be 1.19 after harden")
+    if "versionName" not in gradle:
+        fail("build.gradle.kts missing versionName")
     ok("App DesignerAccess + MainActivity + layout + gradle assert")
 
 

@@ -7504,6 +7504,7 @@ def analyze_session(
     if not all_findings:
         all_findings = ["資料不足：尚未有可判分來源的臟腑不記分，請依各格提示拍攝"]
 
+    # MST is computed only when writing deviation.xls (silent; not returned to clients).
     result = {
         "dominant_color": dominant,
         "hsv": hsv,
