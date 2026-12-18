@@ -1171,7 +1171,42 @@ def _api_recipes_create_or_ensure(
     except TimeoutError as exc:
         raise HTTPException(status_code=504, detail=str(exc)) from exc
     except RuntimeError as exc:
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        # Transient update races must never reach web/App as 找不到要更新的食譜列.
+        from .recipe_ensure import _is_missing_recipe_row_error
+
+        if _is_missing_recipe_row_error(exc):
+            try:
+                result = ensure_recipe(
+                    country=country or "",
+                    name=name,
+                    lang=lang,
+                    category=category,
+                )
+            except Exception:
+                from .recipe_ensure import _resolve_existing_recipe
+                from .recipes import public_recipe
+
+                existing, corrected = _resolve_existing_recipe(
+                    country or "", name, lang
+                )
+                if existing is not None:
+                    result = {
+                        "created": False,
+                        "updated": False,
+                        "partial": False,
+                        "country_corrected": corrected,
+                        "recipe": public_recipe(existing, lang, 0),
+                        "foods_added": [],
+                        "note": "",
+                        "disclaimer": TEACHING_DISCLAIMER,
+                    }
+                else:
+                    raise HTTPException(
+                        status_code=500,
+                        detail="無法建立此食譜，請稍後再試。",
+                    ) from exc
+        else:
+            raise HTTPException(status_code=500, detail=str(exc)) from exc
     except OSError as exc:
         raise HTTPException(status_code=500, detail=f"寫入食譜資料失敗：{exc}") from exc
 

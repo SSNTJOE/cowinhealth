@@ -875,12 +875,22 @@ def update_recipe(recipe_id: str | int, fields: dict[str, Any]) -> dict[str, Any
                 values,
             )
             if cur.rowcount == 0:
-                raise RuntimeError(f"找不到要更新的食譜列：{recipe_id}")
-            cur.execute(
-                _RECIPE_AFFILIATE_SQL + " WHERE r.recipe_id=%s",
-                (rid,),
-            )
-            row = cur.fetchone()
+                # MySQL may report 0 when values are unchanged (no CLIENT_FOUND_ROWS),
+                # or the id may be stale after a race. SELECT before failing.
+                cur.execute(
+                    _RECIPE_AFFILIATE_SQL + " WHERE r.recipe_id=%s",
+                    (rid,),
+                )
+                row = cur.fetchone()
+                if row is None:
+                    raise RuntimeError(f"找不到要更新的食譜列：{recipe_id}")
+                # Row exists; treat as successful no-op update.
+            else:
+                cur.execute(
+                    _RECIPE_AFFILIATE_SQL + " WHERE r.recipe_id=%s",
+                    (rid,),
+                )
+                row = cur.fetchone()
     finally:
         conn.close()
     invalidate_recipe_mysql_cache()
