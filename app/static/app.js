@@ -38,7 +38,7 @@ let lastFaceGrid = null;
 let lastTongueGrid = null;
 let complexionHistory = [];
 /** Today's modality short lines (persist until that modality is re-shot). */
-let lastDayLines = { face: "", tongue: "", stool: "", urine: "", pulse: "" };
+let lastDayLines = { face: "", tongue: "", stool: "", urine: "", pulse: "", mst: "" };
 /** @deprecated alias kept for stool/urine helpers */
 let lastCircleLines = lastDayLines;
 
@@ -438,18 +438,38 @@ function paintMstDeviationCharts() {
   const block = payload.mst[String(__mstChartSelected)] || {};
   const okMap = block["符合"] || {};
   const badMap = block["不符合"] || {};
-  const hasAny = Object.keys(okMap).length + Object.keys(badMap).length > 0;
-  if (empty) empty.classList.toggle("hidden", hasAny);
-  if (okTitle) okTitle.textContent = `MST${__mstChartSelected} · 符合`;
-  if (badTitle) badTitle.textContent = `MST${__mstChartSelected} · 不符合`;
+  const sparseMap = block["樣本不足"] || {};
+  const hasMatch = Object.keys(okMap).length + Object.keys(badMap).length > 0;
+  const hasSparse = Object.keys(sparseMap).length > 0;
+  // When peers are still thin, still paint 樣本不足 series so real captures are visible.
+  const showSparseFallback = !hasMatch && hasSparse;
+  if (empty) empty.classList.toggle("hidden", hasMatch || hasSparse);
+  if (okTitle) {
+    okTitle.textContent = showSparseFallback
+      ? `MST${__mstChartSelected} · 樣本不足（累計）`
+      : `MST${__mstChartSelected} · 符合`;
+  }
+  if (badTitle) {
+    badTitle.textContent = showSparseFallback
+      ? `MST${__mstChartSelected} · 樣本不足（分系列）`
+      : `MST${__mstChartSelected} · 不符合`;
+  }
   const totals = payload.totals || {};
   if (meta) {
     meta.textContent =
       `累計：符合 ${totals["符合"] ?? 0}／不符合 ${totals["不符合"] ?? 0}／樣本不足 ${totals["樣本不足"] ?? 0}` +
-      `（相似門檻 CCT±${payload.thresholds?.similar_cct_delta_k ?? "—"}K，亮度增益±${payload.thresholds?.similar_brightness_gain_delta ?? "—"}）`;
+      `（相似門檻 CCT±${payload.thresholds?.similar_cct_delta_k ?? "—"}K，亮度增益±${payload.thresholds?.similar_brightness_gain_delta ?? "—"}，同儕≥${payload.thresholds?.peer_min_n ?? "—"}）`;
   }
-  __mstChartOk = renderMstBarChart("mst-chart-ok", "符合", okMap);
-  __mstChartBad = renderMstBarChart("mst-chart-bad", "不符合", badMap);
+  __mstChartOk = renderMstBarChart(
+    "mst-chart-ok",
+    showSparseFallback ? "樣本不足" : "符合",
+    showSparseFallback ? sparseMap : okMap
+  );
+  __mstChartBad = renderMstBarChart(
+    "mst-chart-bad",
+    showSparseFallback ? "樣本不足" : "不符合",
+    showSparseFallback ? sparseMap : badMap
+  );
 }
 
 function buildMstChartTabs() {
@@ -1797,29 +1817,45 @@ function faceFinalConclusions(result) {
 function tongueFinalConclusions(result) {
   const out = [];
   const colors = (result && result.region_colors) || {};
-  const body = stripSummaryTipParens(stripColorMeasurementProse(colors.tongue_body_color || ""));
-  const coat = stripSummaryTipParens(stripColorMeasurementProse(colors.tongue_coat_color || ""));
+  const bodyRaw = colors.tongue_body_color || (result && result.tongue_body_color) || "";
+  const coatRaw = colors.tongue_coat_color || (result && result.tongue_coat_color) || "";
+  const body = stripSummaryTipParens(stripColorMeasurementProse(bodyRaw));
+  const coat = stripSummaryTipParens(stripColorMeasurementProse(coatRaw));
   if (body) out.push(localizeTcmText(`舌質：${body}`));
   if (coat) out.push(localizeTcmText(`舌苔：${coat}`));
   if (out.length) return out;
   const dm = ((result && result.organ_health) || {}).day_modalities || {};
   const label = String((dm.tongue && dm.tongue.color_label) || "").trim();
   if (!label || isTongueRegionalFinding(label)) return out;
-  if (label.includes("舌質") || label.includes("舌苔") || label.includes("→")) {
-    const parts = label.split(/[；;／]/).map((p) => p.trim()).filter(Boolean);
+  if (label.includes("舌質") || label.includes("舌苔") || label.includes("→") || label.includes("苔")) {
+    // Prefer 「；」 so 「近淡紅舌／薄白苔」does not steal the coat half.
+    const parts = label.split(/[；;]/).map((p) => p.trim()).filter(Boolean);
     if (parts.length >= 2) {
       const bodyPart = stripSummaryTipParens(
-        stripColorMeasurementProse(parts.find((p) => p.includes("舌質")) || parts[0])
+        stripColorMeasurementProse(
+          parts.find((p) => p.includes("舌質") || p.startsWith("舌")) || parts[0]
+        )
       );
       const coatPart = stripSummaryTipParens(
-        stripColorMeasurementProse(parts.find((p) => p.includes("苔")) || parts[1])
+        stripColorMeasurementProse(
+          parts.find(
+            (p) =>
+              p.includes("舌苔") ||
+              p.startsWith("苔") ||
+              (p.includes("苔") && !p.includes("舌質"))
+          ) || parts[1]
+        )
       );
       out.push(localizeTcmText(bodyPart.startsWith("舌質") ? bodyPart : `舌質：${bodyPart}`));
-      out.push(localizeTcmText(
-        coatPart.startsWith("舌苔") || coatPart.startsWith("苔")
-          ? (coatPart.startsWith("舌苔") ? coatPart : `舌苔：${coatPart}`)
-          : `舌苔：${coatPart}`
-      ));
+      out.push(
+        localizeTcmText(
+          coatPart.startsWith("舌苔")
+            ? coatPart
+            : coatPart.startsWith("苔")
+              ? `舌苔：${coatPart}`
+              : `舌苔：${coatPart}`
+        )
+      );
     } else {
       const short = stripSummaryTipParens(stripColorMeasurementProse(label));
       out.push(localizeTcmText(short.startsWith("舌") ? short : `舌：${short}`));
@@ -1908,8 +1944,18 @@ function updateCircleLinesFromResult(result) {
     const faceHit = faceFinalConclusions(result)[0];
     if (faceHit) lastDayLines.face = faceHit;
   }
-  if (dm.tongue && dm.tongue.color_label) {
+  // Prefer tongueFinalConclusions (舌質／舌苔); fall back to composite day label.
+  const tongueHits = tongueFinalConclusions(result);
+  if (tongueHits.length) {
+    lastDayLines.tongue = tongueHits.join("\n");
+  } else if (dm.tongue && dm.tongue.color_label) {
     lastDayLines.tongue = `舌：${dm.tongue.color_label}`;
+  }
+  const mstN = Number(result && result.mst);
+  if (Number.isFinite(mstN) && mstN >= 1 && mstN <= 10 && lastDayLines.face) {
+    lastDayLines.mst = `MST：${mstN}`;
+  } else {
+    lastDayLines.mst = "";
   }
   if (dm.pulse && (dm.pulse.present || (dm.pulse.findings || []).length)) {
     lastDayLines.pulse = "脈：已測";
@@ -1943,6 +1989,8 @@ function renderCircleResultPanel() {
   if (!el) return;
   const lines = [];
   if (lastDayLines.face) lines.push(lastDayLines.face);
+  // Designer-only MST row (normal users: silent detect + deviation store only).
+  if (isDesignerAccount() && lastDayLines.mst) lines.push(lastDayLines.mst);
   if (lastDayLines.tongue) lines.push(lastDayLines.tongue);
   // Short stool/urine status only — dye / framing / foam live under 「細部說明」.
   if (lastDayLines.stool) lines.push(lastDayLines.stool);
@@ -3649,6 +3697,54 @@ function prefillFeelingFields(data) {
   }
 }
 
+/** Newest-first fill of today's face/tongue/stool/urine so a later face-only row cannot wipe them. */
+function mergeSameDayJudgmentRecord(records) {
+  const rows = [];
+  for (const row of records || []) {
+    if (!isSameLocalDay(row.record_date)) break;
+    rows.push(row);
+  }
+  if (!rows.length) return null;
+  const latest = { ...rows[0] };
+  const region = {
+    face_color: latest.face_color || null,
+    lip_color: latest.lip_color || null,
+    tongue_body_color: latest.tongue_body_color || null,
+    tongue_coat_color: latest.tongue_coat_color || null,
+  };
+  const oh = { ...(latest.organ_health || {}) };
+  const dm = { ...(oh.day_modalities || {}) };
+  const su = { ...(oh.stool_urine || {}) };
+  for (let i = 1; i < rows.length; i += 1) {
+    const row = rows[i];
+    if (!latest.tongue_grid && row.tongue_grid) latest.tongue_grid = row.tongue_grid;
+    if (!latest.face_grid && row.face_grid) latest.face_grid = row.face_grid;
+    for (const key of ["face_color", "lip_color", "tongue_body_color", "tongue_coat_color"]) {
+      if (!latest[key] && row[key]) latest[key] = row[key];
+      if (!region[key] && row[key]) region[key] = row[key];
+    }
+    const rowDm = (row.organ_health && row.organ_health.day_modalities) || {};
+    for (const key of ["face", "tongue", "stool", "urine", "pulse"]) {
+      if (!dm[key] && rowDm[key]) dm[key] = rowDm[key];
+    }
+    const rowSu = (row.organ_health && row.organ_health.stool_urine) || {};
+    for (const key of ["stool", "urine"]) {
+      if (!su[key] && rowSu[key]) su[key] = rowSu[key];
+      if (!latest[key] && row[key]) latest[key] = row[key];
+    }
+    if (!su.findings && Array.isArray(rowSu.findings)) su.findings = rowSu.findings;
+  }
+  for (const kind of ["stool", "urine"]) {
+    if (!su[kind] && dm[kind] && dm[kind].note) su[kind] = dm[kind].note;
+    if (!latest[kind] && su[kind]) latest[kind] = su[kind];
+  }
+  oh.day_modalities = dm;
+  oh.stool_urine = su;
+  latest.organ_health = oh;
+  latest.region_colors = region;
+  return latest;
+}
+
 async function loadRecords(opts = {}) {
   const data = await api("/api/records");
   const box = document.getElementById("records");
@@ -3659,7 +3755,7 @@ async function loadRecords(opts = {}) {
     renderComplexionHistory([]);
     return;
   }
-  const latest = data.records[0];
+  const latest = mergeSameDayJudgmentRecord(data.records) || data.records[0];
   const feeling = sameDayFeelingFromRecords(data);
   const oh = latest.organ_health || {};
   const su = oh.stool_urine || {};
@@ -3673,14 +3769,15 @@ async function loadRecords(opts = {}) {
   const mergedFindings = (dmFindings.length ? dmFindings : circleFindings).concat(textBits);
   const findings = opts.preserveFindings ? undefined : mergedFindings;
   if (!opts.skipResult) {
+    const region = latest.region_colors || {};
     const payload = {
       scores: latest,
       patterns: latest,
       overlays: latest.overlays || {},
       pattern_scores: latest.pattern_scores,
       organ_health: latest.organ_health,
-      stool: su.stool || null,
-      urine: su.urine || null,
+      stool: latest.stool || su.stool || null,
+      urine: latest.urine || su.urine || null,
       findings: findings || textBits,
       diet_advice: latest.diet_advice,
       diet_url: latest.diet_url,
@@ -3693,8 +3790,15 @@ async function loadRecords(opts = {}) {
       acupoint_video_query: latest.acupoint_video_query,
       color_label: latest.color_label
         || [latest.face_color, latest.lip_color, latest.tongue_body_color, latest.tongue_coat_color].filter(Boolean).join("／"),
+      region_colors: {
+        face_color: region.face_color || latest.face_color || null,
+        lip_color: region.lip_color || latest.lip_color || null,
+        tongue_body_color: region.tongue_body_color || latest.tongue_body_color || null,
+        tongue_coat_color: region.tongue_coat_color || latest.tongue_coat_color || null,
+      },
       face_grid: latest.face_grid,
       tongue_grid: latest.tongue_grid,
+      mst: latest.mst || undefined,
       complexion: (latest.face_grid && latest.face_grid.complexion) || {
         bias: latest.complexion_label,
         hex: latest.complexion_hex,

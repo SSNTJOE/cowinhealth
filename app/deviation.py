@@ -47,6 +47,7 @@ CHART_AGE_SENIOR = "老年"
 CHART_AGE_BANDS = (CHART_AGE_TEEN, CHART_AGE_ADULT, CHART_AGE_SENIOR)
 
 # Exact special-disease chart series (same as app checkboxes; anticoagulant omitted).
+CHART_DISEASE_NONE = "無特殊疾病"
 CHART_DISEASE_TYPES = (
     "糖尿病",
     "中風",
@@ -57,13 +58,15 @@ CHART_DISEASE_TYPES = (
     "心臟病",
     "肺病",
     "胃病",
+    CHART_DISEASE_NONE,
 )
 CHART_DISEASE_SET = frozenset(CHART_DISEASE_TYPES)
 
 # Similar-peer context thresholds (documented in notes).
 SIMILAR_CCT_DELTA_K = 400.0
 SIMILAR_BRIGHTNESS_GAIN_DELTA = 0.15
-PEER_MIN_N = 3
+# Need ≥2 similar peers (same MST×gender×age + CCT/brightness) to leave 樣本不足.
+PEER_MIN_N = 2
 # 「差不大」→ 符合；「差很大」→ 不符合 (vs similar-peer mean_all).
 MATCH_SCORE_DELTA_MAX = 1.5
 MISMATCH_SCORE_DELTA_MIN = 2.5
@@ -813,11 +816,25 @@ def series_key(gender: str, chart_age: str, disease: str) -> str:
     return f"{gender}·{chart_age}·{disease}"
 
 
+def _chart_disease_list(disease_types: str | None) -> list[str]:
+    parts = [
+        part
+        for part in str(disease_types or "").split(",")
+        if part and part in CHART_DISEASE_SET and part != CHART_DISEASE_NONE
+    ]
+    # Healthy / no special disease still needs a series bar (ssnt.joe etc.).
+    return parts or [CHART_DISEASE_NONE]
+
+
 def aggregate_mst_chart_counts(rows: list[dict[str, Any]]) -> dict[str, Any]:
-    """Build designer chart payload: per MST × (符合|不符合) → series counts."""
+    """Build designer chart payload: per MST × (符合|不符合|樣本不足) → series counts."""
     # charts[mst][bucket][series_key] = count
     charts: dict[int, dict[str, dict[str, int]]] = {
-        mst: {MATCH_OK: defaultdict(int), MATCH_BAD: defaultdict(int)}
+        mst: {
+            MATCH_OK: defaultdict(int),
+            MATCH_BAD: defaultdict(int),
+            MATCH_SPARSE: defaultdict(int),
+        }
         for mst in range(1, 11)
     }
     totals = {MATCH_OK: 0, MATCH_BAD: 0, MATCH_SPARSE: 0}
@@ -829,25 +846,16 @@ def aggregate_mst_chart_counts(rows: list[dict[str, Any]]) -> dict[str, Any]:
         if mst < 1 or mst > 10:
             continue
         bucket = str(item.get("match_bucket") or MATCH_SPARSE)
-        if bucket in totals:
-            totals[bucket] += 1
-        if bucket not in (MATCH_OK, MATCH_BAD):
-            continue
+        if bucket not in (MATCH_OK, MATCH_BAD, MATCH_SPARSE):
+            bucket = MATCH_SPARSE
+        totals[bucket] += 1
         gender = str(item.get("gender") or "")
         if gender not in ("男", "女"):
             continue
         band = str(item.get("chart_age_band") or "")
         if band not in CHART_AGE_BANDS:
             continue
-        diseases = [
-            part
-            for part in str(item.get("disease_types") or "").split(",")
-            if part in CHART_DISEASE_SET
-        ]
-        # No disease → omit disease series (do not invent a「無」bar).
-        if not diseases:
-            continue
-        for disease in diseases:
+        for disease in _chart_disease_list(item.get("disease_types")):
             key = series_key(gender, band, disease)
             charts[mst][bucket][key] += 1
 
@@ -856,6 +864,7 @@ def aggregate_mst_chart_counts(rows: list[dict[str, Any]]) -> dict[str, Any]:
         out_mst[str(mst)] = {
             MATCH_OK: dict(sorted(charts[mst][MATCH_OK].items())),
             MATCH_BAD: dict(sorted(charts[mst][MATCH_BAD].items())),
+            MATCH_SPARSE: dict(sorted(charts[mst][MATCH_SPARSE].items())),
         }
     return {
         "mst": out_mst,
@@ -882,8 +891,157 @@ def aggregate_mst_chart_counts(rows: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+def backfill_mst_from_health_records(*, limit: int = 200) -> int:
+    """
+    Fill catalog_deviations.mst from same-user face_grid Lab when older rows
+    were written before silent MST landed. One join batch (not N+1).
+    """
+    import json as _json
+
+    from .mst import classify_mst_lab
+
+    try:
+        from .shared_catalog import _connect as mysql_connect
+    except Exception:
+        return 0
+    updated = 0
+    conn = mysql_connect()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT d.id AS dev_id, d.age, d.complaint, d.disease_types, d.chart_age_band,
+                       h.face_grid_json
+                FROM catalog_deviations d
+                INNER JOIN health_records h
+                  ON h.user_id = d.user_id
+                 AND h.face_grid_json IS NOT NULL AND h.face_grid_json <> ''
+                 AND ABS(TIMESTAMPDIFF(SECOND, h.record_date, d.recorded_at)) <= 180
+                WHERE d.mst IS NULL
+                ORDER BY d.id DESC
+                LIMIT %s
+                """,
+                (int(limit),),
+            )
+            rows = list(cur.fetchall() or [])
+            seen: set[int] = set()
+            for row in rows:
+                dev_id = int(row["dev_id"])
+                if dev_id in seen:
+                    continue
+                seen.add(dev_id)
+                try:
+                    grid = _json.loads(row.get("face_grid_json") or "")
+                except (TypeError, ValueError, _json.JSONDecodeError):
+                    continue
+                if not isinstance(grid, dict):
+                    continue
+                complexion = grid.get("complexion") if isinstance(grid.get("complexion"), dict) else {}
+                lab = complexion.get("lab") if isinstance(complexion.get("lab"), dict) else None
+                mst = classify_mst_lab(lab)
+                if mst is None:
+                    continue
+                band = row.get("chart_age_band") or chart_age_band(row.get("age"))
+                diseases = row.get("disease_types") or ""
+                if not diseases:
+                    diseases = ",".join(
+                        part
+                        for part in CHART_DISEASE_TYPES
+                        if part != CHART_DISEASE_NONE
+                        and part in str(row.get("complaint") or "")
+                    )
+                cur.execute(
+                    """
+                    UPDATE catalog_deviations
+                    SET mst = %s,
+                        chart_age_band = COALESCE(NULLIF(chart_age_band, ''), %s),
+                        disease_types = COALESCE(NULLIF(disease_types, ''), %s)
+                    WHERE id = %s AND mst IS NULL
+                    """,
+                    (int(mst), band, diseases, dev_id),
+                )
+                if cur.rowcount:
+                    updated += 1
+        conn.commit()
+    finally:
+        conn.close()
+    return updated
+
+
+def reclassify_mst_match_buckets(*, limit: int = 400) -> int:
+    """Re-run 符合／不符合／樣本不足 against the current peer pool (in-memory peers)."""
+    try:
+        from .shared_catalog import _connect as mysql_connect
+    except Exception:
+        return 0
+    # Load peer pool once, then classify locally (avoids N MySQL peer queries).
+    conn = mysql_connect()
+    updated = 0
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT id, mst, cct, brightness_gain, chart_age_band, gender, disease_types,
+                       mean_all, judgment_face, judgment_tongue, judgment_coat
+                FROM catalog_deviations
+                WHERE mst IS NOT NULL
+                ORDER BY id DESC
+                LIMIT %s
+                """,
+                (int(limit),),
+            )
+            rows = [dict(item) for item in (cur.fetchall() or [])]
+            cur.execute(
+                """
+                SELECT mst, cct, brightness_gain, chart_age_band, gender, disease_types,
+                       mean_all, judgment_face, judgment_tongue, judgment_coat
+                FROM catalog_deviations
+                WHERE mst IS NOT NULL
+                ORDER BY id DESC
+                LIMIT %s
+                """,
+                (int(max(limit * 5, 800)),),
+            )
+            peer_pool = [dict(item) for item in (cur.fetchall() or [])]
+            for row in rows:
+                peers = [
+                    peer
+                    for peer in peer_pool
+                    if peer.get("mst") == row.get("mst")
+                    and peer.get("gender") == row.get("gender")
+                    and peer.get("chart_age_band") == row.get("chart_age_band")
+                    and not (
+                        peer.get("cct") == row.get("cct")
+                        and peer.get("mean_all") == row.get("mean_all")
+                        and peer.get("brightness_gain") == row.get("brightness_gain")
+                    )
+                ]
+                match = classify_match_bucket(row, peers)
+                cur.execute(
+                    """
+                    UPDATE catalog_deviations
+                    SET match_bucket = %s, peer_n = %s, peer_mean_all = %s, score_delta = %s
+                    WHERE id = %s
+                    """,
+                    (
+                        match["match_bucket"],
+                        match["peer_n"],
+                        match["peer_mean_all"],
+                        match["score_delta"],
+                        row["id"],
+                    ),
+                )
+                updated += 1
+        conn.commit()
+    finally:
+        conn.close()
+    return updated
+
+
 def fetch_mst_chart_payload() -> dict[str, Any]:
     try:
+        # Fast path: aggregate only. Run backfill/reclassify via tools/_heal_mst_deviations.py
+        # (or tip deploy) so chart GETs never stall on Railway RTT.
         from .shared_catalog import fetch_mst_deviation_rows
 
         rows = fetch_mst_deviation_rows()

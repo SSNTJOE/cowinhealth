@@ -950,18 +950,37 @@ class MainActivity : AppCompatActivity() {
         }
         val ok = MstDeviationCharts.seriesFor(payload, mstChartSelected, "符合")
         val bad = MstDeviationCharts.seriesFor(payload, mstChartSelected, "不符合")
-        binding.mstDeviationOkTitle.text = "MST$mstChartSelected · 符合"
-        binding.mstDeviationBadTitle.text = "MST$mstChartSelected · 不符合"
+        val sparse = MstDeviationCharts.seriesFor(payload, mstChartSelected, "樣本不足")
+        fun hasKeys(obj: JSONObject?): Boolean = obj != null && obj.keys().hasNext()
+        val showSparseFallback = !hasKeys(ok) && !hasKeys(bad) && hasKeys(sparse)
+        binding.mstDeviationOkTitle.text =
+            if (showSparseFallback) "MST$mstChartSelected · 樣本不足（累計）"
+            else "MST$mstChartSelected · 符合"
+        binding.mstDeviationBadTitle.text =
+            if (showSparseFallback) "MST$mstChartSelected · 樣本不足（分系列）"
+            else "MST$mstChartSelected · 不符合"
         val totals = payload?.optJSONObject("totals")
         val thresholds = payload?.optJSONObject("thresholds")
         binding.mstDeviationMeta.text =
             "累計：符合 ${totals?.optInt("符合") ?: 0}／不符合 ${totals?.optInt("不符合") ?: 0}" +
                 "／樣本不足 ${totals?.optInt("樣本不足") ?: 0}" +
-                "（CCT±${thresholds?.opt("similar_cct_delta_k") ?: "—"}K）"
-        MstDeviationCharts.paint(binding.mstDeviationOkChart, "符合", ok, null)
-        MstDeviationCharts.paint(binding.mstDeviationBadChart, "不符合", bad, null)
-        val hasAny =
-            (ok != null && ok.keys().hasNext()) || (bad != null && bad.keys().hasNext())
+                "（CCT±${thresholds?.opt("similar_cct_delta_k") ?: "—"}K" +
+                "，同儕≥${thresholds?.opt("peer_min_n") ?: "—"}）"
+        val paintOk = if (showSparseFallback) sparse else ok
+        val paintBad = if (showSparseFallback) sparse else bad
+        MstDeviationCharts.paint(
+            binding.mstDeviationOkChart,
+            if (showSparseFallback) "樣本不足" else "符合",
+            paintOk,
+            null,
+        )
+        MstDeviationCharts.paint(
+            binding.mstDeviationBadChart,
+            if (showSparseFallback) "樣本不足" else "不符合",
+            paintBad,
+            null,
+        )
+        val hasAny = hasKeys(paintOk) || hasKeys(paintBad)
         binding.mstDeviationEmpty.visibility = if (hasAny) View.GONE else View.VISIBLE
     }
 
@@ -1540,8 +1559,25 @@ class MainActivity : AppCompatActivity() {
             lines["pulse"] = "脈：已測"
         }
         val tongueLines = tongueFinalConclusions(json)
+        // Designer-only MST row on face judgment panel (normal users: silent store only).
+        val mstLine = if (isDesignerAccount()) {
+            val mst = json.optInt("mst", 0).takeIf { it in 1..10 }
+                ?: mstFromFaceLab(
+                    json.optJSONObject("face_grid")
+                        ?.optJSONObject("complexion")
+                        ?.optJSONObject("lab")
+                        ?: json.optJSONObject("complexion")?.optJSONObject("lab"),
+                )
+            if (mst != null && (lines.containsKey("face") || focusKind == CameraFacing.FACE || focusKind == "face")) {
+                "MST：$mst"
+            } else {
+                null
+            }
+        } else {
+            null
+        }
         return (
-            listOfNotNull(lines["face"]) +
+            listOfNotNull(lines["face"], mstLine) +
                 tongueLines +
                 listOfNotNull(lines["stool"], lines["urine"], lines["pulse"])
             ).joinToString("\n")
@@ -1617,8 +1653,21 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+        val mstLine = if (isDesignerAccount()) {
+            val mst = json.optInt("mst", 0).takeIf { it in 1..10 }
+                ?: mstFromFaceLab(
+                    json.optJSONObject("face_grid")
+                        ?.optJSONObject("complexion")
+                        ?.optJSONObject("lab")
+                        ?: json.optJSONObject("complexion")?.optJSONObject("lab"),
+                )
+            if (mst != null && (priorFace != null || focusKey == "face")) "MST：$mst" else null
+        } else {
+            null
+        }
         val text = listOfNotNull(
             priorFace,
+            mstLine,
             priorTongue["body"], priorTongue["coat"],
             lines["stool"], lines["urine"], lines["pulse"],
         ).joinToString("\n")
@@ -3556,6 +3605,7 @@ class MainActivity : AppCompatActivity() {
                 }
             },
             lang = lang,
+            showMst = isDesignerAccount(),
         )
         bindFaceTongueDetailFolds(json)
     }
@@ -3793,7 +3843,8 @@ class MainActivity : AppCompatActivity() {
             val data = api.records()
             val records = data.optJSONArray("records") ?: return
             if (records.length() == 0) return
-            val latest = records.getJSONObject(0)
+            // Merge today's rows so a later face-only shot cannot blank tongue/stool/urine.
+            val latest = mergeSameDayJudgmentPayload(records) ?: return
             val feeling = sameDayFeelingFromRecords(data)
             runOnUiThread {
                 // Prefill empty 今日感覺／不舒服 from same-day saved values (web parity).
@@ -3814,6 +3865,143 @@ class MainActivity : AppCompatActivity() {
             }
         } catch (_: Exception) {
         }
+    }
+
+    /**
+     * Newest-first fill of same-calendar-day modality fields for 今日檢測總結 / day panel.
+     * Mirrors server [fetch_prior_session_context] merge so designer and normal accounts
+     * see the same tongue / stool / urine statements after a later face-only shot.
+     */
+    private fun mergeSameDayJudgmentPayload(records: org.json.JSONArray): JSONObject? {
+        if (records.length() == 0) return null
+        val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+            .format(java.util.Date())
+        val sameDay = mutableListOf<JSONObject>()
+        for (i in 0 until records.length()) {
+            val row = records.optJSONObject(i) ?: continue
+            val day = row.optString("record_date", "").replace('T', ' ').take(10)
+            if (day != today) break
+            sameDay.add(row)
+        }
+        if (sameDay.isEmpty()) return null
+        val merged = JSONObject(sameDay[0].toString())
+        val region = merged.optJSONObject("region_colors") ?: JSONObject()
+        fun fillColor(key: String) {
+            if (region.optString(key).isBlank()) {
+                val top = merged.optString(key).trim()
+                if (top.isNotBlank()) region.put(key, top)
+            }
+        }
+        for (key in listOf("face_color", "lip_color", "tongue_body_color", "tongue_coat_color")) {
+            fillColor(key)
+        }
+        val health = merged.optJSONObject("organ_health") ?: JSONObject()
+        val dm = health.optJSONObject("day_modalities") ?: JSONObject()
+        val su = health.optJSONObject("stool_urine") ?: JSONObject()
+        for (i in 1 until sameDay.size) {
+            val row = sameDay[i]
+            if (merged.optJSONObject("tongue_grid") == null && row.optJSONObject("tongue_grid") != null) {
+                merged.put("tongue_grid", row.getJSONObject("tongue_grid"))
+            }
+            if (merged.optJSONObject("face_grid") == null && row.optJSONObject("face_grid") != null) {
+                merged.put("face_grid", row.getJSONObject("face_grid"))
+            }
+            for (key in listOf("face_color", "lip_color", "tongue_body_color", "tongue_coat_color")) {
+                if (merged.optString(key).isBlank()) {
+                    val v = row.optString(key).trim()
+                    if (v.isNotBlank()) {
+                        merged.put(key, v)
+                        region.put(key, v)
+                    }
+                }
+                if (region.optString(key).isBlank()) {
+                    val v = row.optString(key).trim()
+                    if (v.isNotBlank()) region.put(key, v)
+                }
+            }
+            val rowHealth = row.optJSONObject("organ_health")
+            val rowDm = rowHealth?.optJSONObject("day_modalities")
+            if (rowDm != null) {
+                for (key in listOf("face", "tongue", "stool", "urine", "pulse")) {
+                    if (!dm.has(key) && rowDm.optJSONObject(key) != null) {
+                        dm.put(key, rowDm.getJSONObject(key))
+                    }
+                }
+            }
+            val rowSu = rowHealth?.optJSONObject("stool_urine")
+            if (rowSu != null) {
+                for (key in listOf("stool", "urine")) {
+                    if (!su.has(key) && rowSu.optJSONObject(key) != null) {
+                        su.put(key, rowSu.getJSONObject(key))
+                    }
+                }
+                if (!su.has("findings") && rowSu.optJSONArray("findings") != null) {
+                    su.put("findings", rowSu.getJSONArray("findings"))
+                }
+            }
+            for (kind in listOf("stool", "urine")) {
+                if (!merged.has(kind) && row.optJSONObject(kind) != null) {
+                    merged.put(kind, row.getJSONObject(kind))
+                }
+            }
+        }
+        // Recover stool/urine notes nested only under day_modalities.
+        for (kind in listOf("stool", "urine")) {
+            if (!su.has(kind)) {
+                val note = dm.optJSONObject(kind)?.optJSONObject("note")
+                if (note != null) su.put(kind, note)
+            }
+            if (!merged.has(kind) && su.optJSONObject(kind) != null) {
+                merged.put(kind, su.getJSONObject(kind))
+            }
+        }
+        if (region.length() > 0) merged.put("region_colors", region)
+        if (dm.length() > 0) health.put("day_modalities", dm)
+        if (su.length() > 0) health.put("stool_urine", su)
+        merged.put("organ_health", health)
+        // Prefer face Lab MST from newest face_grid when present.
+        if (!merged.has("mst") || merged.optInt("mst", 0) !in 1..10) {
+            val lab = merged.optJSONObject("face_grid")
+                ?.optJSONObject("complexion")
+                ?.optJSONObject("lab")
+            val mst = mstFromFaceLab(lab)
+            if (mst != null) merged.put("mst", mst)
+        }
+        return merged
+    }
+
+    /** Nearest MST 1–10 from complexion Lab (mirrors app/mst.py; designer UI only). */
+    private fun mstFromFaceLab(lab: JSONObject?): Int? {
+        if (lab == null) return null
+        val l = lab.optDouble("L", Double.NaN)
+        val a = lab.optDouble("a", lab.optDouble("a_star", Double.NaN))
+        val b = lab.optDouble("b", lab.optDouble("b_star", Double.NaN))
+        if (!l.isFinite() || !a.isFinite() || !b.isFinite()) return null
+        // Official MST Lab anchors (same table as app/mst.py).
+        val anchors = arrayOf(
+            doubleArrayOf(94.2, 1.5, 5.4),
+            doubleArrayOf(92.3, 2.1, 7.3),
+            doubleArrayOf(93.1, 0.2, 14.2),
+            doubleArrayOf(87.6, 0.5, 17.8),
+            doubleArrayOf(77.9, 3.5, 23.1),
+            doubleArrayOf(55.1, 7.8, 26.7),
+            doubleArrayOf(42.5, 12.3, 20.5),
+            doubleArrayOf(30.7, 11.7, 13.3),
+            doubleArrayOf(21.1, 2.7, 6.0),
+            doubleArrayOf(14.6, 1.5, 3.5),
+        )
+        var bestId = 1
+        var bestD = Double.POSITIVE_INFINITY
+        for (i in anchors.indices) {
+            val d = (l - anchors[i][0]).let { it * it } +
+                (a - anchors[i][1]).let { it * it } +
+                (b - anchors[i][2]).let { it * it }
+            if (d < bestD) {
+                bestD = d
+                bestId = i + 1
+            }
+        }
+        return bestId
     }
 
     /** Prefer API today_feeling; else first non-empty same-day symptoms/discomfort. */

@@ -608,12 +608,22 @@ fun buildSessionSummary(
     },
     organScoresHeading: String = "",
     lang: String = "zh",
+    /** Designer-only MST 1–10 line for 今日檢測總結 (normal users: silent/store only). */
+    showMst: Boolean = false,
 ): String {
     // organLabel / organScoresHeading kept for call-site compatibility; averages +
     // main patterns stay on the body map / trend (match website findings summary).
     val scores = json.optJSONObject("scores")
     val patterns = json.optJSONObject("patterns")
-    if (scores == null && patterns == null && json.optJSONArray("findings") == null) {
+    val hasTongue = tongueFinalConclusions(json).isNotEmpty()
+    val hasFace = faceFinalConclusions(json).isNotEmpty()
+    val hasStool = StoolUrineJudge.noteForKind(json, "stool") != null ||
+        StoolUrineJudge.findingLine(json, "stool") != null
+    val hasUrine = StoolUrineJudge.noteForKind(json, "urine") != null ||
+        StoolUrineJudge.findingLine(json, "urine") != null
+    if (scores == null && patterns == null && json.optJSONArray("findings") == null &&
+        !hasTongue && !hasFace && !hasStool && !hasUrine
+    ) {
         return headingIdle
     }
     fun L(text: String): String = TcmI18n.localize(text, lang)
@@ -633,8 +643,11 @@ fun buildSessionSummary(
     }
 
     // Separate short stool / urine lines: normal vs notes of concern.
+    // Same visibility for designer and normal accounts.
     for (kind in listOf("stool", "urine")) {
-        if (StoolUrineJudge.noteForKind(json, kind) != null) {
+        if (StoolUrineJudge.noteForKind(json, kind) != null ||
+            StoolUrineJudge.findingLine(json, kind) != null
+        ) {
             lines.add(StoolUrineJudge.briefStatus(json, kind))
         }
     }
@@ -647,6 +660,14 @@ fun buildSessionSummary(
     for (line in tongueFinalConclusions(json)) {
         val clean = stripSummaryTipParens(line)
         if (clean.isNotBlank()) lines.add(L(clean))
+    }
+
+    // Designer-only MST row (camera MST still recorded for everyone in deviation storage).
+    if (showMst) {
+        val mst = json.optInt("mst", 0)
+        if (mst in 1..10) {
+            lines.add(L("MST：$mst"))
+        }
     }
 
     // Do not show diet_advice prose (食療整理：建議參考：…教學參考非診斷。).
@@ -920,12 +941,13 @@ fun faceFinalConclusions(json: JSONObject): List<String> {
 fun tongueFinalConclusions(json: JSONObject): List<String> {
     val out = mutableListOf<String>()
     val colors = json.optJSONObject("region_colors")
-    val body = stripSummaryTipParens(
-        stripColorMeasurementProse(colors?.optString("tongue_body_color").orEmpty())
-    )
-    val coat = stripSummaryTipParens(
-        stripColorMeasurementProse(colors?.optString("tongue_coat_color").orEmpty())
-    )
+    // Records API flattens colors onto the row; live /api/record nests region_colors.
+    val bodyRaw = colors?.optString("tongue_body_color").orEmpty()
+        .ifBlank { json.optString("tongue_body_color") }
+    val coatRaw = colors?.optString("tongue_coat_color").orEmpty()
+        .ifBlank { json.optString("tongue_coat_color") }
+    val body = stripSummaryTipParens(stripColorMeasurementProse(bodyRaw))
+    val coat = stripSummaryTipParens(stripColorMeasurementProse(coatRaw))
     if (body.isNotBlank()) out.add("舌質：$body")
     if (coat.isNotBlank()) out.add("舌苔：$coat")
     if (out.isNotEmpty()) return out
@@ -935,16 +957,27 @@ fun tongueFinalConclusions(json: JSONObject): List<String> {
         ?: json.optJSONObject("day_modalities")
     val label = dm?.optJSONObject("tongue")?.optString("color_label")?.trim().orEmpty()
     if (label.isBlank() || isTongueRegionalFinding(label)) return out
-    if (label.contains("舌質") || label.contains("舌苔") || label.contains("→")) {
-        // Split composite "舌質…；苔…" into two lines when possible.
-        val parts = label.split("；", ";", "／").map { it.trim() }.filter { it.isNotBlank() }
+    if (label.contains("舌質") || label.contains("舌苔") || label.contains("→") || label.contains("苔")) {
+        // Prefer 「；」 splits so 「近淡紅舌／薄白苔」does not steal the coat half.
+        val parts = label.split("；", ";").map { it.trim() }.filter { it.isNotBlank() }
         if (parts.size >= 2) {
-            val bodyPart = stripColorMeasurementProse(parts.firstOrNull { it.contains("舌質") } ?: parts[0])
-            val coatPart = stripColorMeasurementProse(parts.firstOrNull { it.contains("苔") } ?: parts[1])
+            val bodyPart = stripColorMeasurementProse(
+                parts.firstOrNull { it.contains("舌質") || it.startsWith("舌") } ?: parts[0],
+            )
+            val coatPart = stripColorMeasurementProse(
+                parts.firstOrNull {
+                    it.contains("舌苔") || it.startsWith("苔") ||
+                        (it.contains("苔") && !it.contains("舌質"))
+                } ?: parts[1],
+            )
             out.add(if (bodyPart.startsWith("舌質")) bodyPart else "舌質：$bodyPart")
-            out.add(if (coatPart.startsWith("舌苔") || coatPart.startsWith("苔")) {
-                if (coatPart.startsWith("舌苔")) coatPart else "舌苔：$coatPart"
-            } else "舌苔：$coatPart")
+            out.add(
+                when {
+                    coatPart.startsWith("舌苔") -> coatPart
+                    coatPart.startsWith("苔") -> "舌苔：$coatPart"
+                    else -> "舌苔：$coatPart"
+                },
+            )
         } else {
             val short = stripColorMeasurementProse(label)
             out.add(if (short.startsWith("舌")) short else "舌：$short")
