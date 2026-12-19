@@ -7504,7 +7504,27 @@ def analyze_session(
     if not all_findings:
         all_findings = ["資料不足：尚未有可判分來源的臟腑不記分，請依各格提示拍攝"]
 
-    # MST is computed only when writing deviation.xls (silent; not returned to clients).
+    # Silent MST 1–10 for every authenticated face capture (deviation.xls / DB).
+    # Clients may ignore; designer UI alone may show the value.
+    # Also persist on day_modalities.face so /api/records today_judgment can restore
+    # MST：N after hard refresh without re-shooting.
+    try:
+        from .mst import mst_from_face_result
+
+        mst_value = mst_from_face_result(
+            {
+                "face_grid": face_grid,
+                "complexion": (face_grid or {}).get("complexion"),
+            }
+        )
+    except Exception:
+        mst_value = None
+    if mst_value is not None and isinstance(day_modalities.get("face"), dict):
+        day_modalities["face"]["mst"] = int(mst_value)
+        lab = ((face_grid or {}).get("complexion") or {}).get("lab")
+        if isinstance(lab, dict):
+            day_modalities["face"]["lab"] = lab
+        organ_health["day_modalities"] = day_modalities
     result = {
         "dominant_color": dominant,
         "hsv": hsv,
@@ -7523,6 +7543,7 @@ def analyze_session(
         "tongue_preview": tongue_preview,
         "stool": stool_note,
         "urine": urine_note,
+        "mst": mst_value,
         "crop": crops,
         "color_temperature_k": session_lighting["color_temperature_k"],
         "color_temperature_auto": True,

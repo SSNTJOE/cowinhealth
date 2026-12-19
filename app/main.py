@@ -24,7 +24,8 @@ from .affiliate import router as affiliate_router
 from .analysis import analyze_session
 from .config import COOKIE_NAME, ROOT, SECRET_KEY
 from .db import connect, init_schema
-from .deviation import record_deviation
+from .deviation import fetch_latest_same_day_mst, record_deviation
+from .mst import mst_from_face_result
 from .health_flags import (
     CONDITION_SET,
     CONDITION_OPTIONS,
@@ -824,8 +825,200 @@ def resolve_day_feeling(
     return incoming_s or prior["symptoms"], incoming_d or prior["discomfort"]
 
 
+def _merge_same_day_modality_context(rows: list[dict]) -> dict:
+    """
+    Newest-first fill of today's face/tongue/stool/urine/pulse so a later
+    face-only (or tongue-only) shot cannot wipe earlier same-day modalities.
+    """
+    face_grid = None
+    tongue_grid = None
+    pulse = None
+    stool_urine: dict = {}
+    day_modalities: dict = {}
+    region_colors: dict = {
+        "face_color": None,
+        "lip_color": None,
+        "tongue_body_color": None,
+        "tongue_coat_color": None,
+    }
+    symptoms = None
+    discomfort = None
+    for row in rows:
+        if not _is_same_local_day(row.get("record_date")):
+            break
+        composite = _parse_json_dict(row.get("organ_composite_json")) or {}
+        if face_grid is None:
+            face_grid = _parse_json_dict(row.get("face_grid_json"))
+        if tongue_grid is None:
+            tongue_grid = _parse_json_dict(row.get("tongue_grid_json"))
+        if pulse is None:
+            pulse = _parse_json_dict(row.get("pulse_json"))
+        if symptoms is None:
+            text = str(row.get("symptoms") or "").strip()
+            if text:
+                symptoms = text
+        if discomfort is None:
+            text = str(row.get("discomfort") or "").strip()
+            if text:
+                discomfort = text
+        for key in region_colors:
+            if not region_colors.get(key):
+                val = row.get(key)
+                if val:
+                    region_colors[key] = val
+        dm = composite.get("day_modalities") if isinstance(composite.get("day_modalities"), dict) else {}
+        for key, block in dm.items():
+            if key not in day_modalities and isinstance(block, dict) and block:
+                day_modalities[key] = block
+        su = composite.get("stool_urine") if isinstance(composite.get("stool_urine"), dict) else {}
+        for key in ("stool", "urine", "findings"):
+            if key == "findings":
+                if not stool_urine.get("findings") and isinstance(su.get("findings"), list):
+                    stool_urine["findings"] = list(su["findings"])
+                continue
+            # Treat null as missing so a wiped face-only row cannot block fill.
+            if not isinstance(stool_urine.get(key), dict) and isinstance(su.get(key), dict) and su.get(key):
+                stool_urine[key] = su[key]
+        # Also recover stool/urine notes nested only under day_modalities.
+        for kind in ("stool", "urine"):
+            if isinstance(stool_urine.get(kind), dict):
+                continue
+            block = day_modalities.get(kind) if isinstance(day_modalities.get(kind), dict) else None
+            note = block.get("note") if isinstance(block, dict) else None
+            if isinstance(note, dict) and note:
+                stool_urine[kind] = note
+    return {
+        "symptoms": symptoms,
+        "discomfort": discomfort,
+        "face_grid": face_grid,
+        "tongue_grid": tongue_grid,
+        "pulse": pulse,
+        "stool_urine": stool_urine or None,
+        "day_modalities": day_modalities or None,
+        "region_colors": region_colors,
+    }
+
+
+def _mst_from_record_row(row: dict | None) -> int | None:
+    """Silent MST 1–10 from a stored /api/records row (face_grid / day_modalities.face)."""
+    if not isinstance(row, dict):
+        return None
+    return mst_from_face_result(row)
+
+
+def _mst_from_user_complexion_lab(user_id: str) -> int | None:
+    """Fallback MST from users.complexion_lab_json (updated on each face save)."""
+    from .mst import classify_mst_lab
+
+    profile = fetch_user(user_id) or {}
+    raw = profile.get("complexion_lab_json")
+    if not raw:
+        return None
+    try:
+        lab = json.loads(raw) if isinstance(raw, str) else raw
+    except (TypeError, ValueError, json.JSONDecodeError):
+        return None
+    return classify_mst_lab(lab if isinstance(lab, dict) else None)
+
+
+def build_today_judgment_from_records(
+    rows: list[dict],
+    *,
+    user_id: str | None = None,
+) -> dict | None:
+    """
+    Client-facing same-day merge from already-parsed /api/records rows.
+    Prefer this over records[0] for 今日檢測總結 / circle panel (designer + normal).
+    Includes top-level ``mst`` (1–10) from latest same-day face Lab / deviations
+    so designer tip web can restore MST：N after hard refresh without re-shoot.
+    """
+    same_day: list[dict] = []
+    for row in rows or []:
+        if not _is_same_local_day(row.get("record_date")):
+            break
+        same_day.append(row)
+    if not same_day:
+        return None
+    latest = dict(same_day[0])
+    region = {
+        "face_color": latest.get("face_color"),
+        "lip_color": latest.get("lip_color"),
+        "tongue_body_color": latest.get("tongue_body_color"),
+        "tongue_coat_color": latest.get("tongue_coat_color"),
+    }
+    health = dict(latest.get("organ_health") or {}) if isinstance(latest.get("organ_health"), dict) else {}
+    dm = dict(health.get("day_modalities") or {}) if isinstance(health.get("day_modalities"), dict) else {}
+    su = dict(health.get("stool_urine") or {}) if isinstance(health.get("stool_urine"), dict) else {}
+    for row in same_day[1:]:
+        if not latest.get("tongue_grid") and row.get("tongue_grid"):
+            latest["tongue_grid"] = row["tongue_grid"]
+        if not latest.get("face_grid") and row.get("face_grid"):
+            latest["face_grid"] = row["face_grid"]
+        for key in region:
+            if not region.get(key) and row.get(key):
+                region[key] = row[key]
+                latest[key] = row[key]
+        row_health = row.get("organ_health") if isinstance(row.get("organ_health"), dict) else {}
+        row_dm = row_health.get("day_modalities") if isinstance(row_health.get("day_modalities"), dict) else {}
+        for key, block in row_dm.items():
+            if key not in dm and isinstance(block, dict) and block:
+                dm[key] = block
+            elif key == "face" and isinstance(block, dict) and isinstance(dm.get("face"), dict):
+                # Keep face color_label from newer row; backfill silent MST/Lab from earlier face.
+                face_dm = dm["face"]
+                if face_dm.get("mst") is None and block.get("mst") is not None:
+                    face_dm["mst"] = block["mst"]
+                if not isinstance(face_dm.get("lab"), dict) and isinstance(block.get("lab"), dict):
+                    face_dm["lab"] = block["lab"]
+        row_su = row_health.get("stool_urine") if isinstance(row_health.get("stool_urine"), dict) else {}
+        for key in ("stool", "urine"):
+            if not isinstance(su.get(key), dict) and isinstance(row_su.get(key), dict):
+                su[key] = row_su[key]
+            if not isinstance(latest.get(key), dict) and isinstance(row.get(key), dict):
+                latest[key] = row[key]
+        if not su.get("findings") and isinstance(row_su.get("findings"), list):
+            su["findings"] = list(row_su["findings"])
+    for kind in ("stool", "urine"):
+        if not isinstance(su.get(kind), dict):
+            block = dm.get(kind) if isinstance(dm.get(kind), dict) else None
+            note = block.get("note") if isinstance(block, dict) else None
+            if isinstance(note, dict):
+                su[kind] = note
+        if not isinstance(latest.get(kind), dict) and isinstance(su.get(kind), dict):
+            latest[kind] = su[kind]
+    if dm:
+        health["day_modalities"] = dm
+    if su:
+        health["stool_urine"] = su
+    latest["organ_health"] = health
+    latest["region_colors"] = region
+    # Prefer newest same-day face Lab / day_modalities.face.mst;
+    # then catalog_deviations; then users.complexion_lab_json.
+    mst_value = None
+    for row in same_day:
+        mst_value = _mst_from_record_row(row)
+        if mst_value is not None:
+            break
+    if mst_value is None:
+        mst_value = _mst_from_record_row(latest)
+    if mst_value is None and user_id:
+        mst_value = fetch_latest_same_day_mst(str(user_id))
+    if mst_value is None and user_id:
+        mst_value = _mst_from_user_complexion_lab(str(user_id))
+    if mst_value is not None:
+        latest["mst"] = int(mst_value)
+        face_dm = dm.get("face") if isinstance(dm.get("face"), dict) else None
+        if face_dm is not None and face_dm.get("mst") is None:
+            face_dm["mst"] = int(mst_value)
+            health["day_modalities"] = dm
+            latest["organ_health"] = health
+    else:
+        latest.pop("mst", None)
+    return latest
+
+
 def fetch_prior_session_context(user_id: str) -> dict | None:
-    """Latest record: scores/lighting for stabilize; same-day modalities to carry forward."""
+    """Latest scores/lighting; same-day modalities merged across today's rows."""
     allowed = [
         *ORGAN_KEYS,
         "organ_composite_json",
@@ -851,15 +1044,16 @@ def fetch_prior_session_context(user_id: str) -> dict | None:
                 FROM health_records
                 WHERE user_id = %s
                 ORDER BY record_date DESC, record_id DESC
-                LIMIT 1
+                LIMIT 40
                 """,
                 (user_id,),
             )
-            row = cur.fetchone()
+            rows = list(cur.fetchall() or [])
     finally:
         conn.close()
-    if not row:
+    if not rows:
         return None
+    row = rows[0]
     scores: dict[str, int] = {}
     for key in ORGAN_KEYS:
         raw = row.get(key)
@@ -900,39 +1094,16 @@ def fetch_prior_session_context(user_id: str) -> dict | None:
         if not scores and not lighting:
             return None
         return out
-    # Carry today's modalities until that modality is re-shot.
-    face_grid = _parse_json_dict(row.get("face_grid_json"))
-    tongue_grid = _parse_json_dict(row.get("tongue_grid_json"))
-    pulse = _parse_json_dict(row.get("pulse_json"))
-    stool_urine = None
-    day_modalities = None
-    if composite:
-        su = composite.get("stool_urine")
-        if isinstance(su, dict):
-            stool_urine = su
-        dm = composite.get("day_modalities")
-        if isinstance(dm, dict):
-            day_modalities = dm
-    region_colors = {
-        "face_color": row.get("face_color"),
-        "lip_color": row.get("lip_color"),
-        "tongue_body_color": row.get("tongue_body_color"),
-        "tongue_coat_color": row.get("tongue_coat_color"),
-    }
-    out.update(
-        {
-            "symptoms": str(row.get("symptoms") or "").strip() or None,
-            "discomfort": str(row.get("discomfort") or "").strip() or None,
-            "face_grid": face_grid,
-            "tongue_grid": tongue_grid,
-            "pulse": pulse,
-            "stool_urine": stool_urine,
-            "day_modalities": day_modalities,
-            "region_colors": region_colors,
-        }
-    )
+    merged = _merge_same_day_modality_context(rows)
+    out.update(merged)
     if not scores and not lighting and not any(
-        [face_grid, tongue_grid, pulse, stool_urine, day_modalities]
+        [
+            merged.get("face_grid"),
+            merged.get("tongue_grid"),
+            merged.get("pulse"),
+            merged.get("stool_urine"),
+            merged.get("day_modalities"),
+        ]
     ):
         return None
     return out
@@ -2169,9 +2340,20 @@ def records(request: Request):
             conditions=user_conditions(profile),
         )
     today_feeling = fetch_same_day_feeling(user_id)
+    # Attach silent MST on each row that has face Lab so client merges keep MST：N.
+    for row in rows:
+        if row.get("mst") is not None:
+            continue
+        mst_value = _mst_from_record_row(row)
+        if mst_value is not None:
+            row["mst"] = mst_value
+    today_judgment = build_today_judgment_from_records(rows, user_id=user_id)
     return {
         "user_id": user_id,
         "records": rows,
         "trend": build_trend(rows, include_uterus=female),
         "today_feeling": today_feeling,
+        # Merged same-day face/tongue/stool/urine (+ mst) for App+web day panels
+        # (latest face-only row must not hide earlier circle/tongue shots).
+        "today_judgment": today_judgment,
     }

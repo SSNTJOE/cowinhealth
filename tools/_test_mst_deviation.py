@@ -10,13 +10,18 @@ from app.deviation import (
     chart_disease_types,
     classify_match_bucket,
 )
-from app.mst import MST_LAB, classify_mst_lab
+from app.mst import MST_LAB, classify_mst_lab, mst_from_face_result
 
 
 def main() -> None:
     for i, spec in MST_LAB.items():
         got = classify_mst_lab({"L": spec["L"], "a": spec["a"], "b": spec["b"]})
         assert got == i, (i, got)
+        # Stored /api/records rows carry face_grid (not live analyze mst); hydrate must work.
+        from_grid = mst_from_face_result(
+            {"face_grid": {"complexion": {"lab": {"L": spec["L"], "a": spec["a"], "b": spec["b"]}}}}
+        )
+        assert from_grid == i, (i, from_grid)
 
     mid = classify_mst_lab({"L": 66.5, "a": 5.65, "b": 24.9})
     print("mid5-6", mid)
@@ -48,7 +53,6 @@ def main() -> None:
     peers = [
         {**row, "mean_all": 6.2, "cct": 4300, "brightness_gain": 1.05},
         {**row, "mean_all": 5.8, "cct": 4100, "brightness_gain": 0.95},
-        {**row, "mean_all": 6.1, "cct": 4250, "brightness_gain": 1.02},
     ]
     m = classify_match_bucket(row, peers)
     print("match", m)
@@ -65,11 +69,14 @@ def main() -> None:
             {**row, "match_bucket": MATCH_OK, "disease_types": "糖尿病,高血壓"},
             {**row, "match_bucket": MATCH_BAD, "gender": "女", "disease_types": "肝病"},
             {**row, "match_bucket": MATCH_OK, "disease_types": ""},
+            {**row, "match_bucket": "樣本不足", "disease_types": "高血壓"},
         ]
     )
     print(agg["mst"]["5"])
     assert agg["mst"]["5"][MATCH_OK]["男·成年人·高血壓"] == 2
     assert agg["mst"]["5"][MATCH_OK]["男·成年人·糖尿病"] == 1
+    assert agg["mst"]["5"][MATCH_OK]["男·成年人·無特殊疾病"] == 1
+    assert agg["mst"]["5"]["樣本不足"]["男·成年人·高血壓"] == 1
     print("ALL UNIT OK")
 
 
