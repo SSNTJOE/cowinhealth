@@ -7506,6 +7506,8 @@ def analyze_session(
 
     # Silent MST 1–10 for every authenticated face capture (deviation.xls / DB).
     # Clients may ignore; designer UI alone may show the value.
+    # Also persist on day_modalities.face so /api/records today_judgment can restore
+    # MST：N after hard refresh without re-shooting.
     try:
         from .mst import mst_from_face_result
 
@@ -7517,6 +7519,12 @@ def analyze_session(
         )
     except Exception:
         mst_value = None
+    if mst_value is not None and isinstance(day_modalities.get("face"), dict):
+        day_modalities["face"]["mst"] = int(mst_value)
+        lab = ((face_grid or {}).get("complexion") or {}).get("lab")
+        if isinstance(lab, dict):
+            day_modalities["face"]["lab"] = lab
+        organ_health["day_modalities"] = day_modalities
     result = {
         "dominant_color": dominant,
         "hsv": hsv,

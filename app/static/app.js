@@ -1946,16 +1946,25 @@ const MST_LAB_ANCHORS = [
   [10, 14.6, 1.5, 3.5],
 ];
 
-/** MST 1–10 from analyze payload or stored face_grid complexion Lab. */
+/** MST 1–10 from analyze payload, day_modalities.face, or stored face_grid Lab. */
 function mstFromFacePayload(result) {
   if (!result || typeof result !== "object") return null;
   const direct = Number(result.mst);
   if (Number.isFinite(direct) && direct >= 1 && direct <= 10) return Math.trunc(direct);
+  const dmFace =
+    (result.organ_health &&
+      result.organ_health.day_modalities &&
+      result.organ_health.day_modalities.face) ||
+    null;
+  const fromDm = Number(dmFace && dmFace.mst);
+  if (Number.isFinite(fromDm) && fromDm >= 1 && fromDm <= 10) return Math.trunc(fromDm);
   const lab =
     (result.face_grid &&
       result.face_grid.complexion &&
       result.face_grid.complexion.lab) ||
+    (dmFace && dmFace.lab) ||
     (result.complexion && result.complexion.lab) ||
+    result.complexion_lab ||
     null;
   if (!lab || typeof lab !== "object") return null;
   const L = Number(lab.L);
@@ -1994,7 +2003,11 @@ function updateCircleLinesFromResult(result) {
     lastDayLines.tongue = `舌：${dm.tongue.color_label}`;
   }
   const mstN = mstFromFacePayload(result);
-  if (mstN != null && lastDayLines.face) {
+  // Show MST whenever we have a value and today's face line (or face modality).
+  const hasFace =
+    !!lastDayLines.face ||
+    !!(dm.face && (dm.face.color_label || dm.face.mst || dm.face.lab));
+  if (mstN != null && hasFace) {
     lastDayLines.mst = `MST：${mstN}`;
   } else {
     lastDayLines.mst = "";
@@ -3768,6 +3781,16 @@ function mergeSameDayJudgmentRecord(records) {
     const rowDm = (row.organ_health && row.organ_health.day_modalities) || {};
     for (const key of ["face", "tongue", "stool", "urine", "pulse"]) {
       if (!dm[key] && rowDm[key]) dm[key] = rowDm[key];
+      else if (
+        key === "face" &&
+        dm.face &&
+        rowDm.face &&
+        typeof dm.face === "object" &&
+        typeof rowDm.face === "object"
+      ) {
+        if (dm.face.mst == null && rowDm.face.mst != null) dm.face.mst = rowDm.face.mst;
+        if (!dm.face.lab && rowDm.face.lab) dm.face.lab = rowDm.face.lab;
+      }
     }
     const rowSu = (row.organ_health && row.organ_health.stool_urine) || {};
     for (const key of ["stool", "urine"]) {

@@ -61,13 +61,34 @@ def classify_mst_lab(lab: dict[str, Any] | None) -> int | None:
     return best_id
 
 
+def _coerce_mst(raw: Any) -> int | None:
+    try:
+        value = int(raw)
+    except (TypeError, ValueError):
+        return None
+    return value if 1 <= value <= 10 else None
+
+
 def mst_from_face_result(result: dict[str, Any] | None) -> int | None:
     """Silent MST from face ROI complexion Lab already on the analyze result."""
     if not isinstance(result, dict):
         return None
+    direct = _coerce_mst(result.get("mst"))
+    if direct is not None:
+        return direct
+    health = result.get("organ_health") if isinstance(result.get("organ_health"), dict) else {}
+    dm = health.get("day_modalities") if isinstance(health.get("day_modalities"), dict) else {}
+    face_block = dm.get("face") if isinstance(dm.get("face"), dict) else {}
+    from_dm = _coerce_mst(face_block.get("mst"))
+    if from_dm is not None:
+        return from_dm
     face_grid = result.get("face_grid") if isinstance(result.get("face_grid"), dict) else {}
     complexion = face_grid.get("complexion") if isinstance(face_grid.get("complexion"), dict) else {}
     lab = complexion.get("lab")
-    if not lab and isinstance(result.get("complexion"), dict):
+    if not isinstance(lab, dict) and isinstance(face_block.get("lab"), dict):
+        lab = face_block.get("lab")
+    if not isinstance(lab, dict) and isinstance(result.get("complexion"), dict):
         lab = result["complexion"].get("lab")
+    if not isinstance(lab, dict) and isinstance(result.get("complexion_lab"), dict):
+        lab = result.get("complexion_lab")
     return classify_mst_lab(lab if isinstance(lab, dict) else None)

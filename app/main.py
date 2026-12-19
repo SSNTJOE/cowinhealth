@@ -900,18 +900,25 @@ def _merge_same_day_modality_context(rows: list[dict]) -> dict:
 
 
 def _mst_from_record_row(row: dict | None) -> int | None:
-    """Silent MST 1–10 from a stored /api/records row (face_grid Lab)."""
+    """Silent MST 1–10 from a stored /api/records row (face_grid / day_modalities.face)."""
     if not isinstance(row, dict):
         return None
-    existing = row.get("mst")
-    try:
-        if existing is not None:
-            value = int(existing)
-            if 1 <= value <= 10:
-                return value
-    except (TypeError, ValueError):
-        pass
     return mst_from_face_result(row)
+
+
+def _mst_from_user_complexion_lab(user_id: str) -> int | None:
+    """Fallback MST from users.complexion_lab_json (updated on each face save)."""
+    from .mst import classify_mst_lab
+
+    profile = fetch_user(user_id) or {}
+    raw = profile.get("complexion_lab_json")
+    if not raw:
+        return None
+    try:
+        lab = json.loads(raw) if isinstance(raw, str) else raw
+    except (TypeError, ValueError, json.JSONDecodeError):
+        return None
+    return classify_mst_lab(lab if isinstance(lab, dict) else None)
 
 
 def build_today_judgment_from_records(
@@ -956,6 +963,13 @@ def build_today_judgment_from_records(
         for key, block in row_dm.items():
             if key not in dm and isinstance(block, dict) and block:
                 dm[key] = block
+            elif key == "face" and isinstance(block, dict) and isinstance(dm.get("face"), dict):
+                # Keep face color_label from newer row; backfill silent MST/Lab from earlier face.
+                face_dm = dm["face"]
+                if face_dm.get("mst") is None and block.get("mst") is not None:
+                    face_dm["mst"] = block["mst"]
+                if not isinstance(face_dm.get("lab"), dict) and isinstance(block.get("lab"), dict):
+                    face_dm["lab"] = block["lab"]
         row_su = row_health.get("stool_urine") if isinstance(row_health.get("stool_urine"), dict) else {}
         for key in ("stool", "urine"):
             if not isinstance(su.get(key), dict) and isinstance(row_su.get(key), dict):
@@ -978,7 +992,8 @@ def build_today_judgment_from_records(
         health["stool_urine"] = su
     latest["organ_health"] = health
     latest["region_colors"] = region
-    # Prefer newest same-day face Lab; fall back to catalog_deviations / deviation.db.
+    # Prefer newest same-day face Lab / day_modalities.face.mst;
+    # then catalog_deviations; then users.complexion_lab_json.
     mst_value = None
     for row in same_day:
         mst_value = _mst_from_record_row(row)
@@ -988,8 +1003,15 @@ def build_today_judgment_from_records(
         mst_value = _mst_from_record_row(latest)
     if mst_value is None and user_id:
         mst_value = fetch_latest_same_day_mst(str(user_id))
+    if mst_value is None and user_id:
+        mst_value = _mst_from_user_complexion_lab(str(user_id))
     if mst_value is not None:
         latest["mst"] = int(mst_value)
+        face_dm = dm.get("face") if isinstance(dm.get("face"), dict) else None
+        if face_dm is not None and face_dm.get("mst") is None:
+            face_dm["mst"] = int(mst_value)
+            health["day_modalities"] = dm
+            latest["organ_health"] = health
     else:
         latest.pop("mst", None)
     return latest
