@@ -158,8 +158,8 @@ def _short_organ_hit(text: str) -> str | None:
     s = re.sub(r"\([^)]*\)", "", s).strip()
     if not s or s in _FACE_EMPTY_MEANINGS or _is_face_gate_jargon(s):
         return None
-    # Drop cell/grid teaching leftovers.
-    if re.search(r"第\d+格|區塊|格下半|格上半", s):
+    # Drop cell/grid teaching leftovers (incl. multi-id 第9、11格).
+    if re.search(r"第\s*\d+(?:\s*[、，,]\s*\d+)*\s*格|區塊|格下半|格上半", s):
         return None
     if len(s) > 16:
         return None
