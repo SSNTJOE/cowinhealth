@@ -1109,15 +1109,15 @@ TENDENCY_DELTA_E = 15.0
 # Legacy severe cut (~0.65·ΔE_ref) kept for tongue / older callers.
 SEVERE_DELTA_E_FRAC = 0.65
 # Quiet cohort (no special disease / severe wording): never show below this.
-# Raised 2026-12-13 with ORGAN_SCORE_BIAS (+1 teaching shift): was 4 → 5.
-QUIET_HEALTH_FLOOR = 5
+# Restored 2026-12-19 to 4 (was briefly 5 with teaching +1; bias now 0).
+QUIET_HEALTH_FLOOR = 4
 # Composites ≥ this may clear to 健康 (was 8; +1 shift → 7).
 HEALTHY_SCORE_MIN = 7
 # Soft menopause/BMI stickers skip only at strong numeric health (keep 8 so score 7
-# can still show 腎虛／肺虛寒 hints after the +1 teaching shift).
+# can still show 腎虛／肺虛寒 hints).
 SOFT_PATTERN_SKIP_SCORE = 8
-# Final teaching bump on every 五臟六腑 composite (心3→4, 肝2→3, 肺4→5, …).
-ORGAN_SCORE_BIAS = 1
+# Teaching bump on every 五臟六腑 composite. Disabled 2026-12-15/19 (product: no +1).
+ORGAN_SCORE_BIAS = 0
 # Disease organ without 4-modality damage consensus: floor after bias (was 2 → 3).
 SEVERE_MIN_WITHOUT_CONSENSUS = 3
 # Cold/heat stickers only when health ≤ this (scores 5–6 stay 待觀察; ≥7 健康).
@@ -1140,7 +1140,7 @@ HEALTHY_PROXIMITY_LAB_SCORE_MIN = 7
 # When bianzheng is 正常, soft modality health toward this (not full 8–10).
 NEAR_NORMAL_MODALITY_FLOOR = 7
 # Mild special-disease ceilings when modalities lean near-healthy (ballpark for
-# ~50yo 壯年). +1 with ORGAN_SCORE_BIAS so mild HTN/GERD/fatty-liver caps stay sensible.
+# ~50yo 壯年). Caps kept at prior +1-era levels; ORGAN_SCORE_BIAS is now 0.
 MILD_DISEASE_ORGAN_CEILING: dict[str, dict[str, int]] = {
     "高血壓": {"heart": 8, "kidney": 7, "liver": 7},
     "心臟病": {"heart": 7, "lung": 8},
@@ -1387,7 +1387,7 @@ def apply_organ_score_bias(
     scores: dict[str, int] | None,
     bias: int = ORGAN_SCORE_BIAS,
 ) -> dict[str, int] | None:
-    """Teaching +1 on every organ composite (cap 10). None-safe."""
+    """Optional teaching bump on every organ composite (cap 10). None-safe; bias=0 is no-op."""
     if not scores:
         return scores
     bump = int(bias)

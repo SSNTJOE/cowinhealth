@@ -69,14 +69,14 @@ def main() -> None:
     expect(severe_health_gate(["糖尿病"]), "gate from disease")
     expect(severe_symptom_wording("劇痛"), "symptom wording")
 
-    # Unaffected organ floored at QUIET_HEALTH_FLOOR (5) even when raw score is 1.
+    # Unaffected organ floored at QUIET_HEALTH_FLOOR (4) even when raw score is 1.
     floored = clamp_score_map_for_conditions(
         {"heart_score": 1, "spleen_score": 1, "kidney_score": 1},
         ["糖尿病"],
     )
     expect(floored is not None, "floored map")
     assert floored is not None
-    expect(floored["heart_score"] == 5, f"heart floor 5 got {floored['heart_score']}")
+    expect(floored["heart_score"] == 4, f"heart floor 4 got {floored['heart_score']}")
     expect(floored["spleen_score"] == 1, f"spleen may be 1 got {floored['spleen_score']}")
     expect(floored["kidney_score"] == 1, f"kidney may be 1 got {floored['kidney_score']}")
 
@@ -110,7 +110,7 @@ def main() -> None:
     )
     assert final is not None
     expect(final["kidney_score"] == 3, f"kidney without consensus → 3 got {final['kidney_score']}")
-    expect(final["heart_score"] == 5, f"unaffected heart → 5 got {final['heart_score']}")
+    expect(final["heart_score"] == 4, f"unaffected heart → 4 got {final['heart_score']}")
 
     final_ok = clamp_score_map_for_conditions(
         {"kidney_score": 1},
@@ -121,7 +121,7 @@ def main() -> None:
     assert final_ok is not None
     expect(final_ok["kidney_score"] == 1, "kidney with consensus stays 1")
 
-    expect(clamp_organ_health_score(1, severe_gate=False) == 5, "quiet clamp")
+    expect(clamp_organ_health_score(1, severe_gate=False) == 4, "quiet clamp")
     expect(clamp_organ_health_score(1, severe_gate=True, allow_one=False) == 3, "no-one clamp")
     print("OK disease-organ-floor")
 
