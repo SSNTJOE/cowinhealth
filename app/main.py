@@ -24,7 +24,8 @@ from .affiliate import router as affiliate_router
 from .analysis import analyze_session
 from .config import COOKIE_NAME, ROOT, SECRET_KEY
 from .db import connect, init_schema
-from .deviation import record_deviation
+from .deviation import fetch_latest_same_day_mst, record_deviation
+from .mst import mst_from_face_result
 from .health_flags import (
     CONDITION_SET,
     CONDITION_OPTIONS,
@@ -898,10 +899,31 @@ def _merge_same_day_modality_context(rows: list[dict]) -> dict:
     }
 
 
-def build_today_judgment_from_records(rows: list[dict]) -> dict | None:
+def _mst_from_record_row(row: dict | None) -> int | None:
+    """Silent MST 1–10 from a stored /api/records row (face_grid Lab)."""
+    if not isinstance(row, dict):
+        return None
+    existing = row.get("mst")
+    try:
+        if existing is not None:
+            value = int(existing)
+            if 1 <= value <= 10:
+                return value
+    except (TypeError, ValueError):
+        pass
+    return mst_from_face_result(row)
+
+
+def build_today_judgment_from_records(
+    rows: list[dict],
+    *,
+    user_id: str | None = None,
+) -> dict | None:
     """
     Client-facing same-day merge from already-parsed /api/records rows.
     Prefer this over records[0] for 今日檢測總結 / circle panel (designer + normal).
+    Includes top-level ``mst`` (1–10) from latest same-day face Lab / deviations
+    so designer tip web can restore MST：N after hard refresh without re-shoot.
     """
     same_day: list[dict] = []
     for row in rows or []:
@@ -956,6 +978,20 @@ def build_today_judgment_from_records(rows: list[dict]) -> dict | None:
         health["stool_urine"] = su
     latest["organ_health"] = health
     latest["region_colors"] = region
+    # Prefer newest same-day face Lab; fall back to catalog_deviations / deviation.db.
+    mst_value = None
+    for row in same_day:
+        mst_value = _mst_from_record_row(row)
+        if mst_value is not None:
+            break
+    if mst_value is None:
+        mst_value = _mst_from_record_row(latest)
+    if mst_value is None and user_id:
+        mst_value = fetch_latest_same_day_mst(str(user_id))
+    if mst_value is not None:
+        latest["mst"] = int(mst_value)
+    else:
+        latest.pop("mst", None)
     return latest
 
 
@@ -2282,13 +2318,20 @@ def records(request: Request):
             conditions=user_conditions(profile),
         )
     today_feeling = fetch_same_day_feeling(user_id)
-    today_judgment = build_today_judgment_from_records(rows)
+    # Attach silent MST on each row that has face Lab so client merges keep MST：N.
+    for row in rows:
+        if row.get("mst") is not None:
+            continue
+        mst_value = _mst_from_record_row(row)
+        if mst_value is not None:
+            row["mst"] = mst_value
+    today_judgment = build_today_judgment_from_records(rows, user_id=user_id)
     return {
         "user_id": user_id,
         "records": rows,
         "trend": build_trend(rows, include_uterus=female),
         "today_feeling": today_feeling,
-        # Merged same-day face/tongue/stool/urine for App+web day panels
+        # Merged same-day face/tongue/stool/urine (+ mst) for App+web day panels
         # (latest face-only row must not hide earlier circle/tongue shots).
         "today_judgment": today_judgment,
     }

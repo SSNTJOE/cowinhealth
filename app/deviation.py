@@ -891,6 +891,77 @@ def aggregate_mst_chart_counts(rows: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+def fetch_latest_same_day_mst(user_id: str) -> int | None:
+    """
+    Latest MST 1–10 for this user recorded today (server local date).
+    Reads catalog_deviations first (silent MST store), then local deviation.db.
+    """
+    uid = str(user_id or "").strip()
+    if not uid:
+        return None
+    today = datetime.now().strftime("%Y-%m-%d")
+
+    def _norm(raw) -> int | None:
+        try:
+            value = int(raw)
+        except (TypeError, ValueError):
+            return None
+        return value if 1 <= value <= 10 else None
+
+    try:
+        from .shared_catalog import _connect as mysql_connect
+
+        conn = mysql_connect()
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT mst FROM catalog_deviations
+                    WHERE user_id = %s
+                      AND mst IS NOT NULL
+                      AND mst BETWEEN 1 AND 10
+                      AND LEFT(recorded_at, 10) = %s
+                    ORDER BY id DESC
+                    LIMIT 1
+                    """,
+                    (uid, today),
+                )
+                row = cur.fetchone()
+                if row:
+                    hit = _norm(row.get("mst") if isinstance(row, dict) else row[0])
+                    if hit is not None:
+                        return hit
+        finally:
+            conn.close()
+    except Exception:
+        logger.debug("catalog_deviations same-day MST lookup failed", exc_info=True)
+
+    try:
+        with _LOCK:
+            conn = _connect()
+            try:
+                cur = conn.execute(
+                    """
+                    SELECT mst FROM deviations
+                    WHERE user_id = ?
+                      AND mst IS NOT NULL
+                      AND mst BETWEEN 1 AND 10
+                      AND substr(recorded_at, 1, 10) = ?
+                    ORDER BY id DESC
+                    LIMIT 1
+                    """,
+                    (uid, today),
+                )
+                row = cur.fetchone()
+                if row:
+                    return _norm(row["mst"] if isinstance(row, sqlite3.Row) else row[0])
+            finally:
+                conn.close()
+    except Exception:
+        logger.debug("deviation.db same-day MST lookup failed", exc_info=True)
+    return None
+
+
 def backfill_mst_from_health_records(*, limit: int = 200) -> int:
     """
     Fill catalog_deviations.mst from same-user face_grid Lab when older rows

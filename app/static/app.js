@@ -1932,6 +1932,48 @@ function findingsFromDayModalities(organHealth) {
   return out;
 }
 
+/** Official MST Lab anchors (same table as app/mst.py) — nearest CIE76 → 1–10. */
+const MST_LAB_ANCHORS = [
+  [1, 94.2, 1.5, 5.4],
+  [2, 92.3, 2.1, 7.3],
+  [3, 93.1, 0.2, 14.2],
+  [4, 87.6, 0.5, 17.8],
+  [5, 77.9, 3.5, 23.1],
+  [6, 55.1, 7.8, 26.7],
+  [7, 42.5, 12.3, 20.5],
+  [8, 30.7, 11.7, 13.3],
+  [9, 21.1, 2.7, 6.0],
+  [10, 14.6, 1.5, 3.5],
+];
+
+/** MST 1–10 from analyze payload or stored face_grid complexion Lab. */
+function mstFromFacePayload(result) {
+  if (!result || typeof result !== "object") return null;
+  const direct = Number(result.mst);
+  if (Number.isFinite(direct) && direct >= 1 && direct <= 10) return Math.trunc(direct);
+  const lab =
+    (result.face_grid &&
+      result.face_grid.complexion &&
+      result.face_grid.complexion.lab) ||
+    (result.complexion && result.complexion.lab) ||
+    null;
+  if (!lab || typeof lab !== "object") return null;
+  const L = Number(lab.L);
+  const a = Number(lab.a != null ? lab.a : lab.a_star);
+  const b = Number(lab.b != null ? lab.b : lab.b_star);
+  if (![L, a, b].every((n) => Number.isFinite(n))) return null;
+  let bestId = null;
+  let bestD = null;
+  for (const [id, rL, rA, rB] of MST_LAB_ANCHORS) {
+    const d = (L - rL) ** 2 + (a - rA) ** 2 + (b - rB) ** 2;
+    if (bestD == null || d < bestD) {
+      bestD = d;
+      bestId = id;
+    }
+  }
+  return bestId;
+}
+
 function updateCircleLinesFromResult(result) {
   if (!result) return;
   const oh = result.organ_health || {};
@@ -1951,8 +1993,8 @@ function updateCircleLinesFromResult(result) {
   } else if (dm.tongue && dm.tongue.color_label) {
     lastDayLines.tongue = `舌：${dm.tongue.color_label}`;
   }
-  const mstN = Number(result && result.mst);
-  if (Number.isFinite(mstN) && mstN >= 1 && mstN <= 10 && lastDayLines.face) {
+  const mstN = mstFromFacePayload(result);
+  if (mstN != null && lastDayLines.face) {
     lastDayLines.mst = `MST：${mstN}`;
   } else {
     lastDayLines.mst = "";
@@ -3751,6 +3793,16 @@ function mergeSameDayJudgmentRecord(records) {
   oh.stool_urine = su;
   latest.organ_health = oh;
   latest.region_colors = region;
+  // Keep same-day face MST across face→stool/urine reloads (designer tip UI).
+  if (!(Number(latest.mst) >= 1 && Number(latest.mst) <= 10)) {
+    for (const row of rows) {
+      const mstN = mstFromFacePayload(row);
+      if (mstN != null) {
+        latest.mst = mstN;
+        break;
+      }
+    }
+  }
   return latest;
 }
 
@@ -3810,7 +3862,7 @@ async function loadRecords(opts = {}) {
       },
       face_grid: latest.face_grid,
       tongue_grid: latest.tongue_grid,
-      mst: latest.mst || undefined,
+      mst: latest.mst || mstFromFacePayload(latest) || undefined,
       complexion: (latest.face_grid && latest.face_grid.complexion) || {
         bias: latest.complexion_label,
         hex: latest.complexion_hex,
@@ -3822,11 +3874,14 @@ async function loadRecords(opts = {}) {
     renderResult(payload);
   } else {
     // Live shot just rendered — refresh persistent day panel from DB merge.
+    // Keep mst so a later stool/urine skipResult cannot wipe designer MST：N.
     updateCircleLinesFromResult({
       organ_health: latest.organ_health,
       stool: su.stool || null,
       urine: su.urine || null,
       findings: mergedFindings,
+      face_grid: latest.face_grid,
+      mst: latest.mst || mstFromFacePayload(latest) || undefined,
     });
     renderCircleResultPanel();
   }

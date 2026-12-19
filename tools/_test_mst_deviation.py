@@ -10,13 +10,18 @@ from app.deviation import (
     chart_disease_types,
     classify_match_bucket,
 )
-from app.mst import MST_LAB, classify_mst_lab
+from app.mst import MST_LAB, classify_mst_lab, mst_from_face_result
 
 
 def main() -> None:
     for i, spec in MST_LAB.items():
         got = classify_mst_lab({"L": spec["L"], "a": spec["a"], "b": spec["b"]})
         assert got == i, (i, got)
+        # Stored /api/records rows carry face_grid (not live analyze mst); hydrate must work.
+        from_grid = mst_from_face_result(
+            {"face_grid": {"complexion": {"lab": {"L": spec["L"], "a": spec["a"], "b": spec["b"]}}}}
+        )
+        assert from_grid == i, (i, from_grid)
 
     mid = classify_mst_lab({"L": 66.5, "a": 5.65, "b": 24.9})
     print("mid5-6", mid)
