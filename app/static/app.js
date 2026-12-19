@@ -3729,14 +3729,23 @@ function mergeSameDayJudgmentRecord(records) {
     }
     const rowSu = (row.organ_health && row.organ_health.stool_urine) || {};
     for (const key of ["stool", "urine"]) {
-      if (!su[key] && rowSu[key]) su[key] = rowSu[key];
-      if (!latest[key] && row[key]) latest[key] = row[key];
+      // Treat null as missing (face-only rows may write stool:null and block fill).
+      if (!(su[key] && typeof su[key] === "object") && rowSu[key] && typeof rowSu[key] === "object") {
+        su[key] = rowSu[key];
+      }
+      if (!(latest[key] && typeof latest[key] === "object") && row[key] && typeof row[key] === "object") {
+        latest[key] = row[key];
+      }
     }
     if (!su.findings && Array.isArray(rowSu.findings)) su.findings = rowSu.findings;
   }
   for (const kind of ["stool", "urine"]) {
-    if (!su[kind] && dm[kind] && dm[kind].note) su[kind] = dm[kind].note;
-    if (!latest[kind] && su[kind]) latest[kind] = su[kind];
+    if (!(su[kind] && typeof su[kind] === "object") && dm[kind] && dm[kind].note) {
+      su[kind] = dm[kind].note;
+    }
+    if (!(latest[kind] && typeof latest[kind] === "object") && su[kind]) {
+      latest[kind] = su[kind];
+    }
   }
   oh.day_modalities = dm;
   oh.stool_urine = su;
@@ -3755,7 +3764,10 @@ async function loadRecords(opts = {}) {
     renderComplexionHistory([]);
     return;
   }
-  const latest = mergeSameDayJudgmentRecord(data.records) || data.records[0];
+  const latest =
+    data.today_judgment ||
+    mergeSameDayJudgmentRecord(data.records) ||
+    data.records[0];
   const feeling = sameDayFeelingFromRecords(data);
   const oh = latest.organ_health || {};
   const su = oh.stool_urine || {};

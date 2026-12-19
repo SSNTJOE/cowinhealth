@@ -875,11 +875,12 @@ def _merge_same_day_modality_context(rows: list[dict]) -> dict:
                 if not stool_urine.get("findings") and isinstance(su.get("findings"), list):
                     stool_urine["findings"] = list(su["findings"])
                 continue
-            if key not in stool_urine and isinstance(su.get(key), dict) and su.get(key):
+            # Treat null as missing so a wiped face-only row cannot block fill.
+            if not isinstance(stool_urine.get(key), dict) and isinstance(su.get(key), dict) and su.get(key):
                 stool_urine[key] = su[key]
         # Also recover stool/urine notes nested only under day_modalities.
         for kind in ("stool", "urine"):
-            if kind in stool_urine:
+            if isinstance(stool_urine.get(kind), dict):
                 continue
             block = day_modalities.get(kind) if isinstance(day_modalities.get(kind), dict) else None
             note = block.get("note") if isinstance(block, dict) else None
@@ -895,6 +896,67 @@ def _merge_same_day_modality_context(rows: list[dict]) -> dict:
         "day_modalities": day_modalities or None,
         "region_colors": region_colors,
     }
+
+
+def build_today_judgment_from_records(rows: list[dict]) -> dict | None:
+    """
+    Client-facing same-day merge from already-parsed /api/records rows.
+    Prefer this over records[0] for 今日檢測總結 / circle panel (designer + normal).
+    """
+    same_day: list[dict] = []
+    for row in rows or []:
+        if not _is_same_local_day(row.get("record_date")):
+            break
+        same_day.append(row)
+    if not same_day:
+        return None
+    latest = dict(same_day[0])
+    region = {
+        "face_color": latest.get("face_color"),
+        "lip_color": latest.get("lip_color"),
+        "tongue_body_color": latest.get("tongue_body_color"),
+        "tongue_coat_color": latest.get("tongue_coat_color"),
+    }
+    health = dict(latest.get("organ_health") or {}) if isinstance(latest.get("organ_health"), dict) else {}
+    dm = dict(health.get("day_modalities") or {}) if isinstance(health.get("day_modalities"), dict) else {}
+    su = dict(health.get("stool_urine") or {}) if isinstance(health.get("stool_urine"), dict) else {}
+    for row in same_day[1:]:
+        if not latest.get("tongue_grid") and row.get("tongue_grid"):
+            latest["tongue_grid"] = row["tongue_grid"]
+        if not latest.get("face_grid") and row.get("face_grid"):
+            latest["face_grid"] = row["face_grid"]
+        for key in region:
+            if not region.get(key) and row.get(key):
+                region[key] = row[key]
+                latest[key] = row[key]
+        row_health = row.get("organ_health") if isinstance(row.get("organ_health"), dict) else {}
+        row_dm = row_health.get("day_modalities") if isinstance(row_health.get("day_modalities"), dict) else {}
+        for key, block in row_dm.items():
+            if key not in dm and isinstance(block, dict) and block:
+                dm[key] = block
+        row_su = row_health.get("stool_urine") if isinstance(row_health.get("stool_urine"), dict) else {}
+        for key in ("stool", "urine"):
+            if not isinstance(su.get(key), dict) and isinstance(row_su.get(key), dict):
+                su[key] = row_su[key]
+            if not isinstance(latest.get(key), dict) and isinstance(row.get(key), dict):
+                latest[key] = row[key]
+        if not su.get("findings") and isinstance(row_su.get("findings"), list):
+            su["findings"] = list(row_su["findings"])
+    for kind in ("stool", "urine"):
+        if not isinstance(su.get(kind), dict):
+            block = dm.get(kind) if isinstance(dm.get(kind), dict) else None
+            note = block.get("note") if isinstance(block, dict) else None
+            if isinstance(note, dict):
+                su[kind] = note
+        if not isinstance(latest.get(kind), dict) and isinstance(su.get(kind), dict):
+            latest[kind] = su[kind]
+    if dm:
+        health["day_modalities"] = dm
+    if su:
+        health["stool_urine"] = su
+    latest["organ_health"] = health
+    latest["region_colors"] = region
+    return latest
 
 
 def fetch_prior_session_context(user_id: str) -> dict | None:
@@ -2220,9 +2282,13 @@ def records(request: Request):
             conditions=user_conditions(profile),
         )
     today_feeling = fetch_same_day_feeling(user_id)
+    today_judgment = build_today_judgment_from_records(rows)
     return {
         "user_id": user_id,
         "records": rows,
         "trend": build_trend(rows, include_uterus=female),
         "today_feeling": today_feeling,
+        # Merged same-day face/tongue/stool/urine for App+web day panels
+        # (latest face-only row must not hide earlier circle/tongue shots).
+        "today_judgment": today_judgment,
     }

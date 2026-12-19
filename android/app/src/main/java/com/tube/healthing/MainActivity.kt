@@ -3843,8 +3843,10 @@ class MainActivity : AppCompatActivity() {
             val data = api.records()
             val records = data.optJSONArray("records") ?: return
             if (records.length() == 0) return
-            // Merge today's rows so a later face-only shot cannot blank tongue/stool/urine.
-            val latest = mergeSameDayJudgmentPayload(records) ?: return
+            // Prefer server today_judgment (same-day merge); else client-side merge.
+            val latest = data.optJSONObject("today_judgment")
+                ?: mergeSameDayJudgmentPayload(records)
+                ?: return
             val feeling = sameDayFeelingFromRecords(data)
             runOnUiThread {
                 // Prefill empty 今日感覺／不舒服 from same-day saved values (web parity).
