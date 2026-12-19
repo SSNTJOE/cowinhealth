@@ -738,6 +738,13 @@ fun stripColorMeasurementProse(text: String): String {
 }
 
 /**
+ * Face/tongue grid-cell teaching (第N格 / 第9、11格…).
+ * Designer-only detail; never on normal-user judgment summary.
+ */
+fun isGridCellFinding(text: String): Boolean =
+    Regex("""第\s*\d+(?:\s*[、，,]\s*\d+)*\s*格""").containsMatchIn(text)
+
+/**
  * Face / tongue color-judgment *statements* (cells, Lab, zones, teaching blobs).
  * Short conclusions are emitted separately via faceFinalConclusions / tongueFinalConclusions.
  */
@@ -748,7 +755,7 @@ fun isFaceOrTongueColorDetail(text: String): Boolean {
     ) {
         return true
     }
-    if (Regex("""第\d+格""").containsMatchIn(text)) return true
+    if (isGridCellFinding(text)) return true
     if (text.contains("ΔCr") || text.contains("ΔCb") || text.contains("L*") ||
         text.contains("a*") || text.contains("b*") || text.contains("YCrCb")
     ) {
@@ -901,7 +908,9 @@ private fun faceSummaryLabel(json: JSONObject): String {
         .map { it.trim() }
         .filter { it.isNotBlank() }
         .filter { !isFaceGateJargon(it) }
+        .filter { !isFaceOrTongueColorDetail(it) }
         .filter { it != "基本色" && it != "色差基準" && it != "臉色基準" }
+    // Never fall back to grid-cell / teaching prose as the short face line.
     val hit = candidates.firstOrNull { candidate ->
         candidate == "未見明顯偏色" ||
             candidate == "未見全臉色偏" ||

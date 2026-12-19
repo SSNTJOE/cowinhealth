@@ -1669,6 +1669,16 @@ function isTongueRegionalFinding(text) {
 }
 
 /**
+ * Face/tongue grid-cell teaching (第N格 / 第9、11格…).
+ * Designer-only detail; never on normal-user judgment summary.
+ */
+function isGridCellFinding(text) {
+  const s = String(text || "");
+  // Multi-id: 第9、11格黃褐斑； single: 第8格下半； spaced: 第 5 格
+  return /第\s*\d+(?:\s*[、，,]\s*\d+)*\s*格/.test(s);
+}
+
+/**
  * Long face/tongue/stool/urine teaching bullets → 「細部說明」 only.
  * Short conclusions stay on the main findings list / circle panel.
  */
@@ -1676,7 +1686,7 @@ function isLongTeachingDetailFinding(text) {
   const s = String(text || "").trim();
   if (!s) return false;
   if (isFaceColorTeachingFinding(s)) return true;
-  if (/第\d+格/.test(s)) return true;
+  if (isGridCellFinding(s)) return true;
   if (
     s.includes("ΔCr") || s.includes("ΔCb") || s.includes("L*") ||
     s.includes("a*") || s.includes("b*") || s.includes("YCrCb")
@@ -1787,6 +1797,7 @@ function faceFinalConclusions(result) {
     .filter(Boolean)
     .filter((s) => !isFaceGateJargon(s))
     .filter((s) => s !== "基本色" && s !== "色差基準" && s !== "臉色基準");
+  // Never fall back to grid-cell / teaching prose as the short face line.
   let hit = candidates.find((s) =>
     s === "未見明顯偏色" ||
     s === "未見全臉色偏" ||
@@ -1794,9 +1805,10 @@ function faceFinalConclusions(result) {
     s === "臉色已測" ||
     s === "已測" ||
     (!isLongTeachingDetailFinding(s) && s.length <= 64)
-  ) || candidates[0] || "";
+  ) || candidates.find((s) => !isLongTeachingDetailFinding(s)) || "";
   if (hit === "臉色已測" || hit === "已測") hit = "已測";
   hit = hit.replace(/^臉[色]?[：:]\s*/, "").trim();
+  if (isLongTeachingDetailFinding(hit)) hit = "";
   hit = attachFaceOrganBriefWhenEmpty(hit, organBrief || hit);
   if (hit) {
     out.push(localizeTcmText(hit.startsWith("臉") ? hit : `臉：${hit}`));
@@ -1988,7 +2000,13 @@ function updateCircleLinesFromResult(result) {
   const oh = result.organ_health || {};
   const dm = oh.day_modalities || {};
   const su = oh.stool_urine || {};
-  if (dm.face && dm.face.color_label && !isFaceGateJargon(dm.face.color_label)) {
+  if (
+    dm.face &&
+    dm.face.color_label &&
+    !isFaceGateJargon(dm.face.color_label) &&
+    !isGridCellFinding(dm.face.color_label) &&
+    !isLongTeachingDetailFinding(dm.face.color_label)
+  ) {
     const faceLabel = String(dm.face.color_label).replace(/^臉[色]?[：:]\s*/, "").trim();
     lastDayLines.face = faceLabel.startsWith("臉") ? faceLabel : `臉：${faceLabel}`;
   } else {
