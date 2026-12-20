@@ -153,6 +153,10 @@ class MainActivity : AppCompatActivity() {
     private var cameraBindGeneration = 0
     /** True only while user armed a shoot preview; false after capture or when idle. */
     private var cameraWanted = false
+    /** After a successful capture, keep live preview briefly, then restore the idle black window. */
+    private var previewIdlePending = false
+    private val previewIdleResetMs = 3000L
+    private val previewIdleReset = Runnable { finishCapturePreviewToIdle() }
     private var flagAllergyOptions: List<String> = emptyList()
     private val stepsReader by lazy { StepsReader(this, prefs) }
     private var pendingStepsAction: String? = null
@@ -264,6 +268,7 @@ class MainActivity : AppCompatActivity() {
         CameraFacing.ensureDefaults(this)
         binding.preview.implementationMode = PreviewView.ImplementationMode.COMPATIBLE
         binding.preview.scaleType = PreviewView.ScaleType.FILL_CENTER
+        showIdleBlackPreview()
         ensureLoginFieldsEditable()
         // Token is process-lifetime only; never unlock from a stale prefs email.
         if (!api.hasToken()) {
@@ -371,15 +376,24 @@ class MainActivity : AppCompatActivity() {
             ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
             == PackageManager.PERMISSION_GRANTED
         ) {
+            hideIdleBlackPreview()
             startCamera()
+        } else {
+            showIdleBlackPreview()
         }
     }
 
     override fun onPause() {
+        val finishingCapture = previewIdlePending
+        cancelPreviewIdleReset()
+        if (finishingCapture) {
+            cameraWanted = false
+        }
         cameraBindGeneration += 1
         startingCamera = false
         cameraProvider?.unbindAll()
         imageCapture = null
+        showIdleBlackPreview()
         super.onPause()
     }
 
@@ -393,6 +407,36 @@ class MainActivity : AppCompatActivity() {
         } catch (_: Exception) {
         }
         imageCapture = null
+    }
+
+    /** Idle camera window is the same black screen shown before the first shoot. */
+    private fun showIdleBlackPreview() {
+        binding.previewIdleCover.visibility = View.VISIBLE
+        binding.preview.scaleX = 1f
+        binding.preview.scaleY = 1f
+    }
+
+    private fun hideIdleBlackPreview() {
+        binding.previewIdleCover.visibility = View.GONE
+    }
+
+    private fun cancelPreviewIdleReset() {
+        previewIdlePending = false
+        binding.preview.removeCallbacks(previewIdleReset)
+    }
+
+    /** Keep the live preview after capture; do not leave the still photo on the window. */
+    private fun schedulePreviewIdleAfterCapture() {
+        previewIdlePending = true
+        binding.preview.removeCallbacks(previewIdleReset)
+        binding.preview.postDelayed(previewIdleReset, previewIdleResetMs)
+    }
+
+    private fun finishCapturePreviewToIdle() {
+        if (!previewIdlePending) return
+        previewIdlePending = false
+        stopCameraSession()
+        showIdleBlackPreview()
     }
 
     private fun ensureLoginFieldsEditable() {
@@ -1072,6 +1116,7 @@ class MainActivity : AppCompatActivity() {
                         captureBuilder.setResolutionSelector(selector)
                     }
                     val preview = previewBuilder.build()
+                    hideIdleBlackPreview()
                     // Set surface before bind — more reliable for first front-camera open on OEMs.
                     preview.setSurfaceProvider(binding.preview.surfaceProvider)
                     capture = captureBuilder.build()
@@ -1109,6 +1154,7 @@ class MainActivity : AppCompatActivity() {
                         "打不開${lens}鏡頭（${wantKind}）。模擬器請檢查 Front/Back camera 設定。",
                         Toast.LENGTH_LONG
                     ).show()
+                    showIdleBlackPreview()
                 }
             } catch (e: Exception) {
                 imageCapture = null
@@ -1122,6 +1168,7 @@ class MainActivity : AppCompatActivity() {
                     return@addListener
                 }
                 Toast.makeText(this, e.message ?: "無法開啟鏡頭", Toast.LENGTH_LONG).show()
+                showIdleBlackPreview()
             } finally {
                 if (generation == cameraBindGeneration) {
                     startingCamera = false
@@ -1138,6 +1185,8 @@ class MainActivity : AppCompatActivity() {
         val facingChanged = previousFacing != CameraFacing.facingString(this, alignKind)
         val kindChanged = previousKind != alignKind
         cameraWanted = true
+        cancelPreviewIdleReset()
+        hideIdleBlackPreview()
         // Rebind when mode/lens changes, or when preview was never bound / was released.
         if (facingChanged || kindChanged || imageCapture == null) {
             startCamera()
@@ -1256,8 +1305,9 @@ class MainActivity : AppCompatActivity() {
                             Thread { submitCircleShot(mode, file) }.start()
                         }
                     }
-                    // Close preview after capture; next shoot press re-opens.
-                    runOnUiThread { stopCameraSession() }
+                    // Do not freeze the captured still on the camera window.
+                    // About 3s later, return to the idle black screen. Judgment text stays.
+                    runOnUiThread { schedulePreviewIdleAfterCapture() }
                 }
                 override fun onError(exception: ImageCaptureException) {
                     runOnUiThread { Toast.makeText(this@MainActivity, exception.message, Toast.LENGTH_LONG).show() }
