@@ -227,11 +227,6 @@ object StoolUrineJudge {
                 if (foam?.optBoolean("persistent_foam_teaching_alert", false) == true) {
                     add("泡沫持續警覺")
                 }
-            } else {
-                val steat = note?.optJSONObject("steatorrhea")
-                if (steat?.optBoolean("triggered", false) == true || hit?.id == "pale_oily") {
-                    add("油光／淡脂線索")
-                }
             }
         }
         val classObj = note?.optJSONObject("class")
@@ -262,6 +257,46 @@ object StoolUrineJudge {
         } else {
             "$tag：正常 — $label"
         }
+    }
+
+    /**
+     * Website `#findings` stool/urine line (briefCircleLine).
+     * Same wording as the kept web bullet list.
+     */
+    fun briefCircleLine(json: JSONObject, kind: String): String {
+        val isUrine = kind == CameraFacing.URINE || kind == "urine"
+        val key = if (isUrine) "urine" else "stool"
+        val tag = if (isUrine) "尿尿" else "大便"
+        val note = noteForKind(json, key) ?: return ""
+        val classObj = note.optJSONObject("class")
+        val hit = extractClass(note)
+        val label = hit?.label?.trim().orEmpty()
+            .ifBlank { classObj?.optString("label")?.trim().orEmpty() }
+        if (label.isBlank()) return ""
+        val nearStd = classObj?.optBoolean("near_standard", false) == true ||
+            label.contains("接近判定標準")
+        if (nearStd && !isUrine) {
+            return if (hit?.abnormal == true) "$tag：需留意 — $label"
+            else "$tag：正常 — $label"
+        }
+        val outside = hit?.id == "outside_palette" ||
+            (classObj?.optBoolean("far_from_palette", false) == true && !nearStd)
+        if (outside) {
+            val hint = hit?.hint?.trim().orEmpty()
+                .ifBlank { classObj?.optString("hint")?.trim().orEmpty() }
+            return if (hint.isNotBlank()) "$tag：無法對照 — $label（${hint.take(48)}）"
+            else "$tag：無法對照 — $label"
+        }
+        val confirm = classObj?.optString("confirm")?.trim().orEmpty()
+            .ifBlank { hit?.let { note.optJSONObject("class")?.optString("confirm") }.orEmpty() }
+        val confirmHint = when (confirm) {
+            "diet_or_drug_matte_black", "clear_water_diet_red" -> "（染色較可能）"
+            "pink_water_fresh_blood" -> "（水液偏粉紅）"
+            "glossy_tar_like" -> "（偏油亮）"
+            else -> ""
+        }
+        return if (hit?.abnormal == true) "$tag：需留意 — $label$confirmHint"
+        else "$tag：正常 — $label"
     }
 
     /** Brief conclusion block shown after 拍大便／拍尿尿. */
@@ -301,6 +336,29 @@ object StoolUrineJudge {
 
     /** One-line toast companion. */
     fun toastLine(json: JSONObject, kind: String): String {
-        return briefStatus(json, kind)
+        return briefCircleLine(json, kind).ifBlank { briefStatus(json, kind) }
     }
+}
+
+/** Drop oily-shine clues; replace score/threshold teaching with a plain condition. */
+fun rewriteOilyShineFinding(text: String?): String? {
+    val s = text?.trim().orEmpty()
+    if (s.isEmpty()) return s
+    if (
+        s.contains("油光線索") ||
+        s.contains("表面高光比") ||
+        s.contains("油光／淡脂線索") ||
+        s.contains("油光/淡脂線索")
+    ) {
+        return null
+    }
+    if (
+        s.contains("帶油光教學") ||
+        s.contains("Steatorrhea Score") ||
+        (s.contains("油光") && s.contains("門檻")) ||
+        (s.contains("油光") && s.contains("Score"))
+    ) {
+        return "大便外觀帶油光：胰臟／膽囊／小腸（教學示範，非診斷）"
+    }
+    return s
 }
