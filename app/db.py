@@ -177,7 +177,7 @@ EXTRA_COLUMNS = [
     (
         "catalog_recipes",
         "category",
-        "VARCHAR(16) NULL DEFAULT '食品' COMMENT 'picker: 食品|點心|飲料'",
+        "VARCHAR(16) NULL DEFAULT '餐點' COMMENT 'picker: 餐點|點心|飲料'",
     ),
     (
         "catalog_foods",
@@ -212,6 +212,11 @@ COLUMN_RESIZES = [
     ("health_records", "tongue_body_color", "VARCHAR(255) NULL"),
     ("health_records", "tongue_coat_color", "VARCHAR(255) NULL"),
     ("health_records", "complexion_label", "VARCHAR(128) NULL"),
+    (
+        "catalog_recipes",
+        "category",
+        "VARCHAR(16) NULL DEFAULT '餐點' COMMENT 'picker: 餐點|點心|飲料'",
+    ),
 ]
 
 

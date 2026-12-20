@@ -96,14 +96,14 @@ let mealSurplusChart = null;
 let mealNutrientTrendChart = null;
 let mealTrendData = null;
 const MEAL_TREND_DAYS = 90;
-const RECIPE_PICKER_CATEGORIES = ["食品", "點心", "飲料"];
+const RECIPE_PICKER_CATEGORIES = ["餐點", "點心", "飲料"];
 
 function normalizeRecipePickerCategory(raw) {
   const text = String(raw || "").trim();
   if (RECIPE_PICKER_CATEGORIES.includes(text)) return text;
-  if (text === "主食") return "食品";
+  if (text === "食品" || text === "主食") return "餐點";
   if (text === "甜點" || text === "甜点") return "點心";
-  return "食品";
+  return "餐點";
 }
 let mealSelectedDate = "";
 let mealViewYear = 0;
@@ -2257,7 +2257,7 @@ function recipeLabel(row) {
 function syncRecipeGridCategoryLabels() {
   const catSel = document.getElementById("recipe-grid-category");
   if (!catSel) return;
-  const keep = normalizeRecipePickerCategory(catSel.value || "食品");
+  const keep = normalizeRecipePickerCategory(catSel.value || "餐點");
   Array.from(catSel.options).forEach((opt) => {
     const key = opt.getAttribute("data-i18n");
     if (key && typeof uiText === "function") opt.textContent = uiText(key);
@@ -2406,7 +2406,7 @@ function refreshRecipeGridDialog() {
   const catLabel = dialog.querySelector(".recipe-grid-cat-filter > span");
   if (catLabel) catLabel.textContent = uiText("recipeCatLabel");
   const query = filterInput ? filterInput.value.trim() : "";
-  const selectedCat = normalizeRecipePickerCategory(catSel ? catSel.value : "食品");
+  const selectedCat = normalizeRecipePickerCategory(catSel ? catSel.value : "餐點");
   const matched = recipeRows.filter((row) => {
     const cat = normalizeRecipePickerCategory(row.category);
     if (cat !== selectedCat) return false;
@@ -2458,7 +2458,7 @@ function openRecipeGridDialog(options) {
   const catSel = document.getElementById("recipe-grid-category");
   const createName = document.getElementById("recipe-grid-new-name");
   if (filterInput && !(options && options.keepFilter)) filterInput.value = "";
-  if (catSel && !(options && options.keepCategory)) catSel.value = "食品";
+  if (catSel && !(options && options.keepCategory)) catSel.value = "餐點";
   if (createName && !(options && options.keepCreateName)) {
     const pick = document.getElementById("recipe-name");
     const typed = pick ? recipeNamePlain(pick.value) : "";
@@ -2512,7 +2512,7 @@ function bindRecipeGridDialog() {
     }
     if (pick) pick.value = typed;
     const category = normalizeRecipePickerCategory(
-      catSel ? String(catSel.value || "").trim() : "食品",
+      catSel ? String(catSel.value || "").trim() : "餐點",
     );
     closeRecipeGridDialog();
     ensureRecipeFromInput({ name: typed, forceCreate: true, category }).catch((err) => {

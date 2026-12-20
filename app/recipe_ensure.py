@@ -197,7 +197,7 @@ def ensure_recipe(
 
         research_country = wanted_country or _country_hint_for_name(wanted_name) or ""
         research = (research_fn or research_dish)(research_country, wanted_name, lang)
-        # Popup/API category pick wins: stamp 食品/點心/飲料 onto research + fields.
+        # Popup/API category pick wins: stamp 餐點/點心/飲料 onto research + fields.
         from .recipe_category import classify_recipe_category, normalize_category
 
         user_category = (category or "").strip()

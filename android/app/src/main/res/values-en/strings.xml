@@ -115,7 +115,7 @@
     <string name="recipe_cat_dessert">Snacks</string>
     <string name="recipe_cat_drink">Drinks</string>
     <string name="recipe_cat_label">Category</string>
-    <string name="recipe_cat_staple">Food</string>
+    <string name="recipe_cat_staple">Meal</string>
     <string name="recipe_ensure">Create recipe</string>
     <string name="recipe_grid_close">Close</string>
     <string name="recipe_grid_create_name">New recipe name</string>
@@ -139,7 +139,7 @@
     <string name="change_password_btn">Confirm password change</string>
     <string name="toast_changed_password">Password updated. Sign in with the new password next time.</string>
     <string name="server_apply">Apply</string>
-    <string name="server_hint">http://192.168.66.30:8000</string>
+    <string name="server_hint">https://myhealthing.com</string>
     <string name="server_note">On a phone enter the PC Wi‑Fi IPv4 from ipconfig (do not copy sample digits). Format http://YOUR-IPv4:8000. Not 192.168.x.x. Emulator: http://10.0.2.2:8000. Same Wi‑Fi; uvicorn --host 0.0.0.0; allow TCP 8000.</string>
     <string name="session_summary_heading">Today’s session summary</string>
     <string name="session_summary_idle">Submit today’s record to see the session summary (teaching demo, not diagnosis).</string>

@@ -712,6 +712,11 @@ fun photoJudgmentLines(
         if (!female && line.contains("子宮")) return
         line = rewriteOilyShineFinding(line) ?: return
         if (line.isBlank() || !seen.add(line)) return
+        if (line.contains("分析失敗") || line.contains("尚無色調判斷") ||
+            line.contains("請先登入") || line.contains("請重拍")
+        ) {
+            return
+        }
         out.add(line)
     }
     faceFinalConclusions(json).forEach(::push)

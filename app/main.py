@@ -1333,8 +1333,8 @@ def _api_recipes_create_or_ensure(
     special diseases (same recipe_excluded rules as /api/recipes) so diet article
     / video candidates are never shown or used when unsafe.
 
-    Optional ``category`` (食品/點心/飲料) is a user pick for the recipe grid;
-    when blank, ensure auto-classifies (default 食品). Legacy 主食/甜點 map in.
+    Optional ``category`` (餐點/點心/飲料) is a user pick for the recipe grid;
+    when blank, ensure auto-classifies (default 餐點). Legacy 食品/主食/甜點 map in.
     """
     from .locale import resolve_ui_lang
     from .recipe_column_backfill import schedule_recipe_column_backfill

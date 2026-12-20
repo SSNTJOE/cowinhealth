@@ -9,6 +9,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.asRequestBody
 import org.json.JSONArray
@@ -41,9 +42,14 @@ class ApiClient(
             .readTimeout(readSec, TimeUnit.SECONDS)
             .writeTimeout(writeSec, TimeUnit.SECONDS)
             .callTimeout(callSec, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
+            .pingInterval(15, TimeUnit.SECONDS)
+            // Public HTTPS (Cloudflare) has stalled OkHttp HTTP/2 streams on this
+            // phone after the TLS session was already up. HTTP/1.1 avoids that hang.
+            .protocols(listOf(Protocol.HTTP_1_1))
         // Dual Wi‑Fi+cellular phones often try LAN IPs via the cellular interface
-        // (e.g. src 10.x → 192.168.x fails). Prefer Wi‑Fi sockets for API calls.
-        val wifiFactory = appContext?.let { WifiPreferSocketFactory(it) }
+        // (e.g. src 10.x → 192.168.x fails). Prefer Wi‑Fi sockets only for LAN hosts.
+        val wifiFactory = appContext?.let { WifiPreferSocketFactory(it) { baseUrl } }
         if (wifiFactory != null) {
             b.socketFactory(wifiFactory)
         }
@@ -73,10 +79,10 @@ class ApiClient(
      * fails fast with CAPTCHA_REFUSED or CAPTCHA_TIMEOUT instead of hanging the login UI.
      */
     private val captchaClient = buildClient(
-        connectSec = 8,
-        readSec = 20,
+        connectSec = 12,
+        readSec = 25,
         writeSec = 15,
-        callSec = 30,
+        callSec = 45,
     )
 
     /**
@@ -119,10 +125,15 @@ class ApiClient(
      */
     private class WifiPreferSocketFactory(
         private val app: Context,
+        private val baseUrlProvider: () -> String,
     ) : SocketFactory() {
         private val fallback = getDefault()
 
         private fun wifiSocketFactory(): SocketFactory {
+            // Public hosts such as myhealthing.com must use the validated default
+            // network (cellular or Wi‑Fi). Binding HTTPS to a LAN-only Wi‑Fi socket
+            // produced captcha HTTP/2 timeouts even while the phone could ping the host.
+            if (!ApiClient.isPrivateLanUrl(baseUrlProvider())) return fallback
             val cm = app.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
                 ?: return fallback
             var best: Network? = null
@@ -130,8 +141,9 @@ class ApiClient(
                 val caps = cm.getNetworkCapabilities(network) ?: continue
                 if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) continue
                 best = network
-                // Prefer validated Wi‑Fi when present.
-                if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
+                if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                    caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                ) {
                     return network.socketFactory
                 }
             }
@@ -168,13 +180,33 @@ class ApiClient(
     fun mediaUrl(name: String): String = "$baseUrl/media/$name"
 
     fun captcha(): JSONObject {
+        try {
+            return captchaOnce()
+        } catch (e: IOException) {
+            val blob = ((e.message ?: "") + " " + (e.cause?.message ?: "")).lowercase()
+            val timedOut = e is SocketTimeoutException ||
+                e.cause is SocketTimeoutException ||
+                blob.contains("timeout") ||
+                blob.contains("captcha_timeout")
+            if (!timedOut) throw e
+            Log.w(TAG, "captcha timeout, retrying once on a fresh connection: ${e.message}")
+            captchaClient.connectionPool.evictAll()
+            return captchaOnce()
+        }
+    }
+
+    private fun captchaOnce(): JSONObject {
         val url = "$baseUrl/api/captcha"
-        Log.i(TAG, "GET $url (captchaClient connect=8s read=20s)")
-        val req = Request.Builder().url(url).get().build()
+        Log.i(TAG, "GET $url (captchaClient connect=12s read=25s http1)")
+        val req = Request.Builder()
+            .url(url)
+            .header("Cache-Control", "no-cache")
+            .get()
+            .build()
         try {
             captchaClient.newCall(req).execute().use { resp ->
                 val body = resp.body?.string().orEmpty()
-                Log.i(TAG, "captcha HTTP ${resp.code} bytes=${body.length}")
+                Log.i(TAG, "captcha HTTP ${resp.code} bytes=${body.length} proto=${resp.protocol}")
                 val json = JSONObject(body.ifBlank { "{}" })
                 if (!resp.isSuccessful) {
                     throw RuntimeException(errorDetail(json, "取得驗證碼失敗 HTTP ${resp.code}"))
@@ -214,6 +246,25 @@ class ApiClient(
 
     companion object {
         private const val TAG = "HealthingCaptcha"
+
+        fun isPrivateLanUrl(raw: String): Boolean {
+            val host = try {
+                val trimmed = raw.trim()
+                val withScheme = if (trimmed.contains("://")) trimmed else "http://$trimmed"
+                android.net.Uri.parse(withScheme).host?.lowercase().orEmpty()
+            } catch (_: Exception) {
+                ""
+            }
+            if (host.isBlank()) return false
+            if (host == "localhost" || host.endsWith(".local")) return true
+            if (host.startsWith("10.") || host.startsWith("192.168.") || host.startsWith("127.")) return true
+            val parts = host.split('.')
+            if (parts.size == 4 && parts[0] == "172") {
+                val second = parts[1].toIntOrNull() ?: return false
+                return second in 16..31
+            }
+            return false
+        }
     }
 
     fun register(
