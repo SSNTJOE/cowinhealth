@@ -272,6 +272,14 @@
             <Button android:id="@+id/shotUrine" android:text="拍尿尿" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"/>
         </LinearLayout>
         <TextView
+            android:id="@+id/cameraPrivacyNote"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="6dp"
+            android:text="@string/camera_privacy_note"
+            android:textColor="#666666"
+            android:textSize="12sp"/>
+        <TextView
             android:id="@+id/circleNote"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

@@ -141,6 +141,7 @@
     <string name="shot_stool">대변</string>
     <string name="shot_tongue">혀</string>
     <string name="shot_urine">소변</string>
+    <string name="camera_privacy_note">참고: 사진은 색 판정에만 사용됩니다. 사진은 데이터베이스에 저장되지 않습니다. 색 수치와 판정 결과만 사용자 개인 기록으로 저장하며, 이미지 기록은 남기지 않습니다.</string>
     <string name="source_face">얼굴색</string>
     <string name="source_pulse">맥박</string>
     <string name="source_stool">대변</string>
