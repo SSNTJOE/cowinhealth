@@ -6946,6 +6946,9 @@ def analyze_session(
                 if not urine_bits and isinstance(prior_day.get("urine"), dict):
                     urine_bits = list(prior_day["urine"].get("findings") or [])
                 stool_urine_findings = list(stool_urine_findings) + list(urine_bits)
+    from .stool_urine import sanitize_oily_shine_findings
+
+    stool_urine_findings = sanitize_oily_shine_findings(stool_urine_findings)
     # ------------------------------------------------------------------
     # Phase 1 — special diseases + today feeling/discomfort + age + BMI
     # (+ pulse). Preliminary organ priors/patterns *before* Lab color.
@@ -7278,10 +7281,12 @@ def analyze_session(
     }
     # Text-only stool/urine notes (no image blobs) ride along existing composite JSON.
     if stool_note or urine_note or stool_urine_findings:
+        from .stool_urine import sanitize_oily_shine_findings
+
         organ_health["stool_urine"] = {
             "stool": stool_note,
             "urine": urine_note,
-            "findings": list(stool_urine_findings),
+            "findings": sanitize_oily_shine_findings(stool_urine_findings),
         }
 
     # Persist today's modality snapshots so the next shot can update only one item.
@@ -7339,7 +7344,10 @@ def analyze_session(
                 label = str(note["class"].get("label") or "").strip()
             tag = "大便" if kind == "stool" else "尿尿"
             return [f"{tag}：{label or '已測'}"]
-        return matched or list((day_modalities.get(kind) or {}).get("findings") or [])
+        from .stool_urine import sanitize_oily_shine_findings
+
+        prior_bits = matched or list((day_modalities.get(kind) or {}).get("findings") or [])
+        return sanitize_oily_shine_findings(prior_bits)
 
     if stool_note is not None:
         day_modalities["stool"] = {
@@ -7499,6 +7507,9 @@ def analyze_session(
 
     consensus_notes = list(consensus.get("notes") or [])
     all_findings = findings + stool_urine_findings + text_notes + pulse_notes + consensus_notes
+    from .stool_urine import sanitize_oily_shine_findings
+
+    all_findings = sanitize_oily_shine_findings(all_findings)
     if not female:
         all_findings = [item for item in all_findings if "子宮" not in str(item)]
     if not all_findings:

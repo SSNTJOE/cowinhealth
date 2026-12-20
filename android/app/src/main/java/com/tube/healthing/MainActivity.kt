@@ -1702,7 +1702,7 @@ class MainActivity : AppCompatActivity() {
     /** Brief stool/urine conclusions (same idea as pulse 五臟六腑簡結). */
     private fun prettyCircle(json: JSONObject, kind: String): String {
         val summary = StoolUrineJudge.summaryFromResult(json, kind)
-        val finding = StoolUrineJudge.findingLine(json, kind)
+        val finding = rewriteOilyShineFinding(StoolUrineJudge.findingLine(json, kind).orEmpty())
         val body = pretty(json)
         return if (!finding.isNullOrBlank() && !summary.contains(finding.take(8))) {
             "$summary\n$finding\n\n$body"

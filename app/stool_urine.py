@@ -63,6 +63,48 @@ STEATORRHEA_FLOAT_NOTE = (
     "僅為教學對照，非深度或浮力感測"
 )
 
+# User-visible oily-shine judgment: condition only. Scoring still uses
+# steatorrhea_score_v1; do not print the score, threshold, or highlight clues.
+OILY_SHINE_CONDITION = "大便外觀帶油光：胰臟／膽囊／小腸（教學示範，非診斷）"
+
+
+def rewrite_oily_shine_finding(text: Any) -> str | None:
+    """Drop oily-shine clues; replace score/threshold teaching with a plain condition."""
+    s = str(text or "").strip()
+    if not s:
+        return s
+    if (
+        "油光線索" in s
+        or "表面高光比" in s
+        or "油光／淡脂線索" in s
+        or "油光/淡脂線索" in s
+    ):
+        return None
+    if (
+        "帶油光教學" in s
+        or "Steatorrhea Score" in s
+        or ("油光" in s and "門檻" in s)
+        or ("油光" in s and "Score" in s)
+    ):
+        return OILY_SHINE_CONDITION
+    return s
+
+
+def sanitize_oily_shine_findings(findings: Any) -> list[str]:
+    """Rewrite stored or live findings so display never shows oily-shine scores/clues."""
+    out: list[str] = []
+    seen: set[str] = set()
+    for item in findings or []:
+        rewritten = rewrite_oily_shine_finding(item)
+        if rewritten is None:
+            continue
+        line = str(rewritten).strip()
+        if not line or line in seen:
+            continue
+        seen.add(line)
+        out.append(line)
+    return out
+
 STOOL_CONFOUNDER_LABELS = {
     "pitaya": "火龍果／紅色蔬果",
     "pig_blood": "豬血／血品",
@@ -2031,20 +2073,7 @@ def analyze_stool_image(
         )
     ]
     if hit.get("id") == "pale_oily":
-        findings.append(
-            f"帶油光教學（Steatorrhea Score v1≈{steat['score']:.2f}，門檻{steat['threshold']}）："
-            f"{STEATORRHEA_TEACHING}"
-        )
-        comps = steat.get("components") or {}
-        spec = (comps.get("specular") or {}).get("specular_ratio")
-        if spec is not None:
-            findings.append(
-                f"油光線索（教學）：表面高光比≈{float(spec):.1%}；"
-                f"淡脂 Lab 匹配≈{comps.get('pale_lab_match', 0)}；"
-                f"水面紋理≈{(comps.get('water_texture') or {}).get('water_texture_score', 0)}；"
-                f"浮水分裂≈{(comps.get('float_split') or {}).get('float_score', 0)}"
-                f"（{TEACHING_TAG}）"
-            )
+        findings.append(OILY_SHINE_CONDITION)
         findings.append(f"{STEATORRHEA_FLOAT_NOTE}（{TEACHING_TAG}）")
     findings.extend(confirm_notes)
     # No checkbox questionnaire; static dye note already appended in confirm_notes when relevant.
@@ -2056,6 +2085,7 @@ def analyze_stool_image(
     if hit.get("abnormal"):
         findings.append(f"{STOOL_DANGER_NOTE}（{TEACHING_TAG}）")
     findings.append(TEACHING_TAG)
+    findings = sanitize_oily_shine_findings(findings)
     return {
         "shot_type": "stool",
         "dominant_color": _dominant_hex(work),

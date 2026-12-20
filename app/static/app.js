@@ -1721,9 +1721,9 @@ function isLongTeachingDetailFinding(text) {
     s.includes("取景限制") || s.includes("泡沫時序限制") || s.includes("泡沫：面積比") ||
     s.includes("GLCM") || s.includes("泡沫衰減")
   ) return true;
-  if (
+    if (
     s.includes("Steatorrhea") || s.includes("帶油光教學") || s.includes("油光線索") ||
-    s.includes("浮水／水面線")
+    s.includes("大便外觀帶油光") || s.includes("浮水／水面線")
   ) return true;
   if (
     s.includes("紅色確認") || s.includes("綠色確認") || s.includes("灰白確認") ||
@@ -1876,9 +1876,44 @@ function tongueFinalConclusions(result) {
   return out;
 }
 
+/** Drop oily-shine scores / thresholds / clues; keep a plain condition line. */
+function rewriteOilyShineFinding(text) {
+  const s = String(text || "").trim();
+  if (!s) return "";
+  if (
+    s.includes("油光線索") ||
+    s.includes("表面高光比") ||
+    s.includes("油光／淡脂線索") ||
+    s.includes("油光/淡脂線索")
+  ) {
+    return "";
+  }
+  if (
+    s.includes("帶油光教學") ||
+    s.includes("Steatorrhea Score") ||
+    (s.includes("油光") && s.includes("門檻")) ||
+    (s.includes("油光") && s.includes("Score"))
+  ) {
+    return "大便外觀帶油光：胰臟／膽囊／小腸（教學示範，非診斷）";
+  }
+  return s;
+}
+
+function sanitizeOilyShineFindings(list) {
+  const out = [];
+  const seen = new Set();
+  (Array.isArray(list) ? list : []).forEach((item) => {
+    const line = rewriteOilyShineFinding(item);
+    if (!line || seen.has(line)) return;
+    seen.add(line);
+    out.push(line);
+  });
+  return out;
+}
+
 /** Partition API findings into short summary lines vs expandable detail bullets. */
 function splitFindingsForDisplay(result) {
-  const raw = Array.isArray(result && result.findings) ? result.findings : [];
+  const raw = sanitizeOilyShineFindings(result && result.findings);
   const summary = [];
   const detail = [];
   const seen = new Set();
@@ -1941,7 +1976,7 @@ function findingsFromDayModalities(organHealth) {
       if (s) out.push(s);
     });
   }
-  return out;
+  return sanitizeOilyShineFindings(out);
 }
 
 /** Official MST Lab anchors (same table as app/mst.py) — nearest CIE76 → 1–10. */

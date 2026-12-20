@@ -227,11 +227,6 @@ object StoolUrineJudge {
                 if (foam?.optBoolean("persistent_foam_teaching_alert", false) == true) {
                     add("泡沫持續警覺")
                 }
-            } else {
-                val steat = note?.optJSONObject("steatorrhea")
-                if (steat?.optBoolean("triggered", false) == true || hit?.id == "pale_oily") {
-                    add("油光／淡脂線索")
-                }
             }
         }
         val classObj = note?.optJSONObject("class")
@@ -303,4 +298,27 @@ object StoolUrineJudge {
     fun toastLine(json: JSONObject, kind: String): String {
         return briefStatus(json, kind)
     }
+}
+
+/** Drop oily-shine clues; replace score/threshold teaching with a plain condition. */
+fun rewriteOilyShineFinding(text: String?): String? {
+    val s = text?.trim().orEmpty()
+    if (s.isEmpty()) return s
+    if (
+        s.contains("油光線索") ||
+        s.contains("表面高光比") ||
+        s.contains("油光／淡脂線索") ||
+        s.contains("油光/淡脂線索")
+    ) {
+        return null
+    }
+    if (
+        s.contains("帶油光教學") ||
+        s.contains("Steatorrhea Score") ||
+        (s.contains("油光") && s.contains("門檻")) ||
+        (s.contains("油光") && s.contains("Score"))
+    ) {
+        return "大便外觀帶油光：胰臟／膽囊／小腸（教學示範，非診斷）"
+    }
+    return s
 }

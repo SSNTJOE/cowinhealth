@@ -681,6 +681,8 @@ fun buildSessionSummary(
             var text = stripSummaryTipParens(findings.optString(i).trim())
             if (text.isBlank()) continue
             if (!female && text.contains("子宮")) continue
+            text = rewriteOilyShineFinding(text) ?: continue
+            if (text.isBlank()) continue
             // Between 教學示範非診斷 and 臟腑分數趨勢: hide face/tongue color-judgment detail.
             if (isFaceOrTongueColorDetail(text)) continue
             // Stool / urine already emitted as brief conclusions above.
