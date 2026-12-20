@@ -326,7 +326,7 @@ class MainActivity : AppCompatActivity() {
                 saveProfile(nickname, birthYear, gender, height, weight, conditions, allergies)
             }.start()
         }
-        binding.changePasswordIcon.setOnClickListener { showChangePasswordDialog() }
+        binding.changePasswordButton.setOnClickListener { showChangePasswordDialog() }
         binding.shotFace.setOnClickListener { captureAligned("face") }
         binding.shotTongue.setOnClickListener { captureAligned("tongue") }
         binding.shotStool.setOnClickListener { captureAligned("stool") }
@@ -899,7 +899,7 @@ class MainActivity : AppCompatActivity() {
 
     /** Force-hide pulse + detail expands unless the logged-in email is designer. */
     private fun refreshDesignerOnlyUi() {
-        binding.changePasswordIcon.visibility = View.VISIBLE
+        refreshChangePasswordButton()
         refreshPulseButtonVisibility()
         applyFaceTongueDetailVisibility()
         refreshMstDeviationSection()
@@ -1303,7 +1303,11 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** Icon is visible for every account, including normal users and the designer. */
+    /** Labeled button after login for every account, including normal users and the designer. */
+    private fun refreshChangePasswordButton() {
+        binding.changePasswordButton.visibility = if (api.hasToken()) View.VISIBLE else View.GONE
+    }
+
     private fun showChangePasswordDialog() {
         if (!api.hasToken()) {
             Toast.makeText(this, t("toastStepsNeedLogin"), Toast.LENGTH_SHORT).show()
@@ -1953,7 +1957,7 @@ class MainActivity : AppCompatActivity() {
         binding.conditionsHeading.text = t("conditions")
         binding.allergiesHeading.text = t("allergies")
         binding.saveProfile.text = t("saveProfile")
-        binding.changePasswordIcon.contentDescription = t("changePasswordHeading")
+        binding.changePasswordButton.text = t("changePasswordHeading")
         binding.symptoms.hint = t("symptoms")
         binding.discomfort.hint = t("discomfort")
         binding.cct2700.text = t("cct2700")
