@@ -16,7 +16,7 @@ object UiLang {
         "zh" to mapOf(
             "appSub" to "與網站共用同一 MySQL：帳號、檢測、食譜皆同步。教學示範，非診斷。",
             "langLabel" to "語言",
-            "serverHint" to "http://192.168.66.30:8000",
+            "serverHint" to "https://myhealthing.com",
             "serverNote" to "手機請填電腦 Wi‑Fi 真實 IPv4（現網常見 http://192.168.66.30:8000；PC 執行 ipconfig 確認）。模擬器用 http://10.0.2.2:8000。須同一 Wi‑Fi；uvicorn 綁 0.0.0.0:8000；防火牆放行 TCP 8000。",
             "serverApply" to "套用",
             "password" to "密碼",
@@ -253,7 +253,7 @@ object UiLang {
         "en" to mapOf(
             "appSub" to "Same MySQL as the website: accounts, readings, recipes stay in sync. Teaching demo, not a diagnosis.",
             "langLabel" to "Language",
-            "serverHint" to "http://192.168.66.30:8000",
+            "serverHint" to "https://myhealthing.com",
             "serverNote" to "On a phone enter the PC Wi‑Fi IPv4 from ipconfig (do not copy sample digits). Format http://YOUR-IPv4:8000. Not 192.168.x.x. Emulator: http://10.0.2.2:8000. Same Wi‑Fi; uvicorn --host 0.0.0.0; allow TCP 8000.",
             "serverApply" to "Apply",
             "password" to "Password",
@@ -491,7 +491,7 @@ object UiLang {
         "ja" to mapOf(
             "appSub" to "サイトと同じ MySQL：アカウント・検査・レシピを同期。教材デモであり診断ではありません。",
             "langLabel" to "言語",
-            "serverHint" to "http://192.168.66.30:8000",
+            "serverHint" to "https://myhealthing.com",
             "serverNote" to "実機は PC の Wi‑Fi 実 IPv4（ipconfig、例の数字をコピーしない）。形式 http://実IPv4:8000。192.168.x.x 不可。エミュレータは http://10.0.2.2:8000。同一 Wi‑Fi、uvicorn --host 0.0.0.0、TCP 8000 許可。",
             "serverApply" to "適用",
             "password" to "パスワード",
@@ -728,7 +728,7 @@ object UiLang {
         "ko" to mapOf(
             "appSub" to "웹과 같은 MySQL: 계정·검사·레시피 동기화. 교육 시연이며 진단이 아닙니다.",
             "langLabel" to "언어",
-            "serverHint" to "http://192.168.66.30:8000",
+            "serverHint" to "https://myhealthing.com",
             "serverNote" to "실기는 PC Wi‑Fi 실제 IPv4(ipconfig, 예시 숫자 복사 금지). 형식 http://실제IPv4:8000. 192.168.x.x 금지. 에뮬레이터: http://10.0.2.2:8000. 같은 Wi‑Fi, uvicorn --host 0.0.0.0, TCP 8000 허용.",
             "serverApply" to "적용",
             "password" to "비밀번호",

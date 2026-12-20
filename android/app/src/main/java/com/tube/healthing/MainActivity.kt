@@ -562,21 +562,43 @@ class MainActivity : AppCompatActivity() {
         ) {
             return t("toastServerLoopback")
         }
+        val publicHost = !ApiClient.isPrivateLanUrl(binding.server.text.toString())
         if (blob.contains("captcha_dns") || blob.contains("unable to resolve host") ||
             blob.contains("unknownhost") || blob.contains("no address associated")
         ) {
-            return t("toastCaptchaDns")
+            return if (publicHost) {
+                t(
+                    "無法解析 myhealthing.com（DNS）。請確認手機行動網路或 Wi‑Fi 可上網。",
+                    "Cannot resolve myhealthing.com (DNS). Check that mobile data or Wi‑Fi can reach the internet.",
+                    "myhealthing.com を解決できません（DNS）。モバイルデータまたは Wi‑Fi の接続を確認してください。",
+                    "myhealthing.com을 확인할 수 없습니다(DNS). 모바일 데이터 또는 Wi‑Fi 연결을 확인하세요.",
+                )
+            } else t("toastCaptchaDns")
         }
         if (blob.contains("captcha_refused") || blob.contains("connection refused") ||
             blob.contains("econnrefused") || blob.contains("connectexception") ||
             blob.contains("failed to connect")
         ) {
-            return t("toastCaptchaRefused")
+            return if (publicHost) {
+                t(
+                    "無法連上 https://myhealthing.com。請確認手機可上網後再按「換一張圖」。",
+                    "Could not connect to https://myhealthing.com. Check internet access, then tap New image.",
+                    "https://myhealthing.com に接続できません。ネット接続を確認し、「画像を更新」を押してください。",
+                    "https://myhealthing.com에 연결하지 못했습니다. 인터넷을 확인한 뒤 그림 바꾸기를 누르세요.",
+                )
+            } else t("toastCaptchaRefused")
         }
         if (blob.contains("captcha_timeout") || blob.contains("timed out") || blob.contains("timeout") ||
             blob.contains("network is unreachable")
         ) {
-            return t("toastCaptchaTimeout")
+            return if (publicHost) {
+                t(
+                    "連線 https://myhealthing.com 逾時。請確認手機可上網後再按「換一張圖」。",
+                    "Timed out reaching https://myhealthing.com. Check internet access, then tap New image.",
+                    "https://myhealthing.com への接続がタイムアウトしました。ネット接続を確認し、「画像を更新」を押してください。",
+                    "https://myhealthing.com 연결이 시간 초과되었습니다. 인터넷을 확인한 뒤 그림 바꾸기를 누르세요.",
+                )
+            } else t("toastCaptchaTimeout")
         }
         if (blob.contains("captcha_cleartext") || blob.contains("cleartext") || blob.contains("plaintext http")) {
             return t("toastCaptchaCleartext")
@@ -589,7 +611,14 @@ class MainActivity : AppCompatActivity() {
         if (blob.contains("unable to resolve") || blob.contains("failed to connect") ||
             blob.contains("connectexception")
         ) {
-            return t("toastServerUnreachable")
+            return if (publicHost) {
+                t(
+                    "無法連上 https://myhealthing.com。請確認手機可上網。",
+                    "Cannot reach https://myhealthing.com. Check that the phone is online.",
+                    "https://myhealthing.com に接続できません。端末がオンラインか確認してください。",
+                    "https://myhealthing.com에 연결할 수 없습니다. 휴대전화가 온라인인지 확인하세요.",
+                )
+            } else t("toastServerUnreachable")
         }
         return msg.takeIf { it.isNotBlank() && !it.startsWith("CAPTCHA_") } ?: t("toastCaptchaFail")
     }
@@ -1525,10 +1554,11 @@ class MainActivity : AppCompatActivity() {
                 applyCircleShotResult(json, kind)
             }
         } catch (e: Exception) {
-            // Must clear 「分析中…」 — toast-only left the spinner line forever.
+            // Must clear 「分析中…」. Do not leave a stool/urine fail line when the
+            // item was not successfully photographed/analyzed.
             val detail = friendlyNetworkError(e)
             runOnUiThread {
-                showCircleFailed(kind, detail)
+                clearCircleTransient(kind)
                 Toast.makeText(
                     this,
                     t("toastCircleTimeoutFail") + "\n" + detail,
@@ -1551,12 +1581,47 @@ class MainActivity : AppCompatActivity() {
         Toast.makeText(this, t("toastCircleBusy"), Toast.LENGTH_SHORT).show()
     }
 
-    /** Replace stuck 「分析中…」 with a visible fail line after timeout/network error. */
-    private fun showCircleFailed(kind: String, detail: String) {
-        val focusUrine = kind == CameraFacing.URINE || kind == "urine"
-        val base = if (focusUrine) t("circleFailedUrine") else t("circleFailedStool")
-        val line = if (detail.isBlank()) base else "$base（$detail）"
-        replaceCircleModalityLine(kind, line)
+    /** Drop analyzing/fail text for this modality; keep real photographed judgments. */
+    private fun clearCircleTransient(kind: String) {
+        val focus = when (kind) {
+            CameraFacing.URINE, "urine" -> "urine"
+            else -> "stool"
+        }
+        val panel = circlePanelZh.ifBlank { binding.circleResult.text?.toString().orEmpty() }
+        val kept = panel.lineSequence()
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .filter { !isTransientCircleStatus(it) && !isPlaceholderJudgmentLine(it) }
+            .filter { line ->
+                when (focus) {
+                    "urine" -> !line.startsWith("尿尿") || hasPhotographedJudgment(lastSessionJson, "urine")
+                    else -> !line.startsWith("大便") || hasPhotographedJudgment(lastSessionJson, "stool")
+                }
+            }
+            .toList()
+        setCirclePanelText(kept.joinToString("\n"))
+    }
+
+    private fun isPlaceholderJudgmentLine(text: String): Boolean {
+        val t = text.trim()
+        if (t.isBlank()) return true
+        return t.contains("分析失敗") ||
+            t.contains("分析中") ||
+            t.contains("尚無色調判斷") ||
+            t.contains("請先登入") ||
+            t.contains("請重拍") ||
+            t.contains("analysis failed", ignoreCase = true) ||
+            t.contains("retake", ignoreCase = true)
+    }
+
+    private fun hasPhotographedJudgment(json: JSONObject?, kind: String): Boolean {
+        if (json == null) return false
+        return when (kind) {
+            "urine", "stool" -> StoolUrineJudge.briefCircleLine(json, kind).isNotBlank()
+            "face" -> faceFinalConclusions(json).isNotEmpty()
+            "tongue" -> tongueFinalConclusions(json).isNotEmpty()
+            else -> false
+        }
     }
 
     /** Force-replace one stool/urine line in the day panel (analyzing or fail). */
@@ -1593,8 +1658,11 @@ class MainActivity : AppCompatActivity() {
             CameraFacing.URINE, "urine" -> "urine"
             else -> "stool"
         }
-        val forced = StoolUrineJudge.briefStatus(json, focus).ifBlank {
-            if (focus == "urine") "尿尿：尚無色調判斷" else "大便：尚無色調判斷"
+        val forcedRaw = StoolUrineJudge.briefStatus(json, focus)
+        val forced = if (isPlaceholderJudgmentLine(forcedRaw) || !hasPhotographedJudgment(json, focus)) {
+            ""
+        } else {
+            forcedRaw
         }
         val hit = StoolUrineJudge.extractClass(StoolUrineJudge.noteForKind(json, focus))
         android.util.Log.i(
@@ -1620,7 +1688,7 @@ class MainActivity : AppCompatActivity() {
                 t.startsWith("脈") -> merged["pulse"] = t
             }
         }
-        merged[focus] = forced
+        if (forced.isNotBlank()) merged[focus] = forced else merged.remove(focus)
         setCirclePanelText(
             listOfNotNull(
                 merged["face"],
@@ -1676,14 +1744,29 @@ class MainActivity : AppCompatActivity() {
             StoolUrineJudge.findingLine(json, "urine")?.let { lines["urine"] = it }
                 ?: putLabel("urine", "尿尿")
         }
-        // Just-captured modality must always produce a visible line.
+        // Drop stool/urine placeholders when that item was not photographed.
+        listOf("stool", "urine").forEach { key ->
+            val line = lines[key]
+            if (line != null && (isPlaceholderJudgmentLine(line) || !hasPhotographedJudgment(json, key))) {
+                lines.remove(key)
+            }
+        }
+        // Just-captured modality produces a line only when analysis actually returned a judgment.
         when (focusKind) {
             CameraFacing.FACE, "face" ->
                 faceFinalConclusions(json).firstOrNull()?.let { lines["face"] = it }
-            CameraFacing.STOOL, "stool" ->
-                lines["stool"] = StoolUrineJudge.briefStatus(json, "stool")
-            CameraFacing.URINE, "urine" ->
-                lines["urine"] = StoolUrineJudge.briefStatus(json, "urine")
+            CameraFacing.STOOL, "stool" -> {
+                val status = StoolUrineJudge.briefStatus(json, "stool")
+                if (!isPlaceholderJudgmentLine(status) && hasPhotographedJudgment(json, "stool")) {
+                    lines["stool"] = status
+                }
+            }
+            CameraFacing.URINE, "urine" -> {
+                val status = StoolUrineJudge.briefStatus(json, "urine")
+                if (!isPlaceholderJudgmentLine(status) && hasPhotographedJudgment(json, "urine")) {
+                    lines["urine"] = status
+                }
+            }
         }
         putLabel("pulse", "脈")
         if (dm?.optJSONObject("pulse") != null && !lines.containsKey("pulse")) {
@@ -1752,8 +1835,8 @@ class MainActivity : AppCompatActivity() {
                 t.startsWith("舌苔") -> priorTongue["coat"] = t
                 t.startsWith("舌") && isTongueRegionalFinding(t) -> Unit
                 t.startsWith("舌") -> Unit
-                t.startsWith("大便") -> if (focusKey != "stool") lines["stool"] = t
-                t.startsWith("尿尿") -> if (focusKey != "urine") lines["urine"] = t
+                t.startsWith("大便") -> if (focusKey != "stool" && !isPlaceholderJudgmentLine(t)) lines["stool"] = t
+                t.startsWith("尿尿") -> if (focusKey != "urine" && !isPlaceholderJudgmentLine(t)) lines["urine"] = t
                 t.startsWith("脈") -> lines["pulse"] = t
             }
         }
@@ -1763,16 +1846,36 @@ class MainActivity : AppCompatActivity() {
                 t.startsWith("臉") -> priorFace = t
                 t.startsWith("舌質") -> priorTongue["body"] = t
                 t.startsWith("舌苔") -> priorTongue["coat"] = t
-                t.startsWith("大便") -> lines["stool"] = t
-                t.startsWith("尿尿") -> lines["urine"] = t
+                t.startsWith("大便") -> if (!isPlaceholderJudgmentLine(t)) lines["stool"] = t
+                t.startsWith("尿尿") -> if (!isPlaceholderJudgmentLine(t)) lines["urine"] = t
                 t.startsWith("脈") -> lines["pulse"] = t
+            }
+        }
+        listOf("stool", "urine").forEach { key ->
+            val line = lines[key]
+            if (line != null && (isPlaceholderJudgmentLine(line) || !hasPhotographedJudgment(json, key))) {
+                lines.remove(key)
             }
         }
         // Force fresh judgment for the modality just captured (never keep stale prior line).
         when (focusKey) {
             "face" -> priorFace = faceFinalConclusions(json).firstOrNull() ?: priorFace
-            "stool" -> lines["stool"] = StoolUrineJudge.briefStatus(json, "stool")
-            "urine" -> lines["urine"] = StoolUrineJudge.briefStatus(json, "urine")
+            "stool" -> {
+                val status = StoolUrineJudge.briefStatus(json, "stool")
+                if (!isPlaceholderJudgmentLine(status) && hasPhotographedJudgment(json, "stool")) {
+                    lines["stool"] = status
+                } else {
+                    lines.remove("stool")
+                }
+            }
+            "urine" -> {
+                val status = StoolUrineJudge.briefStatus(json, "urine")
+                if (!isPlaceholderJudgmentLine(status) && hasPhotographedJudgment(json, "urine")) {
+                    lines["urine"] = status
+                } else {
+                    lines.remove("urine")
+                }
+            }
             "tongue" -> {
                 val fresh = tongueFinalConclusions(json)
                 priorTongue.clear()
@@ -1805,7 +1908,10 @@ class MainActivity : AppCompatActivity() {
         if (text.isBlank()) {
             val fallback = when (focusKey) {
                 "face" -> faceFinalConclusions(json).joinToString("\n")
-                "stool", "urine" -> StoolUrineJudge.briefStatus(json, focusKey)
+                "stool", "urine" -> {
+                val status = StoolUrineJudge.briefStatus(json, focusKey)
+                if (isPlaceholderJudgmentLine(status) || !hasPhotographedJudgment(json, focusKey)) "" else status
+            }
                 "tongue" -> tongueFinalConclusions(json).joinToString("\n")
                 else -> ""
             }
@@ -3723,6 +3829,16 @@ class MainActivity : AppCompatActivity() {
         summaryJson.put("scores", shownScores ?: JSONObject())
         summaryJson.put("patterns", shownPatterns ?: JSONObject())
         val photoLines = photoJudgmentLines(summaryJson, female, showMst = isDesignerAccount())
+            .filter { !isPlaceholderJudgmentLine(it) }
+            .filter { line ->
+                when {
+                    line.startsWith("大便") -> hasPhotographedJudgment(summaryJson, "stool")
+                    line.startsWith("尿尿") -> hasPhotographedJudgment(summaryJson, "urine")
+                    line.startsWith("臉") || line.startsWith("唇") -> hasPhotographedJudgment(summaryJson, "face")
+                    line.startsWith("舌") -> hasPhotographedJudgment(summaryJson, "tongue")
+                    else -> true
+                }
+            }
         binding.sessionSummary.text = if (photoLines.isEmpty()) {
             t("sessionSummaryIdle")
         } else {
