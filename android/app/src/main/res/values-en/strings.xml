@@ -115,7 +115,7 @@
     <string name="recipe_cat_dessert">Snacks</string>
     <string name="recipe_cat_drink">Drinks</string>
     <string name="recipe_cat_label">Category</string>
-    <string name="recipe_cat_staple">Food</string>
+    <string name="recipe_cat_staple">Meal</string>
     <string name="recipe_ensure">Create recipe</string>
     <string name="recipe_grid_close">Close</string>
     <string name="recipe_grid_create_name">New recipe name</string>

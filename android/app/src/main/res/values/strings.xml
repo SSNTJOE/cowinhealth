@@ -115,7 +115,7 @@
     <string name="recipe_cat_dessert">點心</string>
     <string name="recipe_cat_drink">飲料</string>
     <string name="recipe_cat_label">分類</string>
-    <string name="recipe_cat_staple">食品</string>
+    <string name="recipe_cat_staple">餐點</string>
     <string name="recipe_ensure">建立食譜</string>
     <string name="recipe_grid_close">關閉</string>
     <string name="recipe_grid_create_name">新食譜名稱</string>

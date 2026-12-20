@@ -143,7 +143,7 @@ CATALOG_SCHEMA_SQL = [
       ban TEXT NULL,
       nutrient TEXT NULL,
       allergens TEXT NULL,
-      category VARCHAR(16) NULL DEFAULT '食品' COMMENT 'picker: 食品|點心|飲料',
+      category VARCHAR(16) NULL DEFAULT '餐點' COMMENT 'picker: 餐點|點心|飲料',
       kcal DOUBLE NULL,
       fiber_g DOUBLE NULL,
       calcium_g DOUBLE NULL,
@@ -685,6 +685,9 @@ def _row_to_recipe_item(db_row: dict[str, Any]) -> dict[str, Any]:
     }
     for field, _header in COLUMN_FIELDS:
         item[field] = str(db_row.get(field) or "").strip()
+    from .recipe_category import normalize_category
+
+    item["category"] = normalize_category(item.get("category"))
     nutrients = _empty_totals()
     has_any = False
     for field, recipe_header in NUTRIENT_FIELDS:
@@ -828,8 +831,9 @@ def insert_recipe(fields: dict[str, Any]) -> dict[str, Any]:
     conn = _connect()
     try:
         with conn.cursor() as cur:
-            if "category" not in payload or not str(payload.get("category") or "").strip():
-                payload["category"] = "食品"
+            from .recipe_category import normalize_category
+
+            payload["category"] = normalize_category(payload.get("category"))
             cur.execute(
                 """
                 INSERT INTO catalog_recipes (
@@ -871,7 +875,12 @@ def update_recipe(recipe_id: str | int, fields: dict[str, Any]) -> dict[str, Any
         if field in fields:
             assert_allowed_columns([field], allowed)
             sets.append("`" + field + "` = %s")
-            values.append(fields.get(field) or "")
+            if field == "category":
+                from .recipe_category import normalize_category
+
+                values.append(normalize_category(fields.get(field)))
+            else:
+                values.append(fields.get(field) or "")
     for field, _ in NUTRIENT_FIELDS:
         if field in fields:
             assert_allowed_columns([field], allowed)

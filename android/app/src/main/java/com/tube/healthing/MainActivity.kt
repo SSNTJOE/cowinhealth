@@ -167,7 +167,7 @@ class MainActivity : AppCompatActivity() {
     private var mealMonthData: JSONObject? = null
     private var mealTrendData: JSONObject? = null
     private var mealDayData: JSONObject? = null
-    private val recipePickerCategories = listOf("食品", "點心", "飲料")
+    private val recipePickerCategories = listOf("餐點", "點心", "飲料")
     private val mealTrendDays = 90
     /** Optional user pick from recipe-grid create; blank → server auto-classify. */
     private var pendingRecipeCategory: String? = null
@@ -3444,7 +3444,7 @@ class MainActivity : AppCompatActivity() {
         if (country.isBlank()) return
         val existing = recipeGridDialog
         if (existing != null && existing.isShowing && recipeGridRoot != null) {
-            // Country reload / reopen: reset category + filter for the full 食品 list.
+            // Country reload / reopen: reset category + filter for the full 餐點 list.
             recipeGridRoot?.findViewById<EditText>(R.id.recipeGridFilter)?.setText("")
             recipeGridRoot?.findViewById<Spinner>(R.id.recipeGridCategory)?.setSelection(0)
             recipeGridFilterQuery = ""
@@ -3477,7 +3477,7 @@ class MainActivity : AppCompatActivity() {
             t("recipeCatDessert"),
             t("recipeCatDrink"),
         )
-        val catValues = listOf("食品", "點心", "飲料")
+        val catValues = listOf("餐點", "點心", "飲料")
         categorySpinner?.adapter = ArrayAdapter(
             this,
             android.R.layout.simple_spinner_dropdown_item,
@@ -3500,14 +3500,14 @@ class MainActivity : AppCompatActivity() {
             val text = raw.trim()
             return when {
                 text in recipePickerCategories -> text
-                text == "主食" -> "食品"
+                text == "食品" || text == "主食" -> "餐點"
                 text == "甜點" || text == "甜点" -> "點心"
-                else -> "食品"
+                else -> "餐點"
             }
         }
         fun selectedPickerCat(): String {
             val idx = categorySpinner?.selectedItemPosition ?: 0
-            return catValues.getOrNull(idx) ?: "食品"
+            return catValues.getOrNull(idx) ?: "餐點"
         }
         fun paintGrid() {
             val q = filterInput.text?.toString()?.trim().orEmpty()
@@ -3567,7 +3567,7 @@ class MainActivity : AppCompatActivity() {
                 return@setOnClickListener
             }
             val catIdx = categorySpinner?.selectedItemPosition ?: 0
-            pendingRecipeCategory = catValues.getOrNull(catIdx) ?: "食品"
+            pendingRecipeCategory = catValues.getOrNull(catIdx) ?: "餐點"
             binding.recipePick.setText(name, false)
             dismissRecipeGridDialog()
             Thread { ensureTypedRecipe() }.start()
@@ -3607,15 +3607,15 @@ class MainActivity : AppCompatActivity() {
         val selectedCat = when (categorySpinner?.selectedItemPosition ?: 0) {
             1 -> "點心"
             2 -> "飲料"
-            else -> "食品"
+            else -> "餐點"
         }
         fun normalizePickerCat(raw: String): String {
             val text = raw.trim()
             return when {
                 text in recipePickerCategories -> text
-                text == "主食" -> "食品"
+                text == "食品" || text == "主食" -> "餐點"
                 text == "甜點" || text == "甜点" -> "點心"
-                else -> "食品"
+                else -> "餐點"
             }
         }
         val matched = recipeRows.filter { row ->
