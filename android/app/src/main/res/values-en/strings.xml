@@ -131,6 +131,13 @@
     <string name="register">Register to MySQL</string>
     <string name="save">Submit today’s record</string>
     <string name="save_profile">Save profile to MySQL</string>
+    <string name="change_password_heading">Change password</string>
+    <string name="change_password_note">Enter your current password and the new password twice. After confirm it is saved to MySQL; sign in with the new password afterward.</string>
+    <string name="current_password">Current password</string>
+    <string name="new_password">New password (min 6)</string>
+    <string name="new_password_confirm">Confirm new password</string>
+    <string name="change_password_btn">Confirm password change</string>
+    <string name="toast_changed_password">Password updated. Sign in with the new password next time.</string>
     <string name="server_apply">Apply</string>
     <string name="server_hint">http://192.168.66.30:8000</string>
     <string name="server_note">On a phone enter the PC Wi‑Fi IPv4 from ipconfig (do not copy sample digits). Format http://YOUR-IPv4:8000. Not 192.168.x.x. Emulator: http://10.0.2.2:8000. Same Wi‑Fi; uvicorn --host 0.0.0.0; allow TCP 8000.</string>

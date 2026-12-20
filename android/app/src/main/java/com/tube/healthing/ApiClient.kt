@@ -382,6 +382,24 @@ class ApiClient(
         }
     }
 
+    fun changePassword(
+        currentPassword: String,
+        newPassword: String,
+        newPasswordConfirm: String,
+    ): JSONObject {
+        val body = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("current_password", currentPassword)
+            .addFormDataPart("new_password", newPassword)
+            .addFormDataPart("new_password_confirm", newPasswordConfirm)
+            .build()
+        val req = Request.Builder().url("$baseUrl/api/change-password").auth().post(body).build()
+        client.newCall(req).execute().use { resp ->
+            val json = JSONObject(resp.body?.string().orEmpty().ifBlank { "{}" })
+            if (!resp.isSuccessful) throw RuntimeException(errorDetail(json, "變更密碼失敗"))
+            return json
+        }
+    }
+
     fun recipeCountries(
         lang: String,
         scores: String,
