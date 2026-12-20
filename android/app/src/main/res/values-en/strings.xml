@@ -25,7 +25,7 @@
     <string name="circle_analyzing_urine">Urine: analyzing…</string>
     <string name="align_hint_face">Align face: hairline to chin, within both ears</string>
     <string name="align_hint_tongue">Align tongue: top edge with upper teeth; fill the yellow frame</string>
-    <string name="align_hint_stool">Align stool: keep inside the yellow circle; sheen/pale fat are teaching cues (not diagnosis)</string>
+    <string name="align_hint_stool">Align stool: keep inside the yellow circle (teaching demo, not diagnosis)</string>
     <string name="align_hint_urine">Align urine: keep inside the yellow circle (teaching demo, not diagnosis)</string>
     <string name="align_ready_face">Face frame narrowed, preview 2× — align to the yellow lines, then press again</string>
     <string name="align_ready_tongue">Tongue preview 2× — align to the yellow frame, then press again</string>

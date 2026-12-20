@@ -989,7 +989,17 @@ def build_today_judgment_from_records(
     if dm:
         health["day_modalities"] = dm
     if su:
+        from .stool_urine import sanitize_oily_shine_findings
+
+        if isinstance(su.get("findings"), list):
+            su["findings"] = sanitize_oily_shine_findings(su["findings"])
         health["stool_urine"] = su
+    if isinstance(dm.get("stool"), dict) and isinstance(dm["stool"].get("findings"), list):
+        from .stool_urine import sanitize_oily_shine_findings
+
+        dm["stool"] = dict(dm["stool"])
+        dm["stool"]["findings"] = sanitize_oily_shine_findings(dm["stool"]["findings"])
+        health["day_modalities"] = dm
     latest["organ_health"] = health
     latest["region_colors"] = region
     # Prefer newest same-day face Lab / day_modalities.face.mst;
@@ -2371,6 +2381,24 @@ def records(request: Request):
                     note = nested if isinstance(nested, dict) else None
                 if isinstance(note, dict) and note:
                     row[kind] = note
+        if isinstance(row.get("organ_health"), dict):
+            from .stool_urine import sanitize_oily_shine_findings
+
+            oh = dict(row["organ_health"])
+            su_row = oh.get("stool_urine") if isinstance(oh.get("stool_urine"), dict) else None
+            if isinstance(su_row, dict) and isinstance(su_row.get("findings"), list):
+                su_row = dict(su_row)
+                su_row["findings"] = sanitize_oily_shine_findings(su_row["findings"])
+                oh["stool_urine"] = su_row
+            dm_row = oh.get("day_modalities") if isinstance(oh.get("day_modalities"), dict) else None
+            if isinstance(dm_row, dict) and isinstance(dm_row.get("stool"), dict):
+                stool_dm = dict(dm_row["stool"])
+                if isinstance(stool_dm.get("findings"), list):
+                    stool_dm["findings"] = sanitize_oily_shine_findings(stool_dm["findings"])
+                    dm_row = dict(dm_row)
+                    dm_row["stool"] = stool_dm
+                    oh["day_modalities"] = dm_row
+            row["organ_health"] = oh
         if not female:
             omit_uterus_judgment(row)
         enrich_stored_advice(

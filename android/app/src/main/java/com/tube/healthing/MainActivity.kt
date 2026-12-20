@@ -1551,6 +1551,8 @@ class MainActivity : AppCompatActivity() {
         )
         // Rebuild panel from JSON + forced live line; never keep prior modality string.
         showDayResult(json, focusKind = focus)
+        lastSessionJson = json
+        bindOrganSessionUi(json)
         val panel = circlePanelZh.ifBlank { binding.circleResult.text?.toString().orEmpty() }
         val merged = linkedMapOf<String, String>()
         panel.lineSequence().forEach { line ->
@@ -1573,7 +1575,7 @@ class MainActivity : AppCompatActivity() {
             ).joinToString("\n"),
         )
         binding.circleResult.invalidate()
-        binding.result.text = prettyCircle(json, focus)
+        binding.result.text = pretty(json)
         bindAdvice(json)
         bindOrganSessionUi(json)
         refreshTrend()
@@ -1777,7 +1779,7 @@ class MainActivity : AppCompatActivity() {
     /** Brief stool/urine conclusions (same idea as pulse 五臟六腑簡結). */
     private fun prettyCircle(json: JSONObject, kind: String): String {
         val summary = StoolUrineJudge.summaryFromResult(json, kind)
-        val finding = StoolUrineJudge.findingLine(json, kind)
+        val finding = rewriteOilyShineFinding(StoolUrineJudge.findingLine(json, kind).orEmpty())
         val body = pretty(json)
         return if (!finding.isNullOrBlank() && !summary.contains(finding.take(8))) {
             "$summary\n$finding\n\n$body"
@@ -3666,24 +3668,19 @@ class MainActivity : AppCompatActivity() {
         val summaryJson = JSONObject(json.toString())
         summaryJson.put("scores", shownScores ?: JSONObject())
         summaryJson.put("patterns", shownPatterns ?: JSONObject())
-        binding.sessionSummary.text = buildSessionSummary(
-            summaryJson,
-            female,
-            t("sessionSummaryIdle"),
-            sourceLabelOf = { key ->
-                when (key) {
-                    "face" -> t("sourceFace")
-                    "tongue_body" -> t("sourceTongueBody")
-                    "tongue_coat" -> t("sourceTongueCoat")
-                    "stool" -> t("sourceStool")
-                    "urine" -> t("sourceUrine")
-                    "pulse" -> t("sourcePulse")
-                    else -> sourceKeyLabel(key)
-                }
-            },
-            lang = lang,
-            showMst = isDesignerAccount(),
-        )
+        val photoLines = photoJudgmentLines(summaryJson, female, showMst = isDesignerAccount())
+        binding.sessionSummary.text = if (photoLines.isEmpty()) {
+            t("sessionSummaryIdle")
+        } else {
+            photoLines.joinToString("\n") { line ->
+                "・" + TcmI18n.localize(line, lang)
+            }
+        }
+        // Completed photo judgments live only in the findings-style list (match website).
+        if (!isTransientCircleStatus(circlePanelZh)) {
+            binding.circleResult.text = ""
+            binding.circleResult.visibility = View.GONE
+        }
         bindFaceTongueDetailFolds(json)
     }
 
@@ -3728,9 +3725,26 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun isTransientCircleStatus(text: String): Boolean {
+        return text.contains("分析中") || text.contains("分析失敗") ||
+            text.contains("analyzing", ignoreCase = true) ||
+            text.contains("failed", ignoreCase = true) ||
+            text.contains("タイムアウト") || text.contains("시간 초과")
+    }
+
     private fun setCirclePanelText(zhText: String) {
         circlePanelZh = zhText
-        val shown = if (zhText.isBlank()) "" else TcmI18n.localize(zhText, currentLang())
+        if (!isTransientCircleStatus(zhText)) {
+            // Completed photo judgments are listed in sessionSummary, matching website #findings.
+            binding.circleResult.text = ""
+            binding.circleResult.visibility = View.GONE
+            return
+        }
+        val transientOnly = zhText.lineSequence()
+            .map { it.trim() }
+            .filter { it.isNotBlank() && isTransientCircleStatus(it) }
+            .joinToString("\n")
+        val shown = if (transientOnly.isBlank()) "" else TcmI18n.localize(transientOnly, currentLang())
         binding.circleResult.text = shown
         binding.circleResult.visibility = if (shown.isBlank()) View.GONE else View.VISIBLE
     }
@@ -3933,6 +3947,7 @@ class MainActivity : AppCompatActivity() {
                 if (binding.discomfort.text.isNullOrBlank() && feeling.second.isNotBlank()) {
                     binding.discomfort.setText(feeling.second)
                 }
+                lastSessionJson = latest
                 hydrateCircleResult(latest)
                 bindAdvice(latest)
                 bindOrganSessionUi(latest)
