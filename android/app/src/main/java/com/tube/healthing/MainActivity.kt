@@ -326,6 +326,7 @@ class MainActivity : AppCompatActivity() {
                 saveProfile(nickname, birthYear, gender, height, weight, conditions, allergies)
             }.start()
         }
+        binding.changePasswordButton.setOnClickListener { showChangePasswordDialog() }
         binding.shotFace.setOnClickListener { captureAligned("face") }
         binding.shotTongue.setOnClickListener { captureAligned("tongue") }
         binding.shotStool.setOnClickListener { captureAligned("stool") }
@@ -898,6 +899,7 @@ class MainActivity : AppCompatActivity() {
 
     /** Force-hide pulse + detail expands unless the logged-in email is designer. */
     private fun refreshDesignerOnlyUi() {
+        refreshChangePasswordButton()
         refreshPulseButtonVisibility()
         applyFaceTongueDetailVisibility()
         refreshMstDeviationSection()
@@ -1296,6 +1298,83 @@ class MainActivity : AppCompatActivity() {
                 refreshRecipeChoices(keepSelection = true)
             }
             refreshMealCalendar()
+        } catch (e: Exception) {
+            runOnUiThread { Toast.makeText(this, e.message, Toast.LENGTH_LONG).show() }
+        }
+    }
+
+    /** Labeled button after login for every account, including normal users and the designer. */
+    private fun refreshChangePasswordButton() {
+        binding.changePasswordButton.visibility = if (api.hasToken()) View.VISIBLE else View.GONE
+    }
+
+    private fun showChangePasswordDialog() {
+        if (!api.hasToken()) {
+            Toast.makeText(this, t("toastStepsNeedLogin"), Toast.LENGTH_SHORT).show()
+            return
+        }
+        val view = layoutInflater.inflate(R.layout.dialog_change_password, null)
+        val note = view.findViewById<TextView>(R.id.changePasswordDialogNote)
+        val currentInput = view.findViewById<EditText>(R.id.dialogCurrentPassword)
+        val newInput = view.findViewById<EditText>(R.id.dialogNewPassword)
+        val confirmInput = view.findViewById<EditText>(R.id.dialogNewPasswordConfirm)
+        note.text = t("changePasswordNote")
+        currentInput.hint = t("currentPassword")
+        newInput.hint = t("newPassword")
+        confirmInput.hint = t("newPasswordConfirm")
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(t("changePasswordHeading"))
+            .setView(view)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(t("changePasswordBtn"), null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val currentPassword = currentInput.text.toString()
+                val newPassword = newInput.text.toString()
+                val newPasswordConfirm = confirmInput.text.toString()
+                if (currentPassword.isBlank()) {
+                    Toast.makeText(this, t("changePasswordNeedCurrent"), Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                if (newPassword.length < 6) {
+                    Toast.makeText(this, t("passwordMinHint"), Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                if (newPassword != newPasswordConfirm) {
+                    Toast.makeText(this, t("changePasswordMismatch"), Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                if (newPassword == currentPassword) {
+                    Toast.makeText(this, t("changePasswordSame"), Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                AlertDialog.Builder(this)
+                    .setMessage(t("changePasswordConfirm"))
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(android.R.string.ok) { _, _ ->
+                        dialog.dismiss()
+                        Thread {
+                            changePassword(currentPassword, newPassword, newPasswordConfirm)
+                        }.start()
+                    }
+                    .show()
+            }
+        }
+        dialog.show()
+    }
+
+    private fun changePassword(
+        currentPassword: String,
+        newPassword: String,
+        newPasswordConfirm: String,
+    ) {
+        try {
+            rememberServer()
+            api.changePassword(currentPassword, newPassword, newPasswordConfirm)
+            runOnUiThread {
+                Toast.makeText(this, t("toastChangedPassword"), Toast.LENGTH_LONG).show()
+            }
         } catch (e: Exception) {
             runOnUiThread { Toast.makeText(this, e.message, Toast.LENGTH_LONG).show() }
         }
@@ -1878,6 +1957,7 @@ class MainActivity : AppCompatActivity() {
         binding.conditionsHeading.text = t("conditions")
         binding.allergiesHeading.text = t("allergies")
         binding.saveProfile.text = t("saveProfile")
+        binding.changePasswordButton.text = t("changePasswordHeading")
         binding.symptoms.hint = t("symptoms")
         binding.discomfort.hint = t("discomfort")
         binding.cct2700.text = t("cct2700")

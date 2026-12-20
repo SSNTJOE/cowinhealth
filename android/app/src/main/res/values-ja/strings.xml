@@ -131,6 +131,13 @@
     <string name="register">MySQL に登録</string>
     <string name="save">今日の記録を送る</string>
     <string name="save_profile">基本情報を MySQL に保存</string>
+    <string name="change_password_heading">パスワード変更</string>
+    <string name="change_password_note">現在のパスワードと、新しいパスワードを2回入力します。確認後 MySQL に保存し、以降は新パスワードでログインしてください。</string>
+    <string name="current_password">現在のパスワード</string>
+    <string name="new_password">新しいパスワード（6文字以上）</string>
+    <string name="new_password_confirm">新しいパスワード（確認）</string>
+    <string name="change_password_btn">パスワード変更を確定</string>
+    <string name="toast_changed_password">パスワードを更新しました。以降は新パスワードでログインしてください</string>
     <string name="server_apply">適用</string>
     <string name="server_hint">http://192.168.66.30:8000</string>
     <string name="server_note">実機は PC の Wi‑Fi 実 IPv4（ipconfig、例の数字をコピーしない）。形式 http://実IPv4:8000。192.168.x.x 不可。エミュレータは http://10.0.2.2:8000。同一 Wi‑Fi、uvicorn --host 0.0.0.0、TCP 8000 許可。</string>

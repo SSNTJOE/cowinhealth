@@ -168,6 +168,7 @@
         </LinearLayout>
         <TextView android:id="@+id/anon" android:text="尚未登入" android:textSize="18sp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:paddingTop="8dp"/>
         <TextView android:id="@+id/profileHeading" android:text="基本資料（與網站共用 MySQL，教學參考非診斷）" android:layout_width="wrap_content" android:layout_height="wrap_content" android:paddingTop="12dp"/>
+        <Button android:id="@+id/changePasswordButton" android:text="變更密碼" android:visibility="gone" android:layout_width="match_parent" android:layout_height="wrap_content"/>
         <EditText android:id="@+id/nickname" android:hint="暱稱" android:layout_width="match_parent" android:layout_height="wrap_content"/>
         <EditText android:id="@+id/birthYear" android:hint="YYYY" android:inputType="number" android:layout_width="match_parent" android:layout_height="wrap_content"/>
         <RadioGroup android:id="@+id/genderGroup" android:orientation="horizontal" android:layout_width="match_parent" android:layout_height="wrap_content">
