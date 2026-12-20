@@ -141,6 +141,7 @@
     <string name="shot_stool">便</string>
     <string name="shot_tongue">舌</string>
     <string name="shot_urine">尿</string>
+    <string name="camera_privacy_note">注：撮影は色の判定にのみ使用します。写真はデータベースに保存しません。色の数値と判定結果だけを、利用者個人の記録として保存します。画像の記録は一切残しません。</string>
     <string name="source_face">顔色</string>
     <string name="source_pulse">脈</string>
     <string name="source_stool">便</string>

@@ -141,6 +141,7 @@
     <string name="shot_stool">拍大便</string>
     <string name="shot_tongue">拍舌頭</string>
     <string name="shot_urine">拍尿尿</string>
+    <string name="camera_privacy_note">註: 拍照只用於色澤判定, 照片不會存於資料庫, 只針對色澤的數值和判定結果做使用者個人的紀錄, 不會有任何影像紀錄.</string>
     <string name="source_face">臉色</string>
     <string name="source_pulse">脈搏</string>
     <string name="source_stool">大便</string>

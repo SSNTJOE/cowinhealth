@@ -1885,6 +1885,7 @@ class MainActivity : AppCompatActivity() {
         binding.shotTongue.text = t("shotTongue")
         binding.shotStool.text = t("shotStool")
         binding.shotUrine.text = t("shotUrine")
+        binding.cameraPrivacyNote.text = t("cameraPrivacyNote")
         refreshAlignHint(alignKind)
         binding.openPulse.text = t("openPulse")
         refreshDesignerOnlyUi()

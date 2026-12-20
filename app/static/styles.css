@@ -373,6 +373,13 @@ td.score-missing {
 table { width: 100%; border-collapse: collapse; font-size: 12px; overflow-x: auto; display: block; }
 th, td { border-bottom: 1px solid var(--line); padding: 6px; text-align: center; white-space: nowrap; }
 .note { font-size: 13px; color: var(--muted); }
+.camera-privacy-note {
+  margin: 8px 0 0;
+  white-space: normal;
+  overflow-wrap: break-word;
+  word-break: break-word;
+  line-height: 1.45;
+}
 .combo { position: relative; }
 .combo-list {
   position: absolute;
