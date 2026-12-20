@@ -2093,26 +2093,13 @@ function updateCircleLinesFromResult(result) {
 }
 
 function renderCircleResultPanel() {
+  // Photo judgments live only in #findings. The light-blue day box repeated those lines.
   const el = document.getElementById("circle-result");
   if (!el) return;
-  const lines = [];
-  if (lastDayLines.face) lines.push(lastDayLines.face);
-  // Designer-only MST row (normal users: silent detect + deviation store only).
-  if (isDesignerAccount() && lastDayLines.mst) lines.push(lastDayLines.mst);
-  if (lastDayLines.tongue) lines.push(lastDayLines.tongue);
-  // Short stool/urine status only — dye / framing / foam live under 「細部說明」.
-  if (lastDayLines.stool) lines.push(lastDayLines.stool);
-  if (lastDayLines.urine) lines.push(lastDayLines.urine);
-  if (lastDayLines.pulse) lines.push(lastDayLines.pulse);
-  if (!lines.length) {
-    el.textContent = "";
-    el.classList.add("hidden");
-    return;
-  }
-  el.textContent = lines
-    .map((line) => (typeof localizeTcmText === "function" ? localizeTcmText(line) : line))
-    .join("\n");
-  el.classList.remove("hidden");
+  el.textContent = "";
+  el.classList.add("hidden");
+  el.setAttribute("hidden", "");
+  el.setAttribute("aria-hidden", "true");
 }
 
 function renderResult(result) {
@@ -2140,7 +2127,13 @@ function renderResult(result) {
   const split = splitFindingsForDisplay(result);
   const findings = document.getElementById("findings");
   findings.innerHTML = "";
-  split.summary.forEach((line) => {
+  const summaryLines = split.summary.slice();
+  // Designer-only MST stays on the kept findings list (silent store for everyone else).
+  if (isDesignerAccount()) {
+    const mstN = mstFromFacePayload(result);
+    if (mstN != null) summaryLines.push(`MST：${mstN}`);
+  }
+  summaryLines.forEach((line) => {
     const li = document.createElement("li");
     li.textContent = typeof localizeTcmText === "function" ? localizeTcmText(line) : line;
     findings.appendChild(li);

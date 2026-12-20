@@ -259,6 +259,46 @@ object StoolUrineJudge {
         }
     }
 
+    /**
+     * Website `#findings` stool/urine line (briefCircleLine).
+     * Same wording as the kept web bullet list.
+     */
+    fun briefCircleLine(json: JSONObject, kind: String): String {
+        val isUrine = kind == CameraFacing.URINE || kind == "urine"
+        val key = if (isUrine) "urine" else "stool"
+        val tag = if (isUrine) "尿尿" else "大便"
+        val note = noteForKind(json, key) ?: return ""
+        val classObj = note.optJSONObject("class")
+        val hit = extractClass(note)
+        val label = hit?.label?.trim().orEmpty()
+            .ifBlank { classObj?.optString("label")?.trim().orEmpty() }
+        if (label.isBlank()) return ""
+        val nearStd = classObj?.optBoolean("near_standard", false) == true ||
+            label.contains("接近判定標準")
+        if (nearStd && !isUrine) {
+            return if (hit?.abnormal == true) "$tag：需留意 — $label"
+            else "$tag：正常 — $label"
+        }
+        val outside = hit?.id == "outside_palette" ||
+            (classObj?.optBoolean("far_from_palette", false) == true && !nearStd)
+        if (outside) {
+            val hint = hit?.hint?.trim().orEmpty()
+                .ifBlank { classObj?.optString("hint")?.trim().orEmpty() }
+            return if (hint.isNotBlank()) "$tag：無法對照 — $label（${hint.take(48)}）"
+            else "$tag：無法對照 — $label"
+        }
+        val confirm = classObj?.optString("confirm")?.trim().orEmpty()
+            .ifBlank { hit?.let { note.optJSONObject("class")?.optString("confirm") }.orEmpty() }
+        val confirmHint = when (confirm) {
+            "diet_or_drug_matte_black", "clear_water_diet_red" -> "（染色較可能）"
+            "pink_water_fresh_blood" -> "（水液偏粉紅）"
+            "glossy_tar_like" -> "（偏油亮）"
+            else -> ""
+        }
+        return if (hit?.abnormal == true) "$tag：需留意 — $label$confirmHint"
+        else "$tag：正常 — $label"
+    }
+
     /** Brief conclusion block shown after 拍大便／拍尿尿. */
     fun summaryFromResult(json: JSONObject, kind: String): String {
         val isUrine = kind == CameraFacing.URINE || kind == "urine"
@@ -296,7 +336,7 @@ object StoolUrineJudge {
 
     /** One-line toast companion. */
     fun toastLine(json: JSONObject, kind: String): String {
-        return briefStatus(json, kind)
+        return briefCircleLine(json, kind).ifBlank { briefStatus(json, kind) }
     }
 }
 

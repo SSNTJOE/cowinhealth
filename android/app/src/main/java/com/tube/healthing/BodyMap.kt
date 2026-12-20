@@ -696,6 +696,89 @@ fun buildSessionSummary(
 }
 
 /**
+ * Photo judgment bullets matching website `#findings` (same wording and order).
+ * The App day box is not used for these completed statements.
+ */
+fun photoJudgmentLines(
+    json: JSONObject,
+    female: Boolean,
+    showMst: Boolean = false,
+): List<String> {
+    val out = mutableListOf<String>()
+    val seen = linkedSetOf<String>()
+    fun push(raw: String) {
+        var line = stripSummaryTipParens(raw.trim())
+        if (line.isBlank()) return
+        if (!female && line.contains("子宮")) return
+        line = rewriteOilyShineFinding(line) ?: return
+        if (line.isBlank() || !seen.add(line)) return
+        out.add(line)
+    }
+    faceFinalConclusions(json).forEach(::push)
+    tongueFinalConclusions(json).forEach(::push)
+    val stoolBrief = StoolUrineJudge.briefCircleLine(json, "stool")
+    val urineBrief = StoolUrineJudge.briefCircleLine(json, "urine")
+    if (stoolBrief.isNotBlank()) push(stoolBrief)
+    if (urineBrief.isNotBlank()) push(urineBrief)
+
+    val findings = json.optJSONArray("findings")
+    if (findings != null) {
+        for (i in 0 until findings.length()) {
+            val s = findings.optString(i).trim()
+            if (s.isBlank()) continue
+            if (isLongTeachingDetailFinding(s)) continue
+            if ((s.startsWith("大便") || s.startsWith("尿尿")) &&
+                (stoolBrief.isNotBlank() || urineBrief.isNotBlank())
+            ) {
+                continue
+            }
+            push(s)
+        }
+    }
+    if (showMst) {
+        val mst = json.optInt("mst", 0)
+        if (mst in 1..10) push("MST：$mst")
+    }
+    return out
+}
+
+/** Same long-teaching split as website isLongTeachingDetailFinding. */
+fun isLongTeachingDetailFinding(text: String): Boolean {
+    val s = text.trim()
+    if (s.isBlank()) return false
+    if (isFaceOrTongueColorDetail(s)) return true
+    if (s.startsWith("大便色觀察")) return true
+    if (s.startsWith("大便") && (s.contains("臟腑聯想") || s.contains("飲食／藥物") || s.contains("混淆"))) {
+        return true
+    }
+    if (s.contains("火龍果") && (s.contains("染色") || s.contains("混淆"))) return true
+    if (s.contains("取景限制") || s.contains("泡沫時序限制") || s.contains("泡沫：面積比") ||
+        s.contains("GLCM") || s.contains("泡沫衰減")
+    ) {
+        return true
+    }
+    if (s.contains("Steatorrhea") || s.contains("帶油光教學") || s.contains("油光線索") ||
+        s.contains("大便外觀帶油光") || s.contains("浮水／水面線")
+    ) {
+        return true
+    }
+    if (s.contains("紅色確認") || s.contains("綠色確認") || s.contains("灰白確認") ||
+        s.contains("周圍水液") || s.contains("教育提醒") || s.contains("就醫參考")
+    ) {
+        return true
+    }
+    if (s == "教學示範，非診斷" || s == "教學示範，非中醫診斷") return true
+    if (s.contains("教學示範") && s.length > 48) {
+        if (Regex("""^(大便|尿尿)[：:]\s*(正常|需留意|無法對照)""").containsMatchIn(s) && s.length <= 56) {
+            return false
+        }
+        return true
+    }
+    if (Regex("""^(尿尿|大便)[：:]""").containsMatchIn(s) && s.length > 56) return true
+    return false
+}
+
+/**
  * Strip day-summary tip parentheticals (與臉色… / 與特殊疾病… / 面舌相符…).
  * Keeps the underlying judgment for 今日檢測總結 and matching short lines.
  */
