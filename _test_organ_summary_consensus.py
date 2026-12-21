@@ -116,7 +116,7 @@ def test_strip_summary_tip_parens() -> None:
     )
     expect(
         attach_face_organ_brief_when_empty("未見明顯偏色", "肺實熱、腸胃實熱")
-        == "未見明顯偏色；臉色簡結：肺實熱、腸胃實熱",
+        == "肺實熱、腸胃實熱",
         "empty bias gets face organ brief",
     )
     expect(
@@ -148,7 +148,7 @@ def test_face_tongue_summary_lines() -> None:
     expect("心" not in face, f"face-only heart omitted from summary got {face}")
     expect("面舌相符" not in face, f"no tip paren on face summary got {face}")
 
-    # No shared organs → no primary 雷同 organ claims; still attach 臉色簡結 brief.
+    # No shared organs → no primary 雷同 organ claims; still state the face organ list.
     face_no = build_cross_checked_face_summary(
         "肺實熱、腸胃實熱",
         face_patterns={"lung": "實證熱證", "stomach": "實證熱證"},
@@ -157,9 +157,16 @@ def test_face_tongue_summary_lines() -> None:
         consensus={"organs": {"lung": {"status": "single", "short": "實熱"}}},
         face_organ_brief="肺實熱、腸胃實熱",
     )
-    expect("未見明顯偏色" in face_no, f"no 雷同 → empty bias core got {face_no}")
-    expect("臉色簡結" in face_no and "肺" in face_no, f"empty bias still has face brief got {face_no}")
+    expect(face_no == "肺實熱、腸胃實熱", f"empty bias still has face organ list got {face_no}")
+    expect("未見明顯偏色" not in face_no and "臉色簡結" not in face_no, f"no empty-bias prefix got {face_no}")
     expect("面舌相符" not in face_no and "與臉色" not in face_no, f"no tip tags got {face_no}")
+    from app.analysis import public_face_statement
+
+    expect(
+        public_face_statement("未見明顯偏色；臉色簡結：子宮實寒、胃實熱、腸胃實熱、心虛熱、肺虛熱、小腸虛寒")
+        == "子宮實寒、胃實熱、腸胃實熱、心虛熱、肺虛熱、小腸虛寒",
+        "stored empty-bias summary rewrites to organ list",
+    )
 
     conflict_face = build_cross_checked_face_summary(
         "全臉實寒",

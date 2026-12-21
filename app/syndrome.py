@@ -724,6 +724,19 @@ def _strip_uterus_sentences(text: str) -> str:
     tail = "".join(buf)
     if tail and "子宮" not in tail:
         kept.append(tail)
+    elif tail and ("、" in tail or "，" in tail or "," in tail):
+        prefix = ""
+        body = tail
+        if body.startswith("臉：") or body.startswith("臉色："):
+            prefix = "臉："
+            body = body.split("：", 1)[-1]
+        bits = [
+            bit.strip()
+            for bit in body.replace("，", "、").replace(",", "、").split("、")
+            if bit.strip() and "子宮" not in bit
+        ]
+        if bits:
+            kept.append(prefix + "、".join(bits))
     return "".join(kept).strip()
 
 
@@ -770,6 +783,12 @@ def _omit_uterus_grid(grid: Any) -> None:
             value = cell.get(field)
             if isinstance(value, str) and "子宮" in value:
                 cell[field] = _strip_uterus_sentences(value)
+    complexion = grid.get("complexion")
+    if isinstance(complexion, dict):
+        for field in ("organ_summary", "interpretation", "organ_brief"):
+            value = complexion.get(field)
+            if isinstance(value, str) and "子宮" in value:
+                complexion[field] = _strip_uterus_sentences(value)
     for key in ("color_health", "body_color_health", "coat_color_health"):
         _omit_uterus_color_health(grid.get(key))
 
@@ -789,7 +808,16 @@ def omit_uterus_judgment(payload: dict[str, Any]) -> dict[str, Any]:
         overlays.pop("uterus", None)
     findings = payload.get("findings")
     if isinstance(findings, list):
-        payload["findings"] = [item for item in findings if "子宮" not in str(item)]
+        kept_findings = []
+        for item in findings:
+            text = str(item)
+            if "子宮" not in text:
+                kept_findings.append(item)
+                continue
+            stripped = _strip_uterus_sentences(text)
+            if stripped:
+                kept_findings.append(stripped)
+        payload["findings"] = kept_findings
     advice = payload.get("diet_advice")
     if isinstance(advice, str) and "子宮" in advice:
         payload["diet_advice"] = _strip_uterus_sentences(advice)
@@ -801,6 +829,11 @@ def omit_uterus_judgment(payload: dict[str, Any]) -> dict[str, Any]:
         organs = health.get("organs")
         if isinstance(organs, dict):
             organs.pop("uterus", None)
+        dm = health.get("day_modalities")
+        if isinstance(dm, dict) and isinstance(dm.get("face"), dict):
+            label = dm["face"].get("color_label")
+            if isinstance(label, str) and "子宮" in label:
+                dm["face"]["color_label"] = _strip_uterus_sentences(label)
     for grid_key in ("face_grid", "tongue_grid"):
         _omit_uterus_grid(payload.get(grid_key))
     return payload

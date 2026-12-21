@@ -68,9 +68,29 @@ function visibleOrgans() {
   return organs.filter((org) => !org.femaleOnly);
 }
 
+function stripUterusOrganBits(text) {
+  const value = String(text || "");
+  let prefix = "";
+  let body = value;
+  const m = body.match(/^(臉(?:色)?[：:])\s*/);
+  if (m) {
+    prefix = "臉：";
+    body = body.slice(m[0].length);
+  }
+  const bits = body
+    .split(/[、，,]/)
+    .map((bit) => bit.trim())
+    .filter((bit) => bit && !bit.includes("子宮"));
+  if (!bits.length) return "";
+  return prefix + bits.join("、");
+}
+
 function withoutUterusStatement(text) {
   const value = String(text || "");
   if (showsFemaleOrgans() || !value.includes("子宮")) return value;
+  if (/[、，,]/.test(value) && !/[。；\n]/.test(value)) {
+    return stripUterusOrganBits(value);
+  }
   const kept = [];
   let buf = "";
   for (const ch of value) {
@@ -81,6 +101,7 @@ function withoutUterusStatement(text) {
     }
   }
   if (buf && !buf.includes("子宮")) kept.push(buf);
+  else if (buf && /[、，,]/.test(buf)) kept.push(stripUterusOrganBits(buf));
   return kept.join("").trim();
 }
 
@@ -1771,11 +1792,18 @@ function normalizeFaceOrganBrief(text) {
 }
 
 function attachFaceOrganBriefWhenEmpty(core, briefSrc) {
-  const cleaned = stripSummaryTipParens(String(core || "").trim()) || "未見明顯偏色";
+  let cleaned = stripSummaryTipParens(String(core || "").trim()) || "未見明顯偏色";
+  cleaned = cleaned.replace(/^臉[色]?[：:]\s*/, "").trim() || "未見明顯偏色";
+  if (cleaned.includes("臉色簡結") || cleaned.startsWith("未見明顯偏色")) {
+    const unwrapped = normalizeFaceOrganBrief(cleaned);
+    if (unwrapped) return unwrapped;
+    if (cleaned !== "未見明顯偏色" && !cleaned.includes("臉色簡結")) return cleaned;
+    cleaned = "未見明顯偏色";
+  }
   if (cleaned !== "未見明顯偏色") return cleaned;
   const brief = normalizeFaceOrganBrief(briefSrc || "");
   if (!brief) return cleaned;
-  return `未見明顯偏色；臉色簡結：${brief}`;
+  return brief;
 }
 
 /** Short face conclusions: prefer organ summary (肺實熱、腸胃實熱…) over bias / gate jargon. */
@@ -1786,7 +1814,9 @@ function faceFinalConclusions(result) {
     (result && result.complexion) ||
     {};
   const dm = ((result && result.organ_health) || {}).day_modalities || {};
-  const organBrief = normalizeFaceOrganBrief(complexion.organ_brief || "");
+  const organBrief = normalizeFaceOrganBrief(
+    complexion.organ_brief || complexion.organ_summary || complexion.interpretation || ""
+  );
   const candidates = [
     complexion.organ_summary,
     complexion.interpretation,

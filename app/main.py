@@ -21,7 +21,7 @@ from slowapi.util import get_remote_address
 
 from .advice import build_advice, enrich_stored_advice
 from .affiliate import router as affiliate_router
-from .analysis import analyze_session
+from .analysis import analyze_session, rewrite_face_statement_payload
 from .config import COOKIE_NAME, ROOT, SECRET_KEY
 from .db import connect, init_schema
 from .deviation import fetch_latest_same_day_mst, record_deviation
@@ -2297,6 +2297,9 @@ async def analyze(
             record_deviation(user_id, profile, result, symptoms or "", discomfort or "")
         except Exception:
             logger.exception("檢測差異沒有寫入 deviation.xls")
+    rewrite_face_statement_payload(result)
+    if (profile or {}).get("gender") != "female":
+        omit_uterus_judgment(result)
     return result
 
 
@@ -2399,6 +2402,7 @@ def records(request: Request):
                     dm_row["stool"] = stool_dm
                     oh["day_modalities"] = dm_row
             row["organ_health"] = oh
+        rewrite_face_statement_payload(row)
         if not female:
             omit_uterus_judgment(row)
         enrich_stored_advice(
@@ -2415,6 +2419,10 @@ def records(request: Request):
         if mst_value is not None:
             row["mst"] = mst_value
     today_judgment = build_today_judgment_from_records(rows, user_id=user_id)
+    if isinstance(today_judgment, dict):
+        rewrite_face_statement_payload(today_judgment)
+        if not female:
+            omit_uterus_judgment(today_judgment)
     return {
         "user_id": user_id,
         "records": rows,
