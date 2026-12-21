@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Health-ing</title>
-  <link rel="stylesheet" href="/static/styles.css?v=affiliate-disclosure2-camnote1-oily2" />
+  <link rel="stylesheet" href="/static/styles.css?v=affiliate-disclosure2-camnote1-oily2-eyebox1" />
   <!-- Inline lock so stale CSS caches cannot show designer-only teaching UI. -->
   <style>
     #circle-result { display: none !important; }
@@ -150,9 +150,10 @@
                 <ellipse cx="50" cy="50" rx="8.5" ry="7.5"/>
               </g>
             </defs>
-            <!-- Cell 4 center (50,150) and cell 6 center (250,150). -->
-            <use href="#face-eye-guide" transform="translate(0 100)"/>
-            <use href="#face-eye-guide" transform="translate(300 100) scale(-1 1)"/>
+            <!-- Eye path spans ~15–85 (width 70). Shift each frame toward center by 1/6 of that width. -->
+            <!-- Left cell-4 / right cell-6 pupils were (50,150)/(250,150); after shift ≈ (61.67,150)/(238.33,150). -->
+            <use href="#face-eye-guide" transform="translate(11.6667 100)"/>
+            <use href="#face-eye-guide" transform="translate(288.3333 100) scale(-1 1)"/>
             <!-- Nose mark center half a cell above cell 8 midline (150,200). Path y is 6–88.90; local mid 47.45. -->
             <g transform="translate(100 152.55)" fill="none" stroke="#ffcc00" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
               <path d="M50 6C46 24 44 42 42 56C40 68 36 74 28 78C22 81 20 86 26 88C34 91 44 86 50 80C56 86 66 91 74 88C80 86 78 81 72 78C64 74 60 68 58 56C56 42 54 24 50 6Z"/>
@@ -454,7 +455,7 @@
   </dialog>
 
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
-  <script src="/static/common.js?v=affiliate-disclosure2-camnote1-oily1-candian1"></script>
-  <script src="/static/app.js?v=designer-gates5-nogrid1-camnote1-oily2-candian1"></script>
+  <script src="/static/common.js?v=affiliate-disclosure2-camnote1-oily1-candian1-eyebox1"></script>
+  <script src="/static/app.js?v=designer-gates5-nogrid1-camnote1-oily2-candian1-eyebox1"></script>
 </body>
 </html>
