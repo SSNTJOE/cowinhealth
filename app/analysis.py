@@ -941,24 +941,103 @@ def _normalize_face_organ_brief(text: str) -> str:
             "陽虛",
             "血虛",
             "寒凝",
+            "子宮",
         )
     )
     return brief if organish else ""
 
 
 def attach_face_organ_brief_when_empty(core: str, brief_src: str | None) -> str:
-    """If summary is only 未見明顯偏色, still attach a short face organ brief when present.
+    """If summary is only 未見明顯偏色, show the face organ list when present.
 
     HIRE-77 keeps primary 雷同 organ claims elsewhere; this only fills the empty-bias case
-    so 今日檢測總結 is not left without organ meaning.
+    so 今日檢測總結 is not left without organ meaning. The user-facing line is the organ
+    list itself (子宮實寒、胃實熱…), not 「未見明顯偏色；臉色簡結：…」.
     """
     cleaned = strip_summary_tip_parens(str(core or "").strip()) or "未見明顯偏色"
+    if cleaned.startswith("臉：") or cleaned.startswith("臉色："):
+        cleaned = re.sub(r"^臉(?:色)?[：:]\s*", "", cleaned).strip() or "未見明顯偏色"
+    # Unwrap a previously stored empty-bias + brief line.
+    if "臉色簡結" in cleaned or cleaned.startswith("未見明顯偏色"):
+        unwrapped = _normalize_face_organ_brief(cleaned)
+        if unwrapped:
+            return unwrapped
+        if cleaned != "未見明顯偏色" and "臉色簡結" not in cleaned:
+            return cleaned
+        cleaned = "未見明顯偏色"
     if cleaned != "未見明顯偏色":
         return cleaned
     brief = _normalize_face_organ_brief(brief_src or "")
     if not brief:
         return cleaned
-    return f"未見明顯偏色；臉色簡結：{brief}"
+    return brief
+
+
+def public_face_statement(text: str) -> str:
+    """Rewrite stored empty-bias face summaries to the organ list for web and App."""
+    raw = str(text or "").strip()
+    if not raw:
+        return raw
+    prefix = ""
+    body = raw
+    if body.startswith("臉：") or body.startswith("臉色："):
+        prefix = "臉："
+        body = re.sub(r"^臉(?:色)?[：:]\s*", "", body).strip()
+    rewritten = attach_face_organ_brief_when_empty(body, body)
+    if prefix:
+        return f"{prefix}{rewritten}" if rewritten else raw
+    return rewritten or raw
+
+
+def rewrite_face_statement_payload(payload: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Normalize face statement fields on an API payload without touching grid-cell detail."""
+    if not isinstance(payload, dict):
+        return payload
+    grid = payload.get("face_grid")
+    if isinstance(grid, dict):
+        complexion = grid.get("complexion")
+        if isinstance(complexion, dict):
+            complexion = dict(complexion)
+            for key in ("organ_summary", "interpretation"):
+                if complexion.get(key):
+                    complexion[key] = public_face_statement(str(complexion.get(key) or ""))
+            if not str(complexion.get("organ_brief") or "").strip():
+                seeded = _normalize_face_organ_brief(
+                    str(complexion.get("organ_summary") or complexion.get("interpretation") or "")
+                )
+                if seeded:
+                    complexion["organ_brief"] = seeded
+            grid = dict(grid)
+            grid["complexion"] = complexion
+            payload["face_grid"] = grid
+    complexion_top = payload.get("complexion")
+    if isinstance(complexion_top, dict):
+        complexion_top = dict(complexion_top)
+        for key in ("organ_summary", "interpretation"):
+            if complexion_top.get(key):
+                complexion_top[key] = public_face_statement(str(complexion_top.get(key) or ""))
+        payload["complexion"] = complexion_top
+    health = payload.get("organ_health")
+    if isinstance(health, dict):
+        health = dict(health)
+        dm = health.get("day_modalities")
+        if isinstance(dm, dict) and isinstance(dm.get("face"), dict):
+            dm = dict(dm)
+            face = dict(dm["face"])
+            if face.get("color_label"):
+                face["color_label"] = public_face_statement(str(face.get("color_label") or ""))
+            dm["face"] = face
+            health["day_modalities"] = dm
+            payload["organ_health"] = health
+    findings = payload.get("findings")
+    if isinstance(findings, list):
+        payload["findings"] = [
+            public_face_statement(str(item))
+            if str(item).startswith("臉：") or str(item).startswith("臉色：")
+            else item
+            for item in findings
+        ]
+    return payload
 
 
 def build_cross_checked_face_summary(
@@ -973,8 +1052,8 @@ def build_cross_checked_face_summary(
 ) -> str:
     """Face summary line; organ (五臟六腑) bits only when face×tongue 雷同.
 
-    When the filtered core is only 未見明顯偏色, still attach a short face organ
-    brief (臉色簡結) when available — tip tags stay stripped.
+    When the filtered core is only 未見明顯偏色, still state the face organ
+    list when available — tip tags stay stripped.
     """
     base = str(base_summary or "").strip()
     if base.startswith("臉：") or base.startswith("臉色："):
@@ -1038,7 +1117,7 @@ def build_cross_checked_face_summary(
     if not core or core in _FACE_EMPTY_MEANINGS:
         core = "未見明顯偏色"
     core = strip_summary_tip_parens(core) or "未見明顯偏色"
-    # Empty-bias case: keep HIRE-77 primary filter, but still state face organ brief.
+    # Empty-bias case: keep HIRE-77 primary filter, but still state the face organ list.
     core = attach_face_organ_brief_when_empty(core, brief_src)
 
     if not has_tongue:

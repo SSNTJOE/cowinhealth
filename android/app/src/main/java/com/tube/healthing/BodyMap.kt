@@ -709,7 +709,10 @@ fun photoJudgmentLines(
     fun push(raw: String) {
         var line = stripSummaryTipParens(raw.trim())
         if (line.isBlank()) return
-        if (!female && line.contains("子宮")) return
+        if (!female && line.contains("子宮")) {
+            line = stripUterusOrganBits(line)
+            if (line.isBlank() || line == "臉：" || line == "臉色：") return
+        }
         line = rewriteOilyShineFinding(line) ?: return
         if (line.isBlank() || !seen.add(line)) return
         if (line.contains("分析失敗") || line.contains("尚無色調判斷") ||
@@ -930,15 +933,48 @@ fun normalizeFaceOrganBrief(text: String): String {
 }
 
 /**
- * When summary is only 未見明顯偏色, still attach short face organ brief when available.
+ * When summary is only 未見明顯偏色, show the face organ list when available.
  * Tip tags stay stripped; primary 雷同 organ claims remain server-side.
  */
 fun attachFaceOrganBriefWhenEmpty(core: String, briefSrc: String?): String {
-    val cleaned = stripSummaryTipParens(core.trim()).ifBlank { "未見明顯偏色" }
+    var cleaned = stripSummaryTipParens(core.trim()).ifBlank { "未見明顯偏色" }
+    cleaned = cleaned.removePrefix("臉色：").removePrefix("臉：").trim().ifBlank { "未見明顯偏色" }
+    if (cleaned.contains("臉色簡結") || cleaned.startsWith("未見明顯偏色")) {
+        val unwrapped = normalizeFaceOrganBrief(cleaned)
+        if (unwrapped.isNotBlank()) return unwrapped
+        if (cleaned != "未見明顯偏色" && !cleaned.contains("臉色簡結")) return cleaned
+        cleaned = "未見明顯偏色"
+    }
     if (cleaned != "未見明顯偏色") return cleaned
     val brief = normalizeFaceOrganBrief(briefSrc.orEmpty())
     if (brief.isBlank()) return cleaned
-    return "未見明顯偏色；臉色簡結：$brief"
+    return brief
+}
+
+/** Drop 子宮 bits from a顿号-separated face organ list; keep the other organs. */
+fun stripUterusOrganBits(text: String): String {
+    var prefix = ""
+    var body = text.trim()
+    if (body.startsWith("臉：") || body.startsWith("臉色：")) {
+        prefix = "臉："
+        body = body.substringAfter("：").trim()
+    }
+    val bits = body.split('、', '，', ',')
+        .map { it.trim() }
+        .filter { it.isNotBlank() && !it.contains("子宮") }
+    if (bits.isEmpty()) return ""
+    return prefix + bits.joinToString("、")
+}
+
+/** Short empty-bias face summary, including older 「未見明顯偏色；臉色簡結：…」 lines. */
+fun isShortFaceSummaryConclusion(text: String): Boolean {
+    var s = text.trim()
+    if (s.startsWith("臉：") || s.startsWith("臉色：")) {
+        s = s.removePrefix("臉色：").removePrefix("臉：").trim()
+    }
+    if (s.isBlank() || isGridCellFinding(s) || isFaceGateJargon(s)) return false
+    return (s == "未見明顯偏色" || s == "未見全臉色偏" || s.startsWith("未見明顯偏色")) &&
+        s.length <= 80
 }
 
 private fun faceOrganBriefFromGrid(json: JSONObject): String {
@@ -998,7 +1034,8 @@ private fun faceSummaryLabel(json: JSONObject): String {
         .map { it.trim() }
         .filter { it.isNotBlank() }
         .filter { !isFaceGateJargon(it) }
-        .filter { !isFaceOrTongueColorDetail(it) }
+        // Keep short empty-bias summaries; they are the face conclusion, not cell detail.
+        .filter { !isFaceOrTongueColorDetail(it) || isShortFaceSummaryConclusion(it) }
         .filter { it != "基本色" && it != "色差基準" && it != "臉色基準" }
     // Never fall back to grid-cell / teaching prose as the short face line.
     val hit = candidates.firstOrNull { candidate ->
@@ -1010,7 +1047,9 @@ private fun faceSummaryLabel(json: JSONObject): String {
             candidate.length <= 64
     } ?: candidates.firstOrNull()
     return when {
-        hit.isNullOrBlank() -> ""
+        hit.isNullOrBlank() -> attachFaceOrganBriefWhenEmpty("", organBrief)
+            .takeIf { it.isNotBlank() && it != "未見明顯偏色" }
+            .orEmpty()
         hit == "臉色已測" || hit == "已測" -> "已測"
         else -> {
             val cleaned = stripSummaryTipParens(
