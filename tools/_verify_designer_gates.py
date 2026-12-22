@@ -143,10 +143,9 @@ def assert_app() -> None:
             fail(f"{vid} must start visibility=gone")
     if "assertDesignerGates" not in gradle:
         fail("build.gradle.kts missing assertDesignerGates")
-    if 'versionName = "1.19"' not in gradle and "versionName = \"1.19\"" not in gradle:
-        # allow either quoting style
-        if "1.19" not in gradle:
-            fail("APK version should be 1.19 after harden")
+    m_ver = re.search(r'versionName\s*=\s*"(\d+)\.(\d+)"', gradle)
+    if not m_ver or (int(m_ver.group(1)), int(m_ver.group(2))) < (1, 20):
+        fail("APK version should be 1.20+ after today-panel isolation (designer harden was 1.19)")
     ok("App DesignerAccess + MainActivity + layout + gradle assert")
 
 
