@@ -374,6 +374,7 @@ async function loadMe() {
     if (detail) detail.textContent = formatApiError(err);
   }
   // Camera opens only on shoot buttons (拍臉/舌/大便/尿尿), then closes after capture.
+  // applyFeelingFields replaces when user_id differs from feelingOwnerUserId (login/logout clear).
   await loadRecords();
   await loadBackupStatus();
   try {
@@ -3490,88 +3491,137 @@ function sameDayFeelingFromRecords(data) {
   return { symptoms, discomfort };
 }
 
-/** Prefill empty feeling fields from same-day saved values; never wipe typed text. */
-function prefillFeelingFields(data) {
-  const feeling = sameDayFeelingFromRecords(data);
-  const symEl = document.getElementById("symptoms");
-  const disEl = document.getElementById("discomfort");
-  if (symEl && feeling.symptoms && !String(symEl.value || "").trim()) {
-    symEl.value = feeling.symptoms;
-  }
-  if (disEl && feeling.discomfort && !String(disEl.value || "").trim()) {
-    disEl.value = feeling.discomfort;
-  }
+/** Auth owner of the feeling textareas (health_records.user_id). */
+let feelingOwnerUserId = null;
+
+/** Drop prior account's 今日感覺／不舒服 before login/logout. */
+function clearFeelingFields() {
+  ["symptoms", "discomfort", "dialog-symptoms", "dialog-discomfort"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.value = "";
+  });
+  feelingOwnerUserId = null;
 }
 
-async function loadRecords(opts = {}) {
-  const data = await api("/api/records");
+/** Reset in-memory day lines (face/tongue/stool/urine/pulse). */
+function resetDayLines() {
+  lastDayLines.face = "";
+  lastDayLines.tongue = "";
+  lastDayLines.stool = "";
+  lastDayLines.urine = "";
+  lastDayLines.pulse = "";
+}
+
+/**
+ * Blank today’s detection surfaces (not trend / history table).
+ * Feeling textareas are separate — use clearFeelingFields / clearAccountDayUi.
+ */
+function clearTodayPanel() {
+  resetDayLines();
+  renderCircleResultPanel();
+  lastResult = null;
+  lastFaceGrid = null;
+  lastTongueGrid = null;
+  lastFacePreviewUrl = null;
+  lastTonguePreviewUrl = null;
+  const findings = document.getElementById("findings");
+  if (findings) findings.innerHTML = "";
+  const detailList = document.getElementById("findings-detail");
+  if (detailList) detailList.innerHTML = "";
+  const detailFold = document.getElementById("findings-detail-fold");
+  if (detailFold) detailFold.classList.add("hidden");
+  const colorLabel = document.getElementById("color-label");
+  if (colorLabel) colorLabel.textContent = "";
+  const colorHex = document.getElementById("color-hex");
+  if (colorHex) colorHex.textContent = "";
+  const chip = document.getElementById("color-chip");
+  if (chip) chip.style.background = "";
+  const disclaimer = document.getElementById("disclaimer");
+  if (disclaimer) disclaimer.textContent = "";
+  const scores = document.getElementById("scores");
+  if (scores) scores.innerHTML = "";
+  const pins = document.getElementById("organ-pins");
+  if (pins) pins.innerHTML = "";
+  const labelHost = document.getElementById("organ-side-labels");
+  if (labelHost) labelHost.innerHTML = "";
+  const svg = document.getElementById("organ-leaders");
+  if (svg) while (svg.firstChild) svg.removeChild(svg.firstChild);
+  renderFaceGrid(null, null);
+  renderTongueGrid(null, null);
+  const dietLinks = document.getElementById("diet-links") || document.getElementById("links");
+  if (dietLinks) dietLinks.innerHTML = "";
+  const acuLinks = document.getElementById("acupoint-links");
+  if (acuLinks && acuLinks !== dietLinks) acuLinks.innerHTML = "";
+  const adviceEl = document.getElementById("advice");
+  if (adviceEl) {
+    adviceEl.textContent = "";
+    adviceEl.classList.add("hidden");
+    adviceEl.setAttribute("hidden", "");
+  }
+  if (typeof renderDietSafeRecipes === "function") renderDietSafeRecipes([]);
+}
+
+/** Full account-switch wipe: feeling + today detection UI. */
+function clearAccountDayUi() {
+  clearFeelingFields();
+  clearTodayPanel();
+}
+
+/** Same-calendar-day health_records row for today panels; null if none. */
+function sameDayRecordFromRecords(data) {
+  if (data && data.today_record && typeof data.today_record === "object") {
+    return data.today_record;
+  }
+  const rows = (data && data.records) || [];
+  if (!rows.length) return null;
+  // records ordered newest-first; if [0] is not today, no same-day row exists.
+  if (isSameLocalDay(rows[0].record_date)) return rows[0];
+  return null;
+}
+
+/**
+ * Apply same-day feeling from /api/records.
+ * Soft: only fill empty fields (same session, never wipe typed text).
+ * Replace: account switch / first bind for this user_id — set from DB (blank if none).
+ */
+function applyFeelingFields(data, { replace = false } = {}) {
+  const feeling = sameDayFeelingFromRecords(data);
+  const owner = data && data.user_id ? String(data.user_id) : "";
+  const mustReplace = replace || (owner && owner !== feelingOwnerUserId);
+  const symEl = document.getElementById("symptoms");
+  const disEl = document.getElementById("discomfort");
+  if (symEl) {
+    if (mustReplace) {
+      symEl.value = feeling.symptoms || "";
+    } else if (feeling.symptoms && !String(symEl.value || "").trim()) {
+      symEl.value = feeling.symptoms;
+    }
+  }
+  if (disEl) {
+    if (mustReplace) {
+      disEl.value = feeling.discomfort || "";
+    } else if (feeling.discomfort && !String(disEl.value || "").trim()) {
+      disEl.value = feeling.discomfort;
+    }
+  }
+  if (owner) feelingOwnerUserId = owner;
+}
+
+/** @deprecated name kept for callers; soft prefill only. */
+function prefillFeelingFields(data) {
+  applyFeelingFields(data, { replace: false });
+}
+
+function renderRecordsHistoryTable(records) {
   const box = document.getElementById("records");
-  renderTrend(data.trend);
-  prefillFeelingFields(data);
-  if (!data.records.length) {
+  if (!box) return;
+  if (!records.length) {
     box.textContent = "尚無紀錄";
-    renderComplexionHistory([]);
     return;
   }
-  const latest = data.records[0];
-  const feeling = sameDayFeelingFromRecords(data);
-  const oh = latest.organ_health || {};
-  const su = oh.stool_urine || {};
-  const dmFindings = findingsFromDayModalities(oh);
-  const circleFindings = Array.isArray(su.findings) ? su.findings.slice() : [];
-  const textBits = [
-    feeling.symptoms || latest.symptoms,
-    feeling.discomfort || latest.discomfort,
-  ].filter(Boolean);
-  // Keep today's modality findings; do not replace them with only symptoms.
-  const mergedFindings = (dmFindings.length ? dmFindings : circleFindings).concat(textBits);
-  const findings = opts.preserveFindings ? undefined : mergedFindings;
-  if (!opts.skipResult) {
-    const payload = {
-      scores: latest,
-      patterns: latest,
-      overlays: latest.overlays || {},
-      pattern_scores: latest.pattern_scores,
-      organ_health: latest.organ_health,
-      stool: su.stool || null,
-      urine: su.urine || null,
-      findings: findings || textBits,
-      diet_advice: latest.diet_advice,
-      diet_url: latest.diet_url,
-      diet_video_url: latest.diet_video_url,
-      diet_query: latest.diet_query,
-      diet_video_query: latest.diet_video_query,
-      acupoint_url: latest.acupoint_url,
-      acupoint_video_url: latest.acupoint_video_url,
-      acupoint_query: latest.acupoint_query,
-      acupoint_video_query: latest.acupoint_video_query,
-      color_label: latest.color_label
-        || [latest.face_color, latest.lip_color, latest.tongue_body_color, latest.tongue_coat_color].filter(Boolean).join("／"),
-      face_grid: latest.face_grid,
-      tongue_grid: latest.tongue_grid,
-      complexion: (latest.face_grid && latest.face_grid.complexion) || {
-        bias: latest.complexion_label,
-        hex: latest.complexion_hex,
-      },
-      disclaimer: (typeof uiText === "function"
-        ? uiText("dayCumulativeDisclaimer")
-        : "以下為今日累積檢測（同一天內換拍只更新該項）。教學示範，非診斷。"),
-    };
-    renderResult(payload);
-  } else {
-    // Live shot just rendered — refresh persistent day panel from DB merge.
-    updateCircleLinesFromResult({
-      organ_health: latest.organ_health,
-      stool: su.stool || null,
-      urine: su.urine || null,
-      findings: mergedFindings,
-    });
-    renderCircleResultPanel();
-  }
-  renderComplexionHistory(data.records);
   const shownOrgans = visibleOrgans();
   const head = ["日期", "狀況", ...shownOrgans.map((o) => o.name), "食療"].map((h) => `<th>${h}</th>`).join("");
-  const rows = data.records
+  const rows = records
     .map((r) => {
       const date = (r.record_date || "").toString().replace("T", " ").slice(0, 19);
       const cells = shownOrgans.map((o) => {
@@ -3588,6 +3638,83 @@ async function loadRecords(opts = {}) {
     })
     .join("");
   box.innerHTML = `<table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table>`;
+}
+
+async function loadRecords(opts = {}) {
+  const data = await api("/api/records");
+  const records = data.records || [];
+  // Trend + history table: all past rows OK.
+  renderTrend(data.trend);
+  applyFeelingFields(data, { replace: Boolean(opts.replaceFeeling) });
+  const today = sameDayRecordFromRecords(data);
+  if (!records.length) {
+    renderComplexionHistory([]);
+    renderRecordsHistoryTable([]);
+    if (!opts.skipResult) clearTodayPanel();
+    return;
+  }
+  renderComplexionHistory(records);
+  renderRecordsHistoryTable(records);
+  // Today panel: same-calendar-day row only — never records[0] if it is yesterday.
+  if (!today) {
+    if (!opts.skipResult) clearTodayPanel();
+    return;
+  }
+  const feeling = sameDayFeelingFromRecords(data);
+  const oh = today.organ_health || {};
+  const su = oh.stool_urine || {};
+  const dmFindings = findingsFromDayModalities(oh);
+  const circleFindings = Array.isArray(su.findings) ? su.findings.slice() : [];
+  const textBits = [
+    feeling.symptoms || today.symptoms,
+    feeling.discomfort || today.discomfort,
+  ].filter(Boolean);
+  // Keep today's modality findings; do not replace them with only symptoms.
+  const mergedFindings = (dmFindings.length ? dmFindings : circleFindings).concat(textBits);
+  const findings = opts.preserveFindings ? undefined : mergedFindings;
+  if (!opts.skipResult) {
+    resetDayLines();
+    const payload = {
+      scores: today,
+      patterns: today,
+      overlays: today.overlays || {},
+      pattern_scores: today.pattern_scores,
+      organ_health: today.organ_health,
+      stool: su.stool || null,
+      urine: su.urine || null,
+      findings: findings || textBits,
+      diet_advice: today.diet_advice,
+      diet_url: today.diet_url,
+      diet_video_url: today.diet_video_url,
+      diet_query: today.diet_query,
+      diet_video_query: today.diet_video_query,
+      acupoint_url: today.acupoint_url,
+      acupoint_video_url: today.acupoint_video_url,
+      acupoint_query: today.acupoint_query,
+      acupoint_video_query: today.acupoint_video_query,
+      color_label: today.color_label
+        || [today.face_color, today.lip_color, today.tongue_body_color, today.tongue_coat_color].filter(Boolean).join("／"),
+      face_grid: today.face_grid,
+      tongue_grid: today.tongue_grid,
+      complexion: (today.face_grid && today.face_grid.complexion) || {
+        bias: today.complexion_label,
+        hex: today.complexion_hex,
+      },
+      disclaimer: (typeof uiText === "function"
+        ? uiText("dayCumulativeDisclaimer")
+        : "以下為今日累積檢測（同一天內換拍只更新該項）。教學示範，非診斷。"),
+    };
+    renderResult(payload);
+  } else {
+    // Live shot just rendered — refresh persistent day panel from today's DB merge.
+    updateCircleLinesFromResult({
+      organ_health: today.organ_health,
+      stool: su.stool || null,
+      urine: su.urine || null,
+      findings: mergedFindings,
+    });
+    renderCircleResultPanel();
+  }
 }
 
 async function initMealCalendar() {
@@ -4553,6 +4680,8 @@ document.getElementById("auth-form").addEventListener("submit", async (e) => {
     // Gate email immediately (login payload has no email); /api/me refreshes next.
     window.__healthingUser = Object.assign({}, window.__healthingUser || {}, { email: loginEmail });
     applyDesignerDetailFolds();
+    // Drop prior account feeling + today detection UI before rebind.
+    clearAccountDayUi();
     try {
       await api("/api/profile", {
         method: "POST",
@@ -4576,6 +4705,7 @@ document.getElementById("logout-btn").addEventListener("click", async () => {
   await api("/api/logout", { method: "POST" });
   sessionStorage.removeItem("daily-asked");
   window.__healthingUser = {};
+  clearAccountDayUi();
   applyDesignerDetailFolds();
   await loadMe();
 });

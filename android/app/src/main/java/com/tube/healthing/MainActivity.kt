@@ -84,6 +84,8 @@ class MainActivity : AppCompatActivity() {
 
     /** Normalized email from last successful login/register (prefs-backed). */
     private var loggedInEmail: String = ""
+    /** health_records.user_id that currently owns the feeling EditTexts. */
+    @Volatile private var feelingOwnerUserId: String? = null
     private val langCodes = listOf("zh", "en", "ja", "ko")
     private val organPatterns = listOf(
         "heart_pattern" to "心",
@@ -723,6 +725,8 @@ class MainActivity : AppCompatActivity() {
             )
             if (serverEmail.isNotBlank()) rememberLoggedInEmail(serverEmail)
             runOnUiThread {
+                // Drop prior account feeling + today detection before rebind.
+                clearAccountDayUi()
                 applyFlagOptions(flags)
                 refreshDesignerOnlyUi()
                 applyUser(me.optJSONObject("user"), flags)
@@ -771,6 +775,7 @@ class MainActivity : AppCompatActivity() {
             )
             if (serverEmail.isNotBlank()) rememberLoggedInEmail(serverEmail)
             runOnUiThread {
+                clearAccountDayUi()
                 applyFlagOptions(flags)
                 refreshDesignerOnlyUi()
                 applyUser(
@@ -781,6 +786,7 @@ class MainActivity : AppCompatActivity() {
                 refreshRecipeChoices(keepSelection = false)
             }
             refreshTrend()
+            loadLatestAdvice()
             refreshMealCalendar()
             requestSyncSteps()
             refreshCaptcha()
@@ -872,6 +878,52 @@ class MainActivity : AppCompatActivity() {
     private fun clearLoggedInEmail() {
         loggedInEmail = ""
         prefs.edit().remove(DesignerAccess.PREF_LOGGED_IN_EMAIL).apply()
+    }
+
+    /** Clear 今日感覺／不舒服 UI owned by a prior account (App has no logout button). */
+    private fun clearFeelingFields() {
+        binding.symptoms.setText("")
+        binding.discomfort.setText("")
+        feelingOwnerUserId = null
+    }
+
+    /**
+     * Blank today’s detection surfaces (face/tongue/stool/urine/organ/summary).
+     * Does not touch trend charts. Feeling fields use [clearFeelingFields].
+     */
+    private fun clearTodaySurfaces() {
+        setCirclePanelText("")
+        faceDetailZh = ""
+        tongueDetailZh = ""
+        faceDetailExpanded = false
+        tongueDetailExpanded = false
+        applyFaceTongueDetailVisibility()
+        lastSessionJson = null
+        judgmentReady = false
+        lastScoresJson = ""
+        lastPatternsJson = ""
+        binding.organScores.removeAllViews()
+        binding.sessionSummary.text = t("sessionSummaryIdle")
+        applyBodyOverlays(
+            binding.bodyMap,
+            binding.bodyImage,
+            null,
+            JSONObject(),
+            female,
+            api::mediaUrl,
+            http,
+            JSONObject(),
+            currentLang(),
+        )
+        binding.result.text = ""
+        binding.dietLink.text = ""
+        binding.acupointLink.text = ""
+    }
+
+    /** Full account-switch wipe: feeling + today detection UI. */
+    private fun clearAccountDayUi() {
+        clearFeelingFields()
+        clearTodaySurfaces()
     }
 
     /** Logged-in designer account (email after auth only — never DEBUG alone). */
@@ -1481,11 +1533,9 @@ class MainActivity : AppCompatActivity() {
             ).joinToString("\n")
     }
 
-    /** Restore today's day panel from MySQL organ_health (same as web). */
+    /** Restore today's day panel from MySQL organ_health (same as web). Blank clears. */
     private fun hydrateCircleResult(json: JSONObject) {
-        val text = dayPanelText(json)
-        if (text.isBlank()) return
-        setCirclePanelText(text)
+        setCirclePanelText(dayPanelText(json))
     }
 
     /**
@@ -3724,29 +3774,53 @@ class MainActivity : AppCompatActivity() {
         try {
             rememberServer()
             val data = api.records()
-            val records = data.optJSONArray("records") ?: return
-            if (records.length() == 0) return
-            val latest = records.getJSONObject(0)
             val feeling = sameDayFeelingFromRecords(data)
+            val ownerId = data.optString("user_id", "").trim()
+            val mustReplace = ownerId.isNotBlank() && ownerId != feelingOwnerUserId
+            // Same-calendar-day row only — never records[0] if it is yesterday.
+            val today = sameDayRecordFromRecords(data)
             runOnUiThread {
-                // Prefill empty 今日感覺／不舒服 from same-day saved values (web parity).
-                if (binding.symptoms.text.isNullOrBlank() && feeling.first.isNotBlank()) {
+                // Account switch / first bind: replace from this user's today_feeling (blank if none).
+                // Same session: only fill empty fields so typed text is not wiped.
+                if (mustReplace) {
                     binding.symptoms.setText(feeling.first)
-                }
-                if (binding.discomfort.text.isNullOrBlank() && feeling.second.isNotBlank()) {
                     binding.discomfort.setText(feeling.second)
+                    feelingOwnerUserId = ownerId
+                } else {
+                    if (binding.symptoms.text.isNullOrBlank() && feeling.first.isNotBlank()) {
+                        binding.symptoms.setText(feeling.first)
+                    }
+                    if (binding.discomfort.text.isNullOrBlank() && feeling.second.isNotBlank()) {
+                        binding.discomfort.setText(feeling.second)
+                    }
                 }
-                hydrateCircleResult(latest)
-                bindAdvice(latest)
-                bindOrganSessionUi(latest)
+                if (today == null) {
+                    clearTodaySurfaces()
+                    return@runOnUiThread
+                }
+                hydrateCircleResult(today)
+                bindAdvice(today)
+                bindOrganSessionUi(today)
                 binding.bodyImage.post {
                     Thread {
-                        placeBodyOverlays(latest)
+                        placeBodyOverlays(today)
                     }.start()
                 }
             }
         } catch (_: Exception) {
         }
+    }
+
+    /** Prefer API today_record; else records[0] only when same calendar day. */
+    private fun sameDayRecordFromRecords(data: org.json.JSONObject): JSONObject? {
+        data.optJSONObject("today_record")?.let { return it }
+        val records = data.optJSONArray("records") ?: return null
+        if (records.length() == 0) return null
+        val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+            .format(java.util.Date())
+        val row = records.optJSONObject(0) ?: return null
+        val day = row.optString("record_date", "").replace('T', ' ').take(10)
+        return if (day == today) row else null
     }
 
     /** Prefer API today_feeling; else first non-empty same-day symptoms/discomfort. */
