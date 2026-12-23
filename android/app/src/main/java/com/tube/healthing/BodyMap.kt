@@ -608,12 +608,22 @@ fun buildSessionSummary(
     },
     organScoresHeading: String = "",
     lang: String = "zh",
+    /** Designer-only MST 1–10 line for 今日檢測總結 (normal users: silent/store only). */
+    showMst: Boolean = false,
 ): String {
     // organLabel / organScoresHeading kept for call-site compatibility; averages +
     // main patterns stay on the body map / trend (match website findings summary).
     val scores = json.optJSONObject("scores")
     val patterns = json.optJSONObject("patterns")
-    if (scores == null && patterns == null && json.optJSONArray("findings") == null) {
+    val hasTongue = tongueFinalConclusions(json).isNotEmpty()
+    val hasFace = faceFinalConclusions(json).isNotEmpty()
+    val hasStool = StoolUrineJudge.noteForKind(json, "stool") != null ||
+        StoolUrineJudge.findingLine(json, "stool") != null
+    val hasUrine = StoolUrineJudge.noteForKind(json, "urine") != null ||
+        StoolUrineJudge.findingLine(json, "urine") != null
+    if (scores == null && patterns == null && json.optJSONArray("findings") == null &&
+        !hasTongue && !hasFace && !hasStool && !hasUrine
+    ) {
         return headingIdle
     }
     fun L(text: String): String = TcmI18n.localize(text, lang)
@@ -633,8 +643,11 @@ fun buildSessionSummary(
     }
 
     // Separate short stool / urine lines: normal vs notes of concern.
+    // Same visibility for designer and normal accounts.
     for (kind in listOf("stool", "urine")) {
-        if (StoolUrineJudge.noteForKind(json, kind) != null) {
+        if (StoolUrineJudge.noteForKind(json, kind) != null ||
+            StoolUrineJudge.findingLine(json, kind) != null
+        ) {
             lines.add(StoolUrineJudge.briefStatus(json, kind))
         }
     }
@@ -649,6 +662,14 @@ fun buildSessionSummary(
         if (clean.isNotBlank()) lines.add(L(clean))
     }
 
+    // Designer-only MST row (camera MST still recorded for everyone in deviation storage).
+    if (showMst) {
+        val mst = json.optInt("mst", 0)
+        if (mst in 1..10) {
+            lines.add(L("MST：$mst"))
+        }
+    }
+
     // Do not show diet_advice prose (食療整理：建議參考：…教學參考非診斷。).
     // Diet/acupoint search links stay in MainActivity.bindAdvice.
 
@@ -660,6 +681,8 @@ fun buildSessionSummary(
             var text = stripSummaryTipParens(findings.optString(i).trim())
             if (text.isBlank()) continue
             if (!female && text.contains("子宮")) continue
+            text = rewriteOilyShineFinding(text) ?: continue
+            if (text.isBlank()) continue
             // Between 教學示範非診斷 and 臟腑分數趨勢: hide face/tongue color-judgment detail.
             if (isFaceOrTongueColorDetail(text)) continue
             // Stool / urine already emitted as brief conclusions above.
@@ -670,6 +693,97 @@ fun buildSessionSummary(
         }
     }
     return lines.joinToString("\n")
+}
+
+/**
+ * Photo judgment bullets matching website `#findings` (same wording and order).
+ * The App day box is not used for these completed statements.
+ */
+fun photoJudgmentLines(
+    json: JSONObject,
+    female: Boolean,
+    showMst: Boolean = false,
+): List<String> {
+    val out = mutableListOf<String>()
+    val seen = linkedSetOf<String>()
+    fun push(raw: String) {
+        var line = stripSummaryTipParens(raw.trim())
+        if (line.isBlank()) return
+        if (!female && line.contains("子宮")) {
+            line = stripUterusOrganBits(line)
+            if (line.isBlank() || line == "臉：" || line == "臉色：") return
+        }
+        line = rewriteOilyShineFinding(line) ?: return
+        if (line.isBlank() || !seen.add(line)) return
+        if (line.contains("分析失敗") || line.contains("尚無色調判斷") ||
+            line.contains("請先登入") || line.contains("請重拍")
+        ) {
+            return
+        }
+        out.add(line)
+    }
+    faceFinalConclusions(json).forEach(::push)
+    tongueFinalConclusions(json).forEach(::push)
+    val stoolBrief = StoolUrineJudge.briefCircleLine(json, "stool")
+    val urineBrief = StoolUrineJudge.briefCircleLine(json, "urine")
+    if (stoolBrief.isNotBlank()) push(stoolBrief)
+    if (urineBrief.isNotBlank()) push(urineBrief)
+
+    val findings = json.optJSONArray("findings")
+    if (findings != null) {
+        for (i in 0 until findings.length()) {
+            val s = findings.optString(i).trim()
+            if (s.isBlank()) continue
+            if (isLongTeachingDetailFinding(s)) continue
+            if ((s.startsWith("大便") || s.startsWith("尿尿")) &&
+                (stoolBrief.isNotBlank() || urineBrief.isNotBlank())
+            ) {
+                continue
+            }
+            push(s)
+        }
+    }
+    if (showMst) {
+        val mst = json.optInt("mst", 0)
+        if (mst in 1..10) push("MST：$mst")
+    }
+    return out
+}
+
+/** Same long-teaching split as website isLongTeachingDetailFinding. */
+fun isLongTeachingDetailFinding(text: String): Boolean {
+    val s = text.trim()
+    if (s.isBlank()) return false
+    if (isFaceOrTongueColorDetail(s)) return true
+    if (s.startsWith("大便色觀察")) return true
+    if (s.startsWith("大便") && (s.contains("臟腑聯想") || s.contains("飲食／藥物") || s.contains("混淆"))) {
+        return true
+    }
+    if (s.contains("火龍果") && (s.contains("染色") || s.contains("混淆"))) return true
+    if (s.contains("取景限制") || s.contains("泡沫時序限制") || s.contains("泡沫：面積比") ||
+        s.contains("GLCM") || s.contains("泡沫衰減")
+    ) {
+        return true
+    }
+    if (s.contains("Steatorrhea") || s.contains("帶油光教學") || s.contains("油光線索") ||
+        s.contains("大便外觀帶油光") || s.contains("浮水／水面線")
+    ) {
+        return true
+    }
+    if (s.contains("紅色確認") || s.contains("綠色確認") || s.contains("灰白確認") ||
+        s.contains("周圍水液") || s.contains("教育提醒") || s.contains("就醫參考")
+    ) {
+        return true
+    }
+    if (s == "教學示範，非診斷" || s == "教學示範，非中醫診斷") return true
+    if (s.contains("教學示範") && s.length > 48) {
+        if (Regex("""^(大便|尿尿)[：:]\s*(正常|需留意|無法對照)""").containsMatchIn(s) && s.length <= 56) {
+            return false
+        }
+        return true
+    }
+    if (Regex("""^(尿尿|大便)[：:]""").containsMatchIn(s) && s.length > 56) return true
+    return false
 }
 
 /**
@@ -717,6 +831,13 @@ fun stripColorMeasurementProse(text: String): String {
 }
 
 /**
+ * Face/tongue grid-cell teaching (第N格 / 第9、11格…).
+ * Designer-only detail; never on normal-user judgment summary.
+ */
+fun isGridCellFinding(text: String): Boolean =
+    Regex("""第\s*\d+(?:\s*[、，,]\s*\d+)*\s*格""").containsMatchIn(text)
+
+/**
  * Face / tongue color-judgment *statements* (cells, Lab, zones, teaching blobs).
  * Short conclusions are emitted separately via faceFinalConclusions / tongueFinalConclusions.
  */
@@ -727,7 +848,7 @@ fun isFaceOrTongueColorDetail(text: String): Boolean {
     ) {
         return true
     }
-    if (Regex("""第\d+格""").containsMatchIn(text)) return true
+    if (isGridCellFinding(text)) return true
     if (text.contains("ΔCr") || text.contains("ΔCb") || text.contains("L*") ||
         text.contains("a*") || text.contains("b*") || text.contains("YCrCb")
     ) {
@@ -812,15 +933,48 @@ fun normalizeFaceOrganBrief(text: String): String {
 }
 
 /**
- * When summary is only 未見明顯偏色, still attach short face organ brief when available.
+ * When summary is only 未見明顯偏色, show the face organ list when available.
  * Tip tags stay stripped; primary 雷同 organ claims remain server-side.
  */
 fun attachFaceOrganBriefWhenEmpty(core: String, briefSrc: String?): String {
-    val cleaned = stripSummaryTipParens(core.trim()).ifBlank { "未見明顯偏色" }
+    var cleaned = stripSummaryTipParens(core.trim()).ifBlank { "未見明顯偏色" }
+    cleaned = cleaned.removePrefix("臉色：").removePrefix("臉：").trim().ifBlank { "未見明顯偏色" }
+    if (cleaned.contains("臉色簡結") || cleaned.startsWith("未見明顯偏色")) {
+        val unwrapped = normalizeFaceOrganBrief(cleaned)
+        if (unwrapped.isNotBlank()) return unwrapped
+        if (cleaned != "未見明顯偏色" && !cleaned.contains("臉色簡結")) return cleaned
+        cleaned = "未見明顯偏色"
+    }
     if (cleaned != "未見明顯偏色") return cleaned
     val brief = normalizeFaceOrganBrief(briefSrc.orEmpty())
     if (brief.isBlank()) return cleaned
-    return "未見明顯偏色；臉色簡結：$brief"
+    return brief
+}
+
+/** Drop 子宮 bits from a顿号-separated face organ list; keep the other organs. */
+fun stripUterusOrganBits(text: String): String {
+    var prefix = ""
+    var body = text.trim()
+    if (body.startsWith("臉：") || body.startsWith("臉色：")) {
+        prefix = "臉："
+        body = body.substringAfter("：").trim()
+    }
+    val bits = body.split('、', '，', ',')
+        .map { it.trim() }
+        .filter { it.isNotBlank() && !it.contains("子宮") }
+    if (bits.isEmpty()) return ""
+    return prefix + bits.joinToString("、")
+}
+
+/** Short empty-bias face summary, including older 「未見明顯偏色；臉色簡結：…」 lines. */
+fun isShortFaceSummaryConclusion(text: String): Boolean {
+    var s = text.trim()
+    if (s.startsWith("臉：") || s.startsWith("臉色：")) {
+        s = s.removePrefix("臉色：").removePrefix("臉：").trim()
+    }
+    if (s.isBlank() || isGridCellFinding(s) || isFaceGateJargon(s)) return false
+    return (s == "未見明顯偏色" || s == "未見全臉色偏" || s.startsWith("未見明顯偏色")) &&
+        s.length <= 80
 }
 
 private fun faceOrganBriefFromGrid(json: JSONObject): String {
@@ -880,7 +1034,10 @@ private fun faceSummaryLabel(json: JSONObject): String {
         .map { it.trim() }
         .filter { it.isNotBlank() }
         .filter { !isFaceGateJargon(it) }
+        // Keep short empty-bias summaries; they are the face conclusion, not cell detail.
+        .filter { !isFaceOrTongueColorDetail(it) || isShortFaceSummaryConclusion(it) }
         .filter { it != "基本色" && it != "色差基準" && it != "臉色基準" }
+    // Never fall back to grid-cell / teaching prose as the short face line.
     val hit = candidates.firstOrNull { candidate ->
         candidate == "未見明顯偏色" ||
             candidate == "未見全臉色偏" ||
@@ -890,7 +1047,9 @@ private fun faceSummaryLabel(json: JSONObject): String {
             candidate.length <= 64
     } ?: candidates.firstOrNull()
     return when {
-        hit.isNullOrBlank() -> ""
+        hit.isNullOrBlank() -> attachFaceOrganBriefWhenEmpty("", organBrief)
+            .takeIf { it.isNotBlank() && it != "未見明顯偏色" }
+            .orEmpty()
         hit == "臉色已測" || hit == "已測" -> "已測"
         else -> {
             val cleaned = stripSummaryTipParens(
@@ -920,12 +1079,13 @@ fun faceFinalConclusions(json: JSONObject): List<String> {
 fun tongueFinalConclusions(json: JSONObject): List<String> {
     val out = mutableListOf<String>()
     val colors = json.optJSONObject("region_colors")
-    val body = stripSummaryTipParens(
-        stripColorMeasurementProse(colors?.optString("tongue_body_color").orEmpty())
-    )
-    val coat = stripSummaryTipParens(
-        stripColorMeasurementProse(colors?.optString("tongue_coat_color").orEmpty())
-    )
+    // Records API flattens colors onto the row; live /api/record nests region_colors.
+    val bodyRaw = colors?.optString("tongue_body_color").orEmpty()
+        .ifBlank { json.optString("tongue_body_color") }
+    val coatRaw = colors?.optString("tongue_coat_color").orEmpty()
+        .ifBlank { json.optString("tongue_coat_color") }
+    val body = stripSummaryTipParens(stripColorMeasurementProse(bodyRaw))
+    val coat = stripSummaryTipParens(stripColorMeasurementProse(coatRaw))
     if (body.isNotBlank()) out.add("舌質：$body")
     if (coat.isNotBlank()) out.add("舌苔：$coat")
     if (out.isNotEmpty()) return out
@@ -935,16 +1095,27 @@ fun tongueFinalConclusions(json: JSONObject): List<String> {
         ?: json.optJSONObject("day_modalities")
     val label = dm?.optJSONObject("tongue")?.optString("color_label")?.trim().orEmpty()
     if (label.isBlank() || isTongueRegionalFinding(label)) return out
-    if (label.contains("舌質") || label.contains("舌苔") || label.contains("→")) {
-        // Split composite "舌質…；苔…" into two lines when possible.
-        val parts = label.split("；", ";", "／").map { it.trim() }.filter { it.isNotBlank() }
+    if (label.contains("舌質") || label.contains("舌苔") || label.contains("→") || label.contains("苔")) {
+        // Prefer 「；」 splits so 「近淡紅舌／薄白苔」does not steal the coat half.
+        val parts = label.split("；", ";").map { it.trim() }.filter { it.isNotBlank() }
         if (parts.size >= 2) {
-            val bodyPart = stripColorMeasurementProse(parts.firstOrNull { it.contains("舌質") } ?: parts[0])
-            val coatPart = stripColorMeasurementProse(parts.firstOrNull { it.contains("苔") } ?: parts[1])
+            val bodyPart = stripColorMeasurementProse(
+                parts.firstOrNull { it.contains("舌質") || it.startsWith("舌") } ?: parts[0],
+            )
+            val coatPart = stripColorMeasurementProse(
+                parts.firstOrNull {
+                    it.contains("舌苔") || it.startsWith("苔") ||
+                        (it.contains("苔") && !it.contains("舌質"))
+                } ?: parts[1],
+            )
             out.add(if (bodyPart.startsWith("舌質")) bodyPart else "舌質：$bodyPart")
-            out.add(if (coatPart.startsWith("舌苔") || coatPart.startsWith("苔")) {
-                if (coatPart.startsWith("舌苔")) coatPart else "舌苔：$coatPart"
-            } else "舌苔：$coatPart")
+            out.add(
+                when {
+                    coatPart.startsWith("舌苔") -> coatPart
+                    coatPart.startsWith("苔") -> "舌苔：$coatPart"
+                    else -> "舌苔：$coatPart"
+                },
+            )
         } else {
             val short = stripColorMeasurementProse(label)
             out.add(if (short.startsWith("舌")) short else "舌：$short")

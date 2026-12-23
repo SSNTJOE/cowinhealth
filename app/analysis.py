@@ -158,8 +158,8 @@ def _short_organ_hit(text: str) -> str | None:
     s = re.sub(r"\([^)]*\)", "", s).strip()
     if not s or s in _FACE_EMPTY_MEANINGS or _is_face_gate_jargon(s):
         return None
-    # Drop cell/grid teaching leftovers.
-    if re.search(r"第\d+格|區塊|格下半|格上半", s):
+    # Drop cell/grid teaching leftovers (incl. multi-id 第9、11格).
+    if re.search(r"第\s*\d+(?:\s*[、，,]\s*\d+)*\s*格|區塊|格下半|格上半", s):
         return None
     if len(s) > 16:
         return None
@@ -941,24 +941,103 @@ def _normalize_face_organ_brief(text: str) -> str:
             "陽虛",
             "血虛",
             "寒凝",
+            "子宮",
         )
     )
     return brief if organish else ""
 
 
 def attach_face_organ_brief_when_empty(core: str, brief_src: str | None) -> str:
-    """If summary is only 未見明顯偏色, still attach a short face organ brief when present.
+    """If summary is only 未見明顯偏色, show the face organ list when present.
 
     HIRE-77 keeps primary 雷同 organ claims elsewhere; this only fills the empty-bias case
-    so 今日檢測總結 is not left without organ meaning.
+    so 今日檢測總結 is not left without organ meaning. The user-facing line is the organ
+    list itself (子宮實寒、胃實熱…), not 「未見明顯偏色；臉色簡結：…」.
     """
     cleaned = strip_summary_tip_parens(str(core or "").strip()) or "未見明顯偏色"
+    if cleaned.startswith("臉：") or cleaned.startswith("臉色："):
+        cleaned = re.sub(r"^臉(?:色)?[：:]\s*", "", cleaned).strip() or "未見明顯偏色"
+    # Unwrap a previously stored empty-bias + brief line.
+    if "臉色簡結" in cleaned or cleaned.startswith("未見明顯偏色"):
+        unwrapped = _normalize_face_organ_brief(cleaned)
+        if unwrapped:
+            return unwrapped
+        if cleaned != "未見明顯偏色" and "臉色簡結" not in cleaned:
+            return cleaned
+        cleaned = "未見明顯偏色"
     if cleaned != "未見明顯偏色":
         return cleaned
     brief = _normalize_face_organ_brief(brief_src or "")
     if not brief:
         return cleaned
-    return f"未見明顯偏色；臉色簡結：{brief}"
+    return brief
+
+
+def public_face_statement(text: str) -> str:
+    """Rewrite stored empty-bias face summaries to the organ list for web and App."""
+    raw = str(text or "").strip()
+    if not raw:
+        return raw
+    prefix = ""
+    body = raw
+    if body.startswith("臉：") or body.startswith("臉色："):
+        prefix = "臉："
+        body = re.sub(r"^臉(?:色)?[：:]\s*", "", body).strip()
+    rewritten = attach_face_organ_brief_when_empty(body, body)
+    if prefix:
+        return f"{prefix}{rewritten}" if rewritten else raw
+    return rewritten or raw
+
+
+def rewrite_face_statement_payload(payload: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Normalize face statement fields on an API payload without touching grid-cell detail."""
+    if not isinstance(payload, dict):
+        return payload
+    grid = payload.get("face_grid")
+    if isinstance(grid, dict):
+        complexion = grid.get("complexion")
+        if isinstance(complexion, dict):
+            complexion = dict(complexion)
+            for key in ("organ_summary", "interpretation"):
+                if complexion.get(key):
+                    complexion[key] = public_face_statement(str(complexion.get(key) or ""))
+            if not str(complexion.get("organ_brief") or "").strip():
+                seeded = _normalize_face_organ_brief(
+                    str(complexion.get("organ_summary") or complexion.get("interpretation") or "")
+                )
+                if seeded:
+                    complexion["organ_brief"] = seeded
+            grid = dict(grid)
+            grid["complexion"] = complexion
+            payload["face_grid"] = grid
+    complexion_top = payload.get("complexion")
+    if isinstance(complexion_top, dict):
+        complexion_top = dict(complexion_top)
+        for key in ("organ_summary", "interpretation"):
+            if complexion_top.get(key):
+                complexion_top[key] = public_face_statement(str(complexion_top.get(key) or ""))
+        payload["complexion"] = complexion_top
+    health = payload.get("organ_health")
+    if isinstance(health, dict):
+        health = dict(health)
+        dm = health.get("day_modalities")
+        if isinstance(dm, dict) and isinstance(dm.get("face"), dict):
+            dm = dict(dm)
+            face = dict(dm["face"])
+            if face.get("color_label"):
+                face["color_label"] = public_face_statement(str(face.get("color_label") or ""))
+            dm["face"] = face
+            health["day_modalities"] = dm
+            payload["organ_health"] = health
+    findings = payload.get("findings")
+    if isinstance(findings, list):
+        payload["findings"] = [
+            public_face_statement(str(item))
+            if str(item).startswith("臉：") or str(item).startswith("臉色：")
+            else item
+            for item in findings
+        ]
+    return payload
 
 
 def build_cross_checked_face_summary(
@@ -973,8 +1052,8 @@ def build_cross_checked_face_summary(
 ) -> str:
     """Face summary line; organ (五臟六腑) bits only when face×tongue 雷同.
 
-    When the filtered core is only 未見明顯偏色, still attach a short face organ
-    brief (臉色簡結) when available — tip tags stay stripped.
+    When the filtered core is only 未見明顯偏色, still state the face organ
+    list when available — tip tags stay stripped.
     """
     base = str(base_summary or "").strip()
     if base.startswith("臉：") or base.startswith("臉色："):
@@ -1038,7 +1117,7 @@ def build_cross_checked_face_summary(
     if not core or core in _FACE_EMPTY_MEANINGS:
         core = "未見明顯偏色"
     core = strip_summary_tip_parens(core) or "未見明顯偏色"
-    # Empty-bias case: keep HIRE-77 primary filter, but still state face organ brief.
+    # Empty-bias case: keep HIRE-77 primary filter, but still state the face organ list.
     core = attach_face_organ_brief_when_empty(core, brief_src)
 
     if not has_tongue:
@@ -1109,15 +1188,15 @@ TENDENCY_DELTA_E = 15.0
 # Legacy severe cut (~0.65·ΔE_ref) kept for tongue / older callers.
 SEVERE_DELTA_E_FRAC = 0.65
 # Quiet cohort (no special disease / severe wording): never show below this.
-# Raised 2026-12-13 with ORGAN_SCORE_BIAS (+1 teaching shift): was 4 → 5.
-QUIET_HEALTH_FLOOR = 5
+# Restored 2026-12-19 to 4 (was briefly 5 with teaching +1; bias now 0).
+QUIET_HEALTH_FLOOR = 4
 # Composites ≥ this may clear to 健康 (was 8; +1 shift → 7).
 HEALTHY_SCORE_MIN = 7
 # Soft menopause/BMI stickers skip only at strong numeric health (keep 8 so score 7
-# can still show 腎虛／肺虛寒 hints after the +1 teaching shift).
+# can still show 腎虛／肺虛寒 hints).
 SOFT_PATTERN_SKIP_SCORE = 8
-# Final teaching bump on every 五臟六腑 composite (心3→4, 肝2→3, 肺4→5, …).
-ORGAN_SCORE_BIAS = 1
+# Teaching bump on every 五臟六腑 composite. Disabled 2026-12-15/19 (product: no +1).
+ORGAN_SCORE_BIAS = 0
 # Disease organ without 4-modality damage consensus: floor after bias (was 2 → 3).
 SEVERE_MIN_WITHOUT_CONSENSUS = 3
 # Cold/heat stickers only when health ≤ this (scores 5–6 stay 待觀察; ≥7 健康).
@@ -1140,7 +1219,7 @@ HEALTHY_PROXIMITY_LAB_SCORE_MIN = 7
 # When bianzheng is 正常, soft modality health toward this (not full 8–10).
 NEAR_NORMAL_MODALITY_FLOOR = 7
 # Mild special-disease ceilings when modalities lean near-healthy (ballpark for
-# ~50yo 壯年). +1 with ORGAN_SCORE_BIAS so mild HTN/GERD/fatty-liver caps stay sensible.
+# ~50yo 壯年). Caps kept at prior +1-era levels; ORGAN_SCORE_BIAS is now 0.
 MILD_DISEASE_ORGAN_CEILING: dict[str, dict[str, int]] = {
     "高血壓": {"heart": 8, "kidney": 7, "liver": 7},
     "心臟病": {"heart": 7, "lung": 8},
@@ -1387,7 +1466,7 @@ def apply_organ_score_bias(
     scores: dict[str, int] | None,
     bias: int = ORGAN_SCORE_BIAS,
 ) -> dict[str, int] | None:
-    """Teaching +1 on every organ composite (cap 10). None-safe."""
+    """Optional teaching bump on every organ composite (cap 10). None-safe; bias=0 is no-op."""
     if not scores:
         return scores
     bump = int(bias)
@@ -6946,6 +7025,9 @@ def analyze_session(
                 if not urine_bits and isinstance(prior_day.get("urine"), dict):
                     urine_bits = list(prior_day["urine"].get("findings") or [])
                 stool_urine_findings = list(stool_urine_findings) + list(urine_bits)
+    from .stool_urine import sanitize_oily_shine_findings
+
+    stool_urine_findings = sanitize_oily_shine_findings(stool_urine_findings)
     # ------------------------------------------------------------------
     # Phase 1 — special diseases + today feeling/discomfort + age + BMI
     # (+ pulse). Preliminary organ priors/patterns *before* Lab color.
@@ -7278,10 +7360,12 @@ def analyze_session(
     }
     # Text-only stool/urine notes (no image blobs) ride along existing composite JSON.
     if stool_note or urine_note or stool_urine_findings:
+        from .stool_urine import sanitize_oily_shine_findings
+
         organ_health["stool_urine"] = {
             "stool": stool_note,
             "urine": urine_note,
-            "findings": list(stool_urine_findings),
+            "findings": sanitize_oily_shine_findings(stool_urine_findings),
         }
 
     # Persist today's modality snapshots so the next shot can update only one item.
@@ -7339,7 +7423,10 @@ def analyze_session(
                 label = str(note["class"].get("label") or "").strip()
             tag = "大便" if kind == "stool" else "尿尿"
             return [f"{tag}：{label or '已測'}"]
-        return matched or list((day_modalities.get(kind) or {}).get("findings") or [])
+        from .stool_urine import sanitize_oily_shine_findings
+
+        prior_bits = matched or list((day_modalities.get(kind) or {}).get("findings") or [])
+        return sanitize_oily_shine_findings(prior_bits)
 
     if stool_note is not None:
         day_modalities["stool"] = {
@@ -7499,11 +7586,35 @@ def analyze_session(
 
     consensus_notes = list(consensus.get("notes") or [])
     all_findings = findings + stool_urine_findings + text_notes + pulse_notes + consensus_notes
+    from .stool_urine import sanitize_oily_shine_findings
+
+    all_findings = sanitize_oily_shine_findings(all_findings)
     if not female:
         all_findings = [item for item in all_findings if "子宮" not in str(item)]
     if not all_findings:
         all_findings = ["資料不足：尚未有可判分來源的臟腑不記分，請依各格提示拍攝"]
 
+    # Silent MST 1–10 for every authenticated face capture (deviation.xls / DB).
+    # Clients may ignore; designer UI alone may show the value.
+    # Also persist on day_modalities.face so /api/records today_judgment can restore
+    # MST：N after hard refresh without re-shooting.
+    try:
+        from .mst import mst_from_face_result
+
+        mst_value = mst_from_face_result(
+            {
+                "face_grid": face_grid,
+                "complexion": (face_grid or {}).get("complexion"),
+            }
+        )
+    except Exception:
+        mst_value = None
+    if mst_value is not None and isinstance(day_modalities.get("face"), dict):
+        day_modalities["face"]["mst"] = int(mst_value)
+        lab = ((face_grid or {}).get("complexion") or {}).get("lab")
+        if isinstance(lab, dict):
+            day_modalities["face"]["lab"] = lab
+        organ_health["day_modalities"] = day_modalities
     result = {
         "dominant_color": dominant,
         "hsv": hsv,
@@ -7522,6 +7633,7 @@ def analyze_session(
         "tongue_preview": tongue_preview,
         "stool": stool_note,
         "urine": urine_note,
+        "mst": mst_value,
         "crop": crops,
         "color_temperature_k": session_lighting["color_temperature_k"],
         "color_temperature_auto": True,

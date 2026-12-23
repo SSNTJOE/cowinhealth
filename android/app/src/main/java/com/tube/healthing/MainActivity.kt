@@ -84,6 +84,9 @@ class MainActivity : AppCompatActivity() {
 
     /** Normalized email from last successful login/register (prefs-backed). */
     private var loggedInEmail: String = ""
+    private var mstChartPayload: JSONObject? = null
+    private var mstChartSelected: Int = 1
+    private var mstChartLoading: Boolean = false
     private val langCodes = listOf("zh", "en", "ja", "ko")
     private val organPatterns = listOf(
         "heart_pattern" to "心",
@@ -150,6 +153,10 @@ class MainActivity : AppCompatActivity() {
     private var cameraBindGeneration = 0
     /** True only while user armed a shoot preview; false after capture or when idle. */
     private var cameraWanted = false
+    /** After a successful capture, keep live preview briefly, then restore the idle black window. */
+    private var previewIdlePending = false
+    private val previewIdleResetMs = 3000L
+    private val previewIdleReset = Runnable { finishCapturePreviewToIdle() }
     private var flagAllergyOptions: List<String> = emptyList()
     private val stepsReader by lazy { StepsReader(this, prefs) }
     private var pendingStepsAction: String? = null
@@ -160,7 +167,7 @@ class MainActivity : AppCompatActivity() {
     private var mealMonthData: JSONObject? = null
     private var mealTrendData: JSONObject? = null
     private var mealDayData: JSONObject? = null
-    private val recipePickerCategories = listOf("食品", "點心", "飲料")
+    private val recipePickerCategories = listOf("餐點", "點心", "飲料")
     private val mealTrendDays = 90
     /** Optional user pick from recipe-grid create; blank → server auto-classify. */
     private var pendingRecipeCategory: String? = null
@@ -261,6 +268,7 @@ class MainActivity : AppCompatActivity() {
         CameraFacing.ensureDefaults(this)
         binding.preview.implementationMode = PreviewView.ImplementationMode.COMPATIBLE
         binding.preview.scaleType = PreviewView.ScaleType.FILL_CENTER
+        showIdleBlackPreview()
         ensureLoginFieldsEditable()
         // Token is process-lifetime only; never unlock from a stale prefs email.
         if (!api.hasToken()) {
@@ -323,6 +331,7 @@ class MainActivity : AppCompatActivity() {
                 saveProfile(nickname, birthYear, gender, height, weight, conditions, allergies)
             }.start()
         }
+        binding.changePasswordButton.setOnClickListener { showChangePasswordDialog() }
         binding.shotFace.setOnClickListener { captureAligned("face") }
         binding.shotTongue.setOnClickListener { captureAligned("tongue") }
         binding.shotStool.setOnClickListener { captureAligned("stool") }
@@ -367,15 +376,24 @@ class MainActivity : AppCompatActivity() {
             ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
             == PackageManager.PERMISSION_GRANTED
         ) {
+            hideIdleBlackPreview()
             startCamera()
+        } else {
+            showIdleBlackPreview()
         }
     }
 
     override fun onPause() {
+        val finishingCapture = previewIdlePending
+        cancelPreviewIdleReset()
+        if (finishingCapture) {
+            cameraWanted = false
+        }
         cameraBindGeneration += 1
         startingCamera = false
         cameraProvider?.unbindAll()
         imageCapture = null
+        showIdleBlackPreview()
         super.onPause()
     }
 
@@ -389,6 +407,36 @@ class MainActivity : AppCompatActivity() {
         } catch (_: Exception) {
         }
         imageCapture = null
+    }
+
+    /** Idle camera window is the same black screen shown before the first shoot. */
+    private fun showIdleBlackPreview() {
+        binding.previewIdleCover.visibility = View.VISIBLE
+        binding.preview.scaleX = 1f
+        binding.preview.scaleY = 1f
+    }
+
+    private fun hideIdleBlackPreview() {
+        binding.previewIdleCover.visibility = View.GONE
+    }
+
+    private fun cancelPreviewIdleReset() {
+        previewIdlePending = false
+        binding.preview.removeCallbacks(previewIdleReset)
+    }
+
+    /** Keep the live preview after capture; do not leave the still photo on the window. */
+    private fun schedulePreviewIdleAfterCapture() {
+        previewIdlePending = true
+        binding.preview.removeCallbacks(previewIdleReset)
+        binding.preview.postDelayed(previewIdleReset, previewIdleResetMs)
+    }
+
+    private fun finishCapturePreviewToIdle() {
+        if (!previewIdlePending) return
+        previewIdlePending = false
+        stopCameraSession()
+        showIdleBlackPreview()
     }
 
     private fun ensureLoginFieldsEditable() {
@@ -514,21 +562,43 @@ class MainActivity : AppCompatActivity() {
         ) {
             return t("toastServerLoopback")
         }
+        val publicHost = !ApiClient.isPrivateLanUrl(binding.server.text.toString())
         if (blob.contains("captcha_dns") || blob.contains("unable to resolve host") ||
             blob.contains("unknownhost") || blob.contains("no address associated")
         ) {
-            return t("toastCaptchaDns")
+            return if (publicHost) {
+                t(
+                    "無法解析 myhealthing.com（DNS）。請確認手機行動網路或 Wi‑Fi 可上網。",
+                    "Cannot resolve myhealthing.com (DNS). Check that mobile data or Wi‑Fi can reach the internet.",
+                    "myhealthing.com を解決できません（DNS）。モバイルデータまたは Wi‑Fi の接続を確認してください。",
+                    "myhealthing.com을 확인할 수 없습니다(DNS). 모바일 데이터 또는 Wi‑Fi 연결을 확인하세요.",
+                )
+            } else t("toastCaptchaDns")
         }
         if (blob.contains("captcha_refused") || blob.contains("connection refused") ||
             blob.contains("econnrefused") || blob.contains("connectexception") ||
             blob.contains("failed to connect")
         ) {
-            return t("toastCaptchaRefused")
+            return if (publicHost) {
+                t(
+                    "無法連上 https://myhealthing.com。請確認手機可上網後再按「換一張圖」。",
+                    "Could not connect to https://myhealthing.com. Check internet access, then tap New image.",
+                    "https://myhealthing.com に接続できません。ネット接続を確認し、「画像を更新」を押してください。",
+                    "https://myhealthing.com에 연결하지 못했습니다. 인터넷을 확인한 뒤 그림 바꾸기를 누르세요.",
+                )
+            } else t("toastCaptchaRefused")
         }
         if (blob.contains("captcha_timeout") || blob.contains("timed out") || blob.contains("timeout") ||
             blob.contains("network is unreachable")
         ) {
-            return t("toastCaptchaTimeout")
+            return if (publicHost) {
+                t(
+                    "連線 https://myhealthing.com 逾時。請確認手機可上網後再按「換一張圖」。",
+                    "Timed out reaching https://myhealthing.com. Check internet access, then tap New image.",
+                    "https://myhealthing.com への接続がタイムアウトしました。ネット接続を確認し、「画像を更新」を押してください。",
+                    "https://myhealthing.com 연결이 시간 초과되었습니다. 인터넷을 확인한 뒤 그림 바꾸기를 누르세요.",
+                )
+            } else t("toastCaptchaTimeout")
         }
         if (blob.contains("captcha_cleartext") || blob.contains("cleartext") || blob.contains("plaintext http")) {
             return t("toastCaptchaCleartext")
@@ -541,7 +611,14 @@ class MainActivity : AppCompatActivity() {
         if (blob.contains("unable to resolve") || blob.contains("failed to connect") ||
             blob.contains("connectexception")
         ) {
-            return t("toastServerUnreachable")
+            return if (publicHost) {
+                t(
+                    "無法連上 https://myhealthing.com。請確認手機可上網。",
+                    "Cannot reach https://myhealthing.com. Check that the phone is online.",
+                    "https://myhealthing.com に接続できません。端末がオンラインか確認してください。",
+                    "https://myhealthing.com에 연결할 수 없습니다. 휴대전화가 온라인인지 확인하세요.",
+                )
+            } else t("toastServerUnreachable")
         }
         return msg.takeIf { it.isNotBlank() && !it.startsWith("CAPTCHA_") } ?: t("toastCaptchaFail")
     }
@@ -895,8 +972,91 @@ class MainActivity : AppCompatActivity() {
 
     /** Force-hide pulse + detail expands unless the logged-in email is designer. */
     private fun refreshDesignerOnlyUi() {
+        refreshChangePasswordButton()
         refreshPulseButtonVisibility()
         applyFaceTongueDetailVisibility()
+        refreshMstDeviationSection()
+    }
+
+    private fun refreshMstDeviationSection() {
+        val allow = isDesignerAccount()
+        binding.mstDeviationSection.visibility = if (allow) View.VISIBLE else View.GONE
+        if (!allow) {
+            mstChartPayload = null
+            return
+        }
+        ensureMstDeviationChartsLoaded()
+    }
+
+    private fun ensureMstDeviationChartsLoaded() {
+        if (!isDesignerAccount() || mstChartLoading) return
+        if (mstChartPayload != null) {
+            paintMstDeviationCharts()
+            return
+        }
+        mstChartLoading = true
+        binding.mstDeviationMeta.text = "載入 MST 差異統計…"
+        Thread {
+            try {
+                val payload = api.mstDeviationCharts()
+                runOnUiThread {
+                    mstChartPayload = payload
+                    mstChartLoading = false
+                    paintMstDeviationCharts()
+                }
+            } catch (err: Exception) {
+                runOnUiThread {
+                    mstChartLoading = false
+                    binding.mstDeviationMeta.text = "MST 圖載入失敗：${err.message ?: err}"
+                }
+            }
+        }.start()
+    }
+
+    private fun paintMstDeviationCharts() {
+        if (!isDesignerAccount()) {
+            binding.mstDeviationSection.visibility = View.GONE
+            return
+        }
+        val payload = mstChartPayload
+        MstDeviationCharts.bindTabs(binding.mstDeviationTabs, mstChartSelected) { mst ->
+            mstChartSelected = mst
+            paintMstDeviationCharts()
+        }
+        val ok = MstDeviationCharts.seriesFor(payload, mstChartSelected, "符合")
+        val bad = MstDeviationCharts.seriesFor(payload, mstChartSelected, "不符合")
+        val sparse = MstDeviationCharts.seriesFor(payload, mstChartSelected, "樣本不足")
+        fun hasKeys(obj: JSONObject?): Boolean = obj != null && obj.keys().hasNext()
+        val showSparseFallback = !hasKeys(ok) && !hasKeys(bad) && hasKeys(sparse)
+        binding.mstDeviationOkTitle.text =
+            if (showSparseFallback) "MST$mstChartSelected · 樣本不足（累計）"
+            else "MST$mstChartSelected · 符合"
+        binding.mstDeviationBadTitle.text =
+            if (showSparseFallback) "MST$mstChartSelected · 樣本不足（分系列）"
+            else "MST$mstChartSelected · 不符合"
+        val totals = payload?.optJSONObject("totals")
+        val thresholds = payload?.optJSONObject("thresholds")
+        binding.mstDeviationMeta.text =
+            "累計：符合 ${totals?.optInt("符合") ?: 0}／不符合 ${totals?.optInt("不符合") ?: 0}" +
+                "／樣本不足 ${totals?.optInt("樣本不足") ?: 0}" +
+                "（CCT±${thresholds?.opt("similar_cct_delta_k") ?: "—"}K" +
+                "，同儕≥${thresholds?.opt("peer_min_n") ?: "—"}）"
+        val paintOk = if (showSparseFallback) sparse else ok
+        val paintBad = if (showSparseFallback) sparse else bad
+        MstDeviationCharts.paint(
+            binding.mstDeviationOkChart,
+            if (showSparseFallback) "樣本不足" else "符合",
+            paintOk,
+            null,
+        )
+        MstDeviationCharts.paint(
+            binding.mstDeviationBadChart,
+            if (showSparseFallback) "樣本不足" else "不符合",
+            paintBad,
+            null,
+        )
+        val hasAny = hasKeys(paintOk) || hasKeys(paintBad)
+        binding.mstDeviationEmpty.visibility = if (hasAny) View.GONE else View.VISIBLE
     }
 
     private fun refreshBmi() {
@@ -985,6 +1145,7 @@ class MainActivity : AppCompatActivity() {
                         captureBuilder.setResolutionSelector(selector)
                     }
                     val preview = previewBuilder.build()
+                    hideIdleBlackPreview()
                     // Set surface before bind — more reliable for first front-camera open on OEMs.
                     preview.setSurfaceProvider(binding.preview.surfaceProvider)
                     capture = captureBuilder.build()
@@ -1022,6 +1183,7 @@ class MainActivity : AppCompatActivity() {
                         "打不開${lens}鏡頭（${wantKind}）。模擬器請檢查 Front/Back camera 設定。",
                         Toast.LENGTH_LONG
                     ).show()
+                    showIdleBlackPreview()
                 }
             } catch (e: Exception) {
                 imageCapture = null
@@ -1035,6 +1197,7 @@ class MainActivity : AppCompatActivity() {
                     return@addListener
                 }
                 Toast.makeText(this, e.message ?: "無法開啟鏡頭", Toast.LENGTH_LONG).show()
+                showIdleBlackPreview()
             } finally {
                 if (generation == cameraBindGeneration) {
                     startingCamera = false
@@ -1051,6 +1214,8 @@ class MainActivity : AppCompatActivity() {
         val facingChanged = previousFacing != CameraFacing.facingString(this, alignKind)
         val kindChanged = previousKind != alignKind
         cameraWanted = true
+        cancelPreviewIdleReset()
+        hideIdleBlackPreview()
         // Rebind when mode/lens changes, or when preview was never bound / was released.
         if (facingChanged || kindChanged || imageCapture == null) {
             startCamera()
@@ -1169,8 +1334,9 @@ class MainActivity : AppCompatActivity() {
                             Thread { submitCircleShot(mode, file) }.start()
                         }
                     }
-                    // Close preview after capture; next shoot press re-opens.
-                    runOnUiThread { stopCameraSession() }
+                    // Do not freeze the captured still on the camera window.
+                    // About 3s later, return to the idle black screen. Judgment text stays.
+                    runOnUiThread { schedulePreviewIdleAfterCapture() }
                 }
                 override fun onError(exception: ImageCaptureException) {
                     runOnUiThread { Toast.makeText(this@MainActivity, exception.message, Toast.LENGTH_LONG).show() }
@@ -1211,6 +1377,83 @@ class MainActivity : AppCompatActivity() {
                 refreshRecipeChoices(keepSelection = true)
             }
             refreshMealCalendar()
+        } catch (e: Exception) {
+            runOnUiThread { Toast.makeText(this, e.message, Toast.LENGTH_LONG).show() }
+        }
+    }
+
+    /** Labeled button after login for every account, including normal users and the designer. */
+    private fun refreshChangePasswordButton() {
+        binding.changePasswordButton.visibility = if (api.hasToken()) View.VISIBLE else View.GONE
+    }
+
+    private fun showChangePasswordDialog() {
+        if (!api.hasToken()) {
+            Toast.makeText(this, t("toastStepsNeedLogin"), Toast.LENGTH_SHORT).show()
+            return
+        }
+        val view = layoutInflater.inflate(R.layout.dialog_change_password, null)
+        val note = view.findViewById<TextView>(R.id.changePasswordDialogNote)
+        val currentInput = view.findViewById<EditText>(R.id.dialogCurrentPassword)
+        val newInput = view.findViewById<EditText>(R.id.dialogNewPassword)
+        val confirmInput = view.findViewById<EditText>(R.id.dialogNewPasswordConfirm)
+        note.text = t("changePasswordNote")
+        currentInput.hint = t("currentPassword")
+        newInput.hint = t("newPassword")
+        confirmInput.hint = t("newPasswordConfirm")
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(t("changePasswordHeading"))
+            .setView(view)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(t("changePasswordBtn"), null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val currentPassword = currentInput.text.toString()
+                val newPassword = newInput.text.toString()
+                val newPasswordConfirm = confirmInput.text.toString()
+                if (currentPassword.isBlank()) {
+                    Toast.makeText(this, t("changePasswordNeedCurrent"), Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                if (newPassword.length < 6) {
+                    Toast.makeText(this, t("passwordMinHint"), Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                if (newPassword != newPasswordConfirm) {
+                    Toast.makeText(this, t("changePasswordMismatch"), Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                if (newPassword == currentPassword) {
+                    Toast.makeText(this, t("changePasswordSame"), Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                AlertDialog.Builder(this)
+                    .setMessage(t("changePasswordConfirm"))
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(android.R.string.ok) { _, _ ->
+                        dialog.dismiss()
+                        Thread {
+                            changePassword(currentPassword, newPassword, newPasswordConfirm)
+                        }.start()
+                    }
+                    .show()
+            }
+        }
+        dialog.show()
+    }
+
+    private fun changePassword(
+        currentPassword: String,
+        newPassword: String,
+        newPasswordConfirm: String,
+    ) {
+        try {
+            rememberServer()
+            api.changePassword(currentPassword, newPassword, newPasswordConfirm)
+            runOnUiThread {
+                Toast.makeText(this, t("toastChangedPassword"), Toast.LENGTH_LONG).show()
+            }
         } catch (e: Exception) {
             runOnUiThread { Toast.makeText(this, e.message, Toast.LENGTH_LONG).show() }
         }
@@ -1311,10 +1554,11 @@ class MainActivity : AppCompatActivity() {
                 applyCircleShotResult(json, kind)
             }
         } catch (e: Exception) {
-            // Must clear 「分析中…」 — toast-only left the spinner line forever.
+            // Must clear 「分析中…」. Do not leave a stool/urine fail line when the
+            // item was not successfully photographed/analyzed.
             val detail = friendlyNetworkError(e)
             runOnUiThread {
-                showCircleFailed(kind, detail)
+                clearCircleTransient(kind)
                 Toast.makeText(
                     this,
                     t("toastCircleTimeoutFail") + "\n" + detail,
@@ -1337,12 +1581,47 @@ class MainActivity : AppCompatActivity() {
         Toast.makeText(this, t("toastCircleBusy"), Toast.LENGTH_SHORT).show()
     }
 
-    /** Replace stuck 「分析中…」 with a visible fail line after timeout/network error. */
-    private fun showCircleFailed(kind: String, detail: String) {
-        val focusUrine = kind == CameraFacing.URINE || kind == "urine"
-        val base = if (focusUrine) t("circleFailedUrine") else t("circleFailedStool")
-        val line = if (detail.isBlank()) base else "$base（$detail）"
-        replaceCircleModalityLine(kind, line)
+    /** Drop analyzing/fail text for this modality; keep real photographed judgments. */
+    private fun clearCircleTransient(kind: String) {
+        val focus = when (kind) {
+            CameraFacing.URINE, "urine" -> "urine"
+            else -> "stool"
+        }
+        val panel = circlePanelZh.ifBlank { binding.circleResult.text?.toString().orEmpty() }
+        val kept = panel.lineSequence()
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .filter { !isTransientCircleStatus(it) && !isPlaceholderJudgmentLine(it) }
+            .filter { line ->
+                when (focus) {
+                    "urine" -> !line.startsWith("尿尿") || hasPhotographedJudgment(lastSessionJson, "urine")
+                    else -> !line.startsWith("大便") || hasPhotographedJudgment(lastSessionJson, "stool")
+                }
+            }
+            .toList()
+        setCirclePanelText(kept.joinToString("\n"))
+    }
+
+    private fun isPlaceholderJudgmentLine(text: String): Boolean {
+        val t = text.trim()
+        if (t.isBlank()) return true
+        return t.contains("分析失敗") ||
+            t.contains("分析中") ||
+            t.contains("尚無色調判斷") ||
+            t.contains("請先登入") ||
+            t.contains("請重拍") ||
+            t.contains("analysis failed", ignoreCase = true) ||
+            t.contains("retake", ignoreCase = true)
+    }
+
+    private fun hasPhotographedJudgment(json: JSONObject?, kind: String): Boolean {
+        if (json == null) return false
+        return when (kind) {
+            "urine", "stool" -> StoolUrineJudge.briefCircleLine(json, kind).isNotBlank()
+            "face" -> faceFinalConclusions(json).isNotEmpty()
+            "tongue" -> tongueFinalConclusions(json).isNotEmpty()
+            else -> false
+        }
     }
 
     /** Force-replace one stool/urine line in the day panel (analyzing or fail). */
@@ -1379,8 +1658,11 @@ class MainActivity : AppCompatActivity() {
             CameraFacing.URINE, "urine" -> "urine"
             else -> "stool"
         }
-        val forced = StoolUrineJudge.briefStatus(json, focus).ifBlank {
-            if (focus == "urine") "尿尿：尚無色調判斷" else "大便：尚無色調判斷"
+        val forcedRaw = StoolUrineJudge.briefStatus(json, focus)
+        val forced = if (isPlaceholderJudgmentLine(forcedRaw) || !hasPhotographedJudgment(json, focus)) {
+            ""
+        } else {
+            forcedRaw
         }
         val hit = StoolUrineJudge.extractClass(StoolUrineJudge.noteForKind(json, focus))
         android.util.Log.i(
@@ -1391,6 +1673,8 @@ class MainActivity : AppCompatActivity() {
         )
         // Rebuild panel from JSON + forced live line; never keep prior modality string.
         showDayResult(json, focusKind = focus)
+        lastSessionJson = json
+        bindOrganSessionUi(json)
         val panel = circlePanelZh.ifBlank { binding.circleResult.text?.toString().orEmpty() }
         val merged = linkedMapOf<String, String>()
         panel.lineSequence().forEach { line ->
@@ -1404,7 +1688,7 @@ class MainActivity : AppCompatActivity() {
                 t.startsWith("脈") -> merged["pulse"] = t
             }
         }
-        merged[focus] = forced
+        if (forced.isNotBlank()) merged[focus] = forced else merged.remove(focus)
         setCirclePanelText(
             listOfNotNull(
                 merged["face"],
@@ -1413,7 +1697,7 @@ class MainActivity : AppCompatActivity() {
             ).joinToString("\n"),
         )
         binding.circleResult.invalidate()
-        binding.result.text = prettyCircle(json, focus)
+        binding.result.text = pretty(json)
         bindAdvice(json)
         bindOrganSessionUi(json)
         refreshTrend()
@@ -1460,22 +1744,54 @@ class MainActivity : AppCompatActivity() {
             StoolUrineJudge.findingLine(json, "urine")?.let { lines["urine"] = it }
                 ?: putLabel("urine", "尿尿")
         }
-        // Just-captured modality must always produce a visible line.
+        // Drop stool/urine placeholders when that item was not photographed.
+        listOf("stool", "urine").forEach { key ->
+            val line = lines[key]
+            if (line != null && (isPlaceholderJudgmentLine(line) || !hasPhotographedJudgment(json, key))) {
+                lines.remove(key)
+            }
+        }
+        // Just-captured modality produces a line only when analysis actually returned a judgment.
         when (focusKind) {
             CameraFacing.FACE, "face" ->
                 faceFinalConclusions(json).firstOrNull()?.let { lines["face"] = it }
-            CameraFacing.STOOL, "stool" ->
-                lines["stool"] = StoolUrineJudge.briefStatus(json, "stool")
-            CameraFacing.URINE, "urine" ->
-                lines["urine"] = StoolUrineJudge.briefStatus(json, "urine")
+            CameraFacing.STOOL, "stool" -> {
+                val status = StoolUrineJudge.briefStatus(json, "stool")
+                if (!isPlaceholderJudgmentLine(status) && hasPhotographedJudgment(json, "stool")) {
+                    lines["stool"] = status
+                }
+            }
+            CameraFacing.URINE, "urine" -> {
+                val status = StoolUrineJudge.briefStatus(json, "urine")
+                if (!isPlaceholderJudgmentLine(status) && hasPhotographedJudgment(json, "urine")) {
+                    lines["urine"] = status
+                }
+            }
         }
         putLabel("pulse", "脈")
         if (dm?.optJSONObject("pulse") != null && !lines.containsKey("pulse")) {
             lines["pulse"] = "脈：已測"
         }
         val tongueLines = tongueFinalConclusions(json)
+        // Designer-only MST row on face judgment panel (normal users: silent store only).
+        val mstLine = if (isDesignerAccount()) {
+            val mst = json.optInt("mst", 0).takeIf { it in 1..10 }
+                ?: mstFromFaceLab(
+                    json.optJSONObject("face_grid")
+                        ?.optJSONObject("complexion")
+                        ?.optJSONObject("lab")
+                        ?: json.optJSONObject("complexion")?.optJSONObject("lab"),
+                )
+            if (mst != null && (lines.containsKey("face") || focusKind == CameraFacing.FACE || focusKind == "face")) {
+                "MST：$mst"
+            } else {
+                null
+            }
+        } else {
+            null
+        }
         return (
-            listOfNotNull(lines["face"]) +
+            listOfNotNull(lines["face"], mstLine) +
                 tongueLines +
                 listOfNotNull(lines["stool"], lines["urine"], lines["pulse"])
             ).joinToString("\n")
@@ -1519,8 +1835,8 @@ class MainActivity : AppCompatActivity() {
                 t.startsWith("舌苔") -> priorTongue["coat"] = t
                 t.startsWith("舌") && isTongueRegionalFinding(t) -> Unit
                 t.startsWith("舌") -> Unit
-                t.startsWith("大便") -> if (focusKey != "stool") lines["stool"] = t
-                t.startsWith("尿尿") -> if (focusKey != "urine") lines["urine"] = t
+                t.startsWith("大便") -> if (focusKey != "stool" && !isPlaceholderJudgmentLine(t)) lines["stool"] = t
+                t.startsWith("尿尿") -> if (focusKey != "urine" && !isPlaceholderJudgmentLine(t)) lines["urine"] = t
                 t.startsWith("脈") -> lines["pulse"] = t
             }
         }
@@ -1530,16 +1846,36 @@ class MainActivity : AppCompatActivity() {
                 t.startsWith("臉") -> priorFace = t
                 t.startsWith("舌質") -> priorTongue["body"] = t
                 t.startsWith("舌苔") -> priorTongue["coat"] = t
-                t.startsWith("大便") -> lines["stool"] = t
-                t.startsWith("尿尿") -> lines["urine"] = t
+                t.startsWith("大便") -> if (!isPlaceholderJudgmentLine(t)) lines["stool"] = t
+                t.startsWith("尿尿") -> if (!isPlaceholderJudgmentLine(t)) lines["urine"] = t
                 t.startsWith("脈") -> lines["pulse"] = t
+            }
+        }
+        listOf("stool", "urine").forEach { key ->
+            val line = lines[key]
+            if (line != null && (isPlaceholderJudgmentLine(line) || !hasPhotographedJudgment(json, key))) {
+                lines.remove(key)
             }
         }
         // Force fresh judgment for the modality just captured (never keep stale prior line).
         when (focusKey) {
             "face" -> priorFace = faceFinalConclusions(json).firstOrNull() ?: priorFace
-            "stool" -> lines["stool"] = StoolUrineJudge.briefStatus(json, "stool")
-            "urine" -> lines["urine"] = StoolUrineJudge.briefStatus(json, "urine")
+            "stool" -> {
+                val status = StoolUrineJudge.briefStatus(json, "stool")
+                if (!isPlaceholderJudgmentLine(status) && hasPhotographedJudgment(json, "stool")) {
+                    lines["stool"] = status
+                } else {
+                    lines.remove("stool")
+                }
+            }
+            "urine" -> {
+                val status = StoolUrineJudge.briefStatus(json, "urine")
+                if (!isPlaceholderJudgmentLine(status) && hasPhotographedJudgment(json, "urine")) {
+                    lines["urine"] = status
+                } else {
+                    lines.remove("urine")
+                }
+            }
             "tongue" -> {
                 val fresh = tongueFinalConclusions(json)
                 priorTongue.clear()
@@ -1551,15 +1887,31 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+        val mstLine = if (isDesignerAccount()) {
+            val mst = json.optInt("mst", 0).takeIf { it in 1..10 }
+                ?: mstFromFaceLab(
+                    json.optJSONObject("face_grid")
+                        ?.optJSONObject("complexion")
+                        ?.optJSONObject("lab")
+                        ?: json.optJSONObject("complexion")?.optJSONObject("lab"),
+                )
+            if (mst != null && (priorFace != null || focusKey == "face")) "MST：$mst" else null
+        } else {
+            null
+        }
         val text = listOfNotNull(
             priorFace,
+            mstLine,
             priorTongue["body"], priorTongue["coat"],
             lines["stool"], lines["urine"], lines["pulse"],
         ).joinToString("\n")
         if (text.isBlank()) {
             val fallback = when (focusKey) {
                 "face" -> faceFinalConclusions(json).joinToString("\n")
-                "stool", "urine" -> StoolUrineJudge.briefStatus(json, focusKey)
+                "stool", "urine" -> {
+                val status = StoolUrineJudge.briefStatus(json, focusKey)
+                if (isPlaceholderJudgmentLine(status) || !hasPhotographedJudgment(json, focusKey)) "" else status
+            }
                 "tongue" -> tongueFinalConclusions(json).joinToString("\n")
                 else -> ""
             }
@@ -1587,7 +1939,7 @@ class MainActivity : AppCompatActivity() {
     /** Brief stool/urine conclusions (same idea as pulse 五臟六腑簡結). */
     private fun prettyCircle(json: JSONObject, kind: String): String {
         val summary = StoolUrineJudge.summaryFromResult(json, kind)
-        val finding = StoolUrineJudge.findingLine(json, kind)
+        val finding = rewriteOilyShineFinding(StoolUrineJudge.findingLine(json, kind).orEmpty())
         val body = pretty(json)
         return if (!finding.isNullOrBlank() && !summary.contains(finding.take(8))) {
             "$summary\n$finding\n\n$body"
@@ -1761,6 +2113,7 @@ class MainActivity : AppCompatActivity() {
         binding.conditionsHeading.text = t("conditions")
         binding.allergiesHeading.text = t("allergies")
         binding.saveProfile.text = t("saveProfile")
+        binding.changePasswordButton.text = t("changePasswordHeading")
         binding.symptoms.hint = t("symptoms")
         binding.discomfort.hint = t("discomfort")
         binding.cct2700.text = t("cct2700")
@@ -1770,6 +2123,7 @@ class MainActivity : AppCompatActivity() {
         binding.shotTongue.text = t("shotTongue")
         binding.shotStool.text = t("shotStool")
         binding.shotUrine.text = t("shotUrine")
+        binding.cameraPrivacyNote.text = t("cameraPrivacyNote")
         refreshAlignHint(alignKind)
         binding.openPulse.text = t("openPulse")
         refreshDesignerOnlyUi()
@@ -3090,7 +3444,7 @@ class MainActivity : AppCompatActivity() {
         if (country.isBlank()) return
         val existing = recipeGridDialog
         if (existing != null && existing.isShowing && recipeGridRoot != null) {
-            // Country reload / reopen: reset category + filter for the full 食品 list.
+            // Country reload / reopen: reset category + filter for the full 餐點 list.
             recipeGridRoot?.findViewById<EditText>(R.id.recipeGridFilter)?.setText("")
             recipeGridRoot?.findViewById<Spinner>(R.id.recipeGridCategory)?.setSelection(0)
             recipeGridFilterQuery = ""
@@ -3123,7 +3477,7 @@ class MainActivity : AppCompatActivity() {
             t("recipeCatDessert"),
             t("recipeCatDrink"),
         )
-        val catValues = listOf("食品", "點心", "飲料")
+        val catValues = listOf("餐點", "點心", "飲料")
         categorySpinner?.adapter = ArrayAdapter(
             this,
             android.R.layout.simple_spinner_dropdown_item,
@@ -3146,14 +3500,14 @@ class MainActivity : AppCompatActivity() {
             val text = raw.trim()
             return when {
                 text in recipePickerCategories -> text
-                text == "主食" -> "食品"
+                text == "食品" || text == "主食" -> "餐點"
                 text == "甜點" || text == "甜点" -> "點心"
-                else -> "食品"
+                else -> "餐點"
             }
         }
         fun selectedPickerCat(): String {
             val idx = categorySpinner?.selectedItemPosition ?: 0
-            return catValues.getOrNull(idx) ?: "食品"
+            return catValues.getOrNull(idx) ?: "餐點"
         }
         fun paintGrid() {
             val q = filterInput.text?.toString()?.trim().orEmpty()
@@ -3213,7 +3567,7 @@ class MainActivity : AppCompatActivity() {
                 return@setOnClickListener
             }
             val catIdx = categorySpinner?.selectedItemPosition ?: 0
-            pendingRecipeCategory = catValues.getOrNull(catIdx) ?: "食品"
+            pendingRecipeCategory = catValues.getOrNull(catIdx) ?: "餐點"
             binding.recipePick.setText(name, false)
             dismissRecipeGridDialog()
             Thread { ensureTypedRecipe() }.start()
@@ -3253,15 +3607,15 @@ class MainActivity : AppCompatActivity() {
         val selectedCat = when (categorySpinner?.selectedItemPosition ?: 0) {
             1 -> "點心"
             2 -> "飲料"
-            else -> "食品"
+            else -> "餐點"
         }
         fun normalizePickerCat(raw: String): String {
             val text = raw.trim()
             return when {
                 text in recipePickerCategories -> text
-                text == "主食" -> "食品"
+                text == "食品" || text == "主食" -> "餐點"
                 text == "甜點" || text == "甜点" -> "點心"
-                else -> "食品"
+                else -> "餐點"
             }
         }
         val matched = recipeRows.filter { row ->
@@ -3474,23 +3828,29 @@ class MainActivity : AppCompatActivity() {
         val summaryJson = JSONObject(json.toString())
         summaryJson.put("scores", shownScores ?: JSONObject())
         summaryJson.put("patterns", shownPatterns ?: JSONObject())
-        binding.sessionSummary.text = buildSessionSummary(
-            summaryJson,
-            female,
-            t("sessionSummaryIdle"),
-            sourceLabelOf = { key ->
-                when (key) {
-                    "face" -> t("sourceFace")
-                    "tongue_body" -> t("sourceTongueBody")
-                    "tongue_coat" -> t("sourceTongueCoat")
-                    "stool" -> t("sourceStool")
-                    "urine" -> t("sourceUrine")
-                    "pulse" -> t("sourcePulse")
-                    else -> sourceKeyLabel(key)
+        val photoLines = photoJudgmentLines(summaryJson, female, showMst = isDesignerAccount())
+            .filter { !isPlaceholderJudgmentLine(it) }
+            .filter { line ->
+                when {
+                    line.startsWith("大便") -> hasPhotographedJudgment(summaryJson, "stool")
+                    line.startsWith("尿尿") -> hasPhotographedJudgment(summaryJson, "urine")
+                    line.startsWith("臉") || line.startsWith("唇") -> hasPhotographedJudgment(summaryJson, "face")
+                    line.startsWith("舌") -> hasPhotographedJudgment(summaryJson, "tongue")
+                    else -> true
                 }
-            },
-            lang = lang,
-        )
+            }
+        binding.sessionSummary.text = if (photoLines.isEmpty()) {
+            t("sessionSummaryIdle")
+        } else {
+            photoLines.joinToString("\n") { line ->
+                "・" + TcmI18n.localize(line, lang)
+            }
+        }
+        // Completed photo judgments live only in the findings-style list (match website).
+        if (!isTransientCircleStatus(circlePanelZh)) {
+            binding.circleResult.text = ""
+            binding.circleResult.visibility = View.GONE
+        }
         bindFaceTongueDetailFolds(json)
     }
 
@@ -3535,9 +3895,26 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun isTransientCircleStatus(text: String): Boolean {
+        return text.contains("分析中") || text.contains("分析失敗") ||
+            text.contains("analyzing", ignoreCase = true) ||
+            text.contains("failed", ignoreCase = true) ||
+            text.contains("タイムアウト") || text.contains("시간 초과")
+    }
+
     private fun setCirclePanelText(zhText: String) {
         circlePanelZh = zhText
-        val shown = if (zhText.isBlank()) "" else TcmI18n.localize(zhText, currentLang())
+        if (!isTransientCircleStatus(zhText)) {
+            // Completed photo judgments are listed in sessionSummary, matching website #findings.
+            binding.circleResult.text = ""
+            binding.circleResult.visibility = View.GONE
+            return
+        }
+        val transientOnly = zhText.lineSequence()
+            .map { it.trim() }
+            .filter { it.isNotBlank() && isTransientCircleStatus(it) }
+            .joinToString("\n")
+        val shown = if (transientOnly.isBlank()) "" else TcmI18n.localize(transientOnly, currentLang())
         binding.circleResult.text = shown
         binding.circleResult.visibility = if (shown.isBlank()) View.GONE else View.VISIBLE
     }
@@ -3727,7 +4104,10 @@ class MainActivity : AppCompatActivity() {
             val data = api.records()
             val records = data.optJSONArray("records") ?: return
             if (records.length() == 0) return
-            val latest = records.getJSONObject(0)
+            // Prefer server today_judgment (same-day merge); else client-side merge.
+            val latest = data.optJSONObject("today_judgment")
+                ?: mergeSameDayJudgmentPayload(records)
+                ?: return
             val feeling = sameDayFeelingFromRecords(data)
             runOnUiThread {
                 // Prefill empty 今日感覺／不舒服 from same-day saved values (web parity).
@@ -3737,6 +4117,7 @@ class MainActivity : AppCompatActivity() {
                 if (binding.discomfort.text.isNullOrBlank() && feeling.second.isNotBlank()) {
                     binding.discomfort.setText(feeling.second)
                 }
+                lastSessionJson = latest
                 hydrateCircleResult(latest)
                 bindAdvice(latest)
                 bindOrganSessionUi(latest)
@@ -3748,6 +4129,143 @@ class MainActivity : AppCompatActivity() {
             }
         } catch (_: Exception) {
         }
+    }
+
+    /**
+     * Newest-first fill of same-calendar-day modality fields for 今日檢測總結 / day panel.
+     * Mirrors server [fetch_prior_session_context] merge so designer and normal accounts
+     * see the same tongue / stool / urine statements after a later face-only shot.
+     */
+    private fun mergeSameDayJudgmentPayload(records: org.json.JSONArray): JSONObject? {
+        if (records.length() == 0) return null
+        val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+            .format(java.util.Date())
+        val sameDay = mutableListOf<JSONObject>()
+        for (i in 0 until records.length()) {
+            val row = records.optJSONObject(i) ?: continue
+            val day = row.optString("record_date", "").replace('T', ' ').take(10)
+            if (day != today) break
+            sameDay.add(row)
+        }
+        if (sameDay.isEmpty()) return null
+        val merged = JSONObject(sameDay[0].toString())
+        val region = merged.optJSONObject("region_colors") ?: JSONObject()
+        fun fillColor(key: String) {
+            if (region.optString(key).isBlank()) {
+                val top = merged.optString(key).trim()
+                if (top.isNotBlank()) region.put(key, top)
+            }
+        }
+        for (key in listOf("face_color", "lip_color", "tongue_body_color", "tongue_coat_color")) {
+            fillColor(key)
+        }
+        val health = merged.optJSONObject("organ_health") ?: JSONObject()
+        val dm = health.optJSONObject("day_modalities") ?: JSONObject()
+        val su = health.optJSONObject("stool_urine") ?: JSONObject()
+        for (i in 1 until sameDay.size) {
+            val row = sameDay[i]
+            if (merged.optJSONObject("tongue_grid") == null && row.optJSONObject("tongue_grid") != null) {
+                merged.put("tongue_grid", row.getJSONObject("tongue_grid"))
+            }
+            if (merged.optJSONObject("face_grid") == null && row.optJSONObject("face_grid") != null) {
+                merged.put("face_grid", row.getJSONObject("face_grid"))
+            }
+            for (key in listOf("face_color", "lip_color", "tongue_body_color", "tongue_coat_color")) {
+                if (merged.optString(key).isBlank()) {
+                    val v = row.optString(key).trim()
+                    if (v.isNotBlank()) {
+                        merged.put(key, v)
+                        region.put(key, v)
+                    }
+                }
+                if (region.optString(key).isBlank()) {
+                    val v = row.optString(key).trim()
+                    if (v.isNotBlank()) region.put(key, v)
+                }
+            }
+            val rowHealth = row.optJSONObject("organ_health")
+            val rowDm = rowHealth?.optJSONObject("day_modalities")
+            if (rowDm != null) {
+                for (key in listOf("face", "tongue", "stool", "urine", "pulse")) {
+                    if (!dm.has(key) && rowDm.optJSONObject(key) != null) {
+                        dm.put(key, rowDm.getJSONObject(key))
+                    }
+                }
+            }
+            val rowSu = rowHealth?.optJSONObject("stool_urine")
+            if (rowSu != null) {
+                for (key in listOf("stool", "urine")) {
+                    if (!su.has(key) && rowSu.optJSONObject(key) != null) {
+                        su.put(key, rowSu.getJSONObject(key))
+                    }
+                }
+                if (!su.has("findings") && rowSu.optJSONArray("findings") != null) {
+                    su.put("findings", rowSu.getJSONArray("findings"))
+                }
+            }
+            for (kind in listOf("stool", "urine")) {
+                if (!merged.has(kind) && row.optJSONObject(kind) != null) {
+                    merged.put(kind, row.getJSONObject(kind))
+                }
+            }
+        }
+        // Recover stool/urine notes nested only under day_modalities.
+        for (kind in listOf("stool", "urine")) {
+            if (!su.has(kind)) {
+                val note = dm.optJSONObject(kind)?.optJSONObject("note")
+                if (note != null) su.put(kind, note)
+            }
+            if (!merged.has(kind) && su.optJSONObject(kind) != null) {
+                merged.put(kind, su.getJSONObject(kind))
+            }
+        }
+        if (region.length() > 0) merged.put("region_colors", region)
+        if (dm.length() > 0) health.put("day_modalities", dm)
+        if (su.length() > 0) health.put("stool_urine", su)
+        merged.put("organ_health", health)
+        // Prefer face Lab MST from newest face_grid when present.
+        if (!merged.has("mst") || merged.optInt("mst", 0) !in 1..10) {
+            val lab = merged.optJSONObject("face_grid")
+                ?.optJSONObject("complexion")
+                ?.optJSONObject("lab")
+            val mst = mstFromFaceLab(lab)
+            if (mst != null) merged.put("mst", mst)
+        }
+        return merged
+    }
+
+    /** Nearest MST 1–10 from complexion Lab (mirrors app/mst.py; designer UI only). */
+    private fun mstFromFaceLab(lab: JSONObject?): Int? {
+        if (lab == null) return null
+        val l = lab.optDouble("L", Double.NaN)
+        val a = lab.optDouble("a", lab.optDouble("a_star", Double.NaN))
+        val b = lab.optDouble("b", lab.optDouble("b_star", Double.NaN))
+        if (!l.isFinite() || !a.isFinite() || !b.isFinite()) return null
+        // Official MST Lab anchors (same table as app/mst.py).
+        val anchors = arrayOf(
+            doubleArrayOf(94.2, 1.5, 5.4),
+            doubleArrayOf(92.3, 2.1, 7.3),
+            doubleArrayOf(93.1, 0.2, 14.2),
+            doubleArrayOf(87.6, 0.5, 17.8),
+            doubleArrayOf(77.9, 3.5, 23.1),
+            doubleArrayOf(55.1, 7.8, 26.7),
+            doubleArrayOf(42.5, 12.3, 20.5),
+            doubleArrayOf(30.7, 11.7, 13.3),
+            doubleArrayOf(21.1, 2.7, 6.0),
+            doubleArrayOf(14.6, 1.5, 3.5),
+        )
+        var bestId = 1
+        var bestD = Double.POSITIVE_INFINITY
+        for (i in anchors.indices) {
+            val d = (l - anchors[i][0]).let { it * it } +
+                (a - anchors[i][1]).let { it * it } +
+                (b - anchors[i][2]).let { it * it }
+            if (d < bestD) {
+                bestD = d
+                bestId = i + 1
+            }
+        }
+        return bestId
     }
 
     /** Prefer API today_feeling; else first non-empty same-day symptoms/discomfort. */

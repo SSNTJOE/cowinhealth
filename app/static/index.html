@@ -4,16 +4,18 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Health-ing</title>
-  <link rel="stylesheet" href="/static/styles.css?v=affiliate-disclosure1" />
+  <link rel="stylesheet" href="/static/styles.css?v=affiliate-disclosure2-camnote1-oily2-eyebox1" />
   <!-- Inline lock so stale CSS caches cannot show designer-only teaching UI. -->
   <style>
+    #circle-result { display: none !important; }
     #face-detail-fold, #tongue-detail-fold, #findings-detail-fold, #organ-score-detail-fold,
-    #backup-detail-fold, #face-grid-wrap, #tongue-grid-wrap { display: none !important; }
+    #backup-detail-fold, #mst-deviation-charts-fold, #face-grid-wrap, #tongue-grid-wrap { display: none !important; }
     body.is-designer-details #face-detail-fold:not([hidden]),
     body.is-designer-details #tongue-detail-fold:not([hidden]),
     body.is-designer-details #findings-detail-fold:not([hidden]),
     body.is-designer-details #organ-score-detail-fold:not([hidden]),
     body.is-designer-details #backup-detail-fold:not([hidden]),
+    body.is-designer-details #mst-deviation-charts-fold:not([hidden]),
     body.is-designer-details #face-grid-wrap:not([hidden]),
     body.is-designer-details #tongue-grid-wrap:not([hidden]) { display: block !important; }
   </style>
@@ -61,6 +63,9 @@
         </div>
       </form>
       <p id="auth-msg" class="status"></p>
+      <footer id="affiliate-disclosure" class="affiliate-disclosure" data-i18n="affiliateDisclosure" role="contentinfo">
+        聯盟行銷揭露聲明：本站部分文章與頁面包含聯盟行銷（Affiliate）導購連結。當您透過這些連結前往合作電商或品牌完成購買時，本站可能會獲得少許推薦佣金，但完全不會增加您的購買價格。我們僅推薦經過評估、符合健康與飲食理念的優質商品與服務，感謝您支持本站持續營運。
+      </footer>
     </section>
 
     <section id="app-card" class="card hidden">
@@ -145,9 +150,10 @@
                 <ellipse cx="50" cy="50" rx="8.5" ry="7.5"/>
               </g>
             </defs>
-            <!-- Cell 4 center (50,150) and cell 6 center (250,150). -->
-            <use href="#face-eye-guide" transform="translate(0 100)"/>
-            <use href="#face-eye-guide" transform="translate(300 100) scale(-1 1)"/>
+            <!-- Eye path spans ~15–85 (width 70). Shift each frame toward center by 1/6 of that width. -->
+            <!-- Left cell-4 / right cell-6 pupils were (50,150)/(250,150); after shift ≈ (61.67,150)/(238.33,150). -->
+            <use href="#face-eye-guide" transform="translate(11.6667 100)"/>
+            <use href="#face-eye-guide" transform="translate(288.3333 100) scale(-1 1)"/>
             <!-- Nose mark center half a cell above cell 8 midline (150,200). Path y is 6–88.90; local mid 47.45. -->
             <g transform="translate(100 152.55)" fill="none" stroke="#ffcc00" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
               <path d="M50 6C46 24 44 42 42 56C40 68 36 74 28 78C22 81 20 86 26 88C34 91 44 86 50 80C56 86 66 91 74 88C80 86 78 81 72 78C64 74 60 68 58 56C56 42 54 24 50 6Z"/>
@@ -175,8 +181,9 @@
         <button type="button" id="btn-urine" class="secondary" data-i18n="btnUrine">尿尿</button>
         <button type="button" id="btn-save" class="ghost" data-i18n="btnSaveToday">儲存今日紀錄（含狀況文字）</button>
       </div>
+      <p id="camera-privacy-note" class="note camera-privacy-note" data-i18n="cameraPrivacyNote">註: 拍照只用於色澤判定, 照片不會存於資料庫, 只針對色澤的數值和判定結果做使用者個人的紀錄, 不會有任何影像紀錄.</p>
       <p id="cam-msg" class="status"></p>
-      <div id="circle-result" class="circle-result hidden" aria-live="polite" title="今日臉／舌／大便／尿尿／脈累積結果（重拍該項才更新）"></div>
+      <div id="circle-result" class="circle-result hidden" hidden aria-hidden="true"></div>
       <div id="face-grid-wrap" class="hidden" hidden>
         <h3 data-i18n="faceGridHeading">臉部分區（4×3，教學示範）</h3>
         <div class="face-grid-stage" id="face-grid-stage">
@@ -373,15 +380,31 @@
         <p id="backup-msg" class="status"></p>
       </details>
 
+      <details class="detail-fold hidden" id="mst-deviation-charts-fold" hidden>
+        <summary>MST 檢測差異圖（設計師）</summary>
+        <p class="note">相機膚色自動分 MST1–10（僅記錄，一般使用者畫面不顯示）。每位 MST 兩張長條圖：符合／不符合；系列＝男／女 × 青少年／成年人／老年 × 特殊疾病。年齡：10–19／20–64／≥65；未滿 10 歲不列入這三組。無特殊疾病者不進疾病系列。</p>
+        <div class="actions" id="mst-chart-mst-tabs" aria-label="MST selector"></div>
+        <p id="mst-chart-meta" class="status"></p>
+        <h4 id="mst-chart-ok-title">符合</h4>
+        <div class="trend-wrap meal-chart-wrap">
+          <canvas id="mst-chart-ok"></canvas>
+        </div>
+        <h4 id="mst-chart-bad-title">不符合</h4>
+        <div class="trend-wrap meal-chart-wrap">
+          <canvas id="mst-chart-bad"></canvas>
+        </div>
+        <p id="mst-chart-empty" class="note hidden">尚無足夠 MST 符合／不符合紀錄可畫圖。</p>
+      </details>
+
       <details class="detail-fold" id="records-detail-fold">
         <summary data-i18n="recordsSummary">歷史紀錄</summary>
         <div id="records"></div>
       </details>
-    </section>
 
-    <footer id="affiliate-disclosure" class="affiliate-disclosure" data-i18n="affiliateDisclosure" role="contentinfo">
-      聯盟行銷揭露聲明：本站部分文章與頁面包含聯盟行銷（Affiliate）導購連結。當您透過這些連結前往合作電商或品牌完成購買時，本站可能會獲得少許推薦佣金，但完全不會增加您的購買價格。我們僅推薦經過評估、符合健康與飲食理念的優質商品與服務，感謝您支持本站持續營運。
-    </footer>
+      <footer id="affiliate-disclosure-app" class="affiliate-disclosure" data-i18n="affiliateDisclosure" role="contentinfo">
+        聯盟行銷揭露聲明：本站部分文章與頁面包含聯盟行銷（Affiliate）導購連結。當您透過這些連結前往合作電商或品牌完成購買時，本站可能會獲得少許推薦佣金，但完全不會增加您的購買價格。我們僅推薦經過評估、符合健康與飲食理念的優質商品與服務，感謝您支持本站持續營運。
+      </footer>
+    </section>
   </div>
 
   <dialog id="daily-dialog">
@@ -410,7 +433,7 @@
       <label class="recipe-grid-cat-filter" for="recipe-grid-category">
         <span data-i18n="recipeCatLabel">分類</span>
         <select id="recipe-grid-category" aria-label="recipe category">
-          <option value="食品" data-i18n="recipeCatStaple" selected>食品</option>
+          <option value="餐點" data-i18n="recipeCatStaple" selected>餐點</option>
           <option value="點心" data-i18n="recipeCatDessert">點心</option>
           <option value="飲料" data-i18n="recipeCatDrink">飲料</option>
         </select>
@@ -432,7 +455,7 @@
   </dialog>
 
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
-  <script src="/static/common.js?v=affiliate-disclosure1"></script>
-  <script src="/static/app.js?v=designer-gates5"></script>
+  <script src="/static/common.js?v=affiliate-disclosure2-camnote1-oily1-candian1-eyebox1"></script>
+  <script src="/static/app.js?v=designer-gates5-nogrid1-camnote1-oily2-candian1-eyebox1-facebrief1"></script>
 </body>
 </html>

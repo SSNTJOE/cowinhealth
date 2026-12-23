@@ -1,7 +1,7 @@
-"""Normalize + classify catalog_recipes.category to 食品/點心/飲料; export Recipe.xls.
+"""Normalize + classify catalog_recipes.category to 餐點/點心/飲料; export Recipe.xls.
 
-Maps legacy 主食→食品 and 甜點→點心, then keyword-classifies every row
-(default 食品). Prints per-category counts after update.
+Maps legacy 食品/主食→餐點 and 甜點→點心, then keyword-classifies every row
+(default 餐點). Prints per-category counts after update.
 """
 
 from __future__ import annotations
@@ -39,8 +39,8 @@ def main() -> None:
             try:
                 cur.execute(
                     "ALTER TABLE catalog_recipes "
-                    "MODIFY COLUMN category VARCHAR(16) NULL DEFAULT '食品' "
-                    "COMMENT 'picker: 食品|點心|飲料'"
+                    "MODIFY COLUMN category VARCHAR(16) NULL DEFAULT '餐點' "
+                    "COMMENT 'picker: 餐點|點心|飲料'"
                 )
             except Exception as exc:
                 print(f"alter_category_note={exc}")

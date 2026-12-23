@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 TRANSLATE = ROOT / "scripts" / "translate_recipes.py"
 LIMIT = 80
 PACK_SIZE = 8
-MAX_CONSEC_FAIL = 5
+MAX_CONSEC_FAIL = 12
 STATE = ROOT / "logs" / "qwen_pack_translate" / "after_id.txt"
 
 
@@ -153,7 +153,8 @@ def main() -> int:
                 print("Blocked: too many consecutive failures.", flush=True)
                 run_status()
                 return 1
-            time.sleep(12)
+            # Network blips (URLError/timeout) need longer backoff than 12s.
+            time.sleep(min(180, 15 * consec_fail))
 
         if nxt is None:
             print("No pending rows left.", flush=True)
@@ -162,7 +163,7 @@ def main() -> int:
         # Keep after_id progressing; if stuck on same min id, still retry that id
         new_after = max(0, int(nxt) - 1)
         if new_after == after_id and p.returncode != 0:
-            time.sleep(5)
+            time.sleep(min(90, 12 * consec_fail))
         after_id = new_after
         write_after_id(after_id)
         time.sleep(2)

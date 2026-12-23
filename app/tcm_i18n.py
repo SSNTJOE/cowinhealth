@@ -255,6 +255,7 @@ PHRASE_I18N: dict[str, dict[str, str]] = {
     "淡黃色／帶油光（近似）": {"en": "Pale yellow / oily sheen (approx.)", "ja": "淡黄／油光（近似）", "ko": "연노랑／유광(근사)"},
     "淡／鵝黃色（近似）": {"en": "Pale / goose-yellow (approx.)", "ja": "淡／ガチョウ黄（近似）", "ko": "옅은／거위 노랑(근사)"},
     "淡黃色／帶油光": {"en": "Pale yellow / oily sheen", "ja": "淡黄／油光", "ko": "연노랑／유광"},
+    "大便外觀帶油光：胰臟／膽囊／小腸（教學示範，非診斷）": {"en": "Stool looks oily: pancreas / gallbladder / small intestine (teaching demo, not a diagnosis)", "ja": "便の外観に油光あり：膵臓／胆嚢／小腸（教材デモ、診断ではありません）", "ko": "대변 겉모습이 유광: 췌장／담낭／소장(교육 시연, 진단 아님)"},
     "淡／鵝黃色": {"en": "Pale / goose-yellow", "ja": "淡／ガチョウ黄", "ko": "옅은／거위 노랑"},
     "透明無色": {"en": "Clear / colorless", "ja": "透明無色", "ko": "투명 무색"},
     "深黃色（脫水）": {"en": "Deep yellow (dehydration)", "ja": "濃い黄色（脱水）", "ko": "진한 노랑(탈수)"},

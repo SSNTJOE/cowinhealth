@@ -143,7 +143,7 @@ CATALOG_SCHEMA_SQL = [
       ban TEXT NULL,
       nutrient TEXT NULL,
       allergens TEXT NULL,
-      category VARCHAR(16) NULL DEFAULT '食品' COMMENT 'picker: 食品|點心|飲料',
+      category VARCHAR(16) NULL DEFAULT '餐點' COMMENT 'picker: 餐點|點心|飲料',
       kcal DOUBLE NULL,
       fiber_g DOUBLE NULL,
       calcium_g DOUBLE NULL,
@@ -225,9 +225,22 @@ CATALOG_SCHEMA_SQL = [
       mean_coat DOUBLE NULL,
       mean_all DOUBLE NULL,
       learning_mark VARCHAR(64) NOT NULL,
+      mst INT NULL,
+      cct DOUBLE NULL,
+      brightness_gain DOUBLE NULL,
+      chart_age_band VARCHAR(32) NULL,
+      disease_types TEXT NULL,
+      match_bucket VARCHAR(32) NULL,
+      peer_n INT NULL,
+      peer_mean_all DOUBLE NULL,
+      score_delta DOUBLE NULL,
+      judgment_face VARCHAR(32) NULL,
+      judgment_tongue VARCHAR(32) NULL,
+      judgment_coat VARCHAR(32) NULL,
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       INDEX idx_dev_age_sex (age_band, gender),
-      INDEX idx_dev_user (user_id)
+      INDEX idx_dev_user (user_id),
+      INDEX idx_dev_mst_match (mst, match_bucket, chart_age_band)
     )
     """,
     """
@@ -672,6 +685,9 @@ def _row_to_recipe_item(db_row: dict[str, Any]) -> dict[str, Any]:
     }
     for field, _header in COLUMN_FIELDS:
         item[field] = str(db_row.get(field) or "").strip()
+    from .recipe_category import normalize_category
+
+    item["category"] = normalize_category(item.get("category"))
     nutrients = _empty_totals()
     has_any = False
     for field, recipe_header in NUTRIENT_FIELDS:
@@ -815,8 +831,9 @@ def insert_recipe(fields: dict[str, Any]) -> dict[str, Any]:
     conn = _connect()
     try:
         with conn.cursor() as cur:
-            if "category" not in payload or not str(payload.get("category") or "").strip():
-                payload["category"] = "食品"
+            from .recipe_category import normalize_category
+
+            payload["category"] = normalize_category(payload.get("category"))
             cur.execute(
                 """
                 INSERT INTO catalog_recipes (
@@ -858,7 +875,12 @@ def update_recipe(recipe_id: str | int, fields: dict[str, Any]) -> dict[str, Any
         if field in fields:
             assert_allowed_columns([field], allowed)
             sets.append("`" + field + "` = %s")
-            values.append(fields.get(field) or "")
+            if field == "category":
+                from .recipe_category import normalize_category
+
+                values.append(normalize_category(fields.get(field)))
+            else:
+                values.append(fields.get(field) or "")
     for field, _ in NUTRIENT_FIELDS:
         if field in fields:
             assert_allowed_columns([field], allowed)
@@ -1127,8 +1149,14 @@ def insert_deviation(user_id: str, row: dict[str, Any]) -> None:
                   user_id, recorded_at, age, age_band, gender, complaint,
                   face_de, face_score, tongue_body_de, tongue_body_score,
                   tongue_coat_de, tongue_coat_score,
-                  mean_face, mean_body, mean_coat, mean_all, learning_mark
-                ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                  mean_face, mean_body, mean_coat, mean_all, learning_mark,
+                  mst, cct, brightness_gain, chart_age_band, disease_types,
+                  match_bucket, peer_n, peer_mean_all, score_delta,
+                  judgment_face, judgment_tongue, judgment_coat
+                ) VALUES (
+                  %s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,
+                  %s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s
+                )
                 """,
                 (
                     user_id,
@@ -1148,8 +1176,65 @@ def insert_deviation(user_id: str, row: dict[str, Any]) -> None:
                     row["mean_coat"],
                     row["mean_all"],
                     row["learning_mark"],
+                    row.get("mst"),
+                    row.get("cct"),
+                    row.get("brightness_gain"),
+                    row.get("chart_age_band"),
+                    row.get("disease_types") or "",
+                    row.get("match_bucket") or "樣本不足",
+                    row.get("peer_n") or 0,
+                    row.get("peer_mean_all"),
+                    row.get("score_delta"),
+                    row.get("judgment_face") or "",
+                    row.get("judgment_tongue") or "",
+                    row.get("judgment_coat") or "",
                 ),
             )
+    finally:
+        conn.close()
+
+
+def fetch_mst_peer_candidates(
+    *,
+    mst: int,
+    gender: str,
+    chart_age_band: str,
+    limit: int = 400,
+) -> list[dict[str, Any]]:
+    seed_from_excel_if_empty()
+    conn = _connect()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT mst, cct, brightness_gain, chart_age_band, gender, disease_types,
+                       mean_all, judgment_face, judgment_tongue, judgment_coat
+                FROM catalog_deviations
+                WHERE mst = %s AND gender = %s AND chart_age_band = %s
+                ORDER BY id DESC LIMIT %s
+                """,
+                (int(mst), str(gender), str(chart_age_band), int(limit)),
+            )
+            return list(cur.fetchall() or [])
+    finally:
+        conn.close()
+
+
+def fetch_mst_deviation_rows(limit: int = 100000) -> list[dict[str, Any]]:
+    seed_from_excel_if_empty()
+    conn = _connect()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT mst, match_bucket, gender, chart_age_band, disease_types
+                FROM catalog_deviations
+                WHERE mst IS NOT NULL
+                ORDER BY id DESC LIMIT %s
+                """,
+                (int(limit),),
+            )
+            return list(cur.fetchall() or [])
     finally:
         conn.close()
 
@@ -1365,12 +1450,18 @@ def export_deviation_xls(path: Path | None = None) -> Path:
         ]
         for offset, value in enumerate(tail):
             sheet.write(row_index, 20 + offset, "" if value is None else value, plain)
+        from .deviation import MST_XLS_TAIL_KEYS
+
+        for offset, key in enumerate(MST_XLS_TAIL_KEYS):
+            value = item.get(key) if isinstance(item, dict) else None
+            sheet.write(row_index, 27 + offset, "" if value is None else value, plain)
     learning = book.add_sheet("年齡性別學習")
     note = (
         "差異值是與教學正常色的ΔE。ΔE在3以內為綠色，超過為紅色。"
         "沒有特殊疾病、也沒有不舒服的人，臉色、舌色、舌苔平均健康分應在4到7（規格外一般色差；健康帶為8–10）；"
         "平均1到3視為重症（不應在無嚴重門時出現）。"
         "同一年齡區塊、同一性別累積至少5次無不適紀錄後，用這個範圍核對判讀偏鬆或偏嚴。"
+        "MST／圖表年齡帶／特殊疾病類型／符合標記等欄僅供設計師聚合（青少年10–19、成年人20–64、老年≥65；未滿10不進三組）。"
         "完整每次紀錄在 MySQL catalog_deviations；本表只顯示最近65000列。"
     )
     learning.write_merge(0, 0, 0, 8, note, plain)

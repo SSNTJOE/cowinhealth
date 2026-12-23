@@ -81,7 +81,7 @@
             android:gravity="center_vertical">
             <EditText
                 android:id="@+id/server"
-                android:hint="http://192.168.66.30:8000"
+                android:hint="https://myhealthing.com"
                 android:inputType="textUri"
                 android:enabled="true"
                 android:focusable="true"
@@ -168,6 +168,7 @@
         </LinearLayout>
         <TextView android:id="@+id/anon" android:text="尚未登入" android:textSize="18sp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:paddingTop="8dp"/>
         <TextView android:id="@+id/profileHeading" android:text="基本資料（與網站共用 MySQL，教學參考非診斷）" android:layout_width="wrap_content" android:layout_height="wrap_content" android:paddingTop="12dp"/>
+        <Button android:id="@+id/changePasswordButton" android:text="變更密碼" android:visibility="gone" android:layout_width="match_parent" android:layout_height="wrap_content"/>
         <EditText android:id="@+id/nickname" android:hint="暱稱" android:layout_width="match_parent" android:layout_height="wrap_content"/>
         <EditText android:id="@+id/birthYear" android:hint="YYYY" android:inputType="number" android:layout_width="match_parent" android:layout_height="wrap_content"/>
         <RadioGroup android:id="@+id/genderGroup" android:orientation="horizontal" android:layout_width="match_parent" android:layout_height="wrap_content">
@@ -212,10 +213,20 @@
                 android:id="@+id/preview"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
+                android:background="#000000"
                 android:focusable="false"
                 android:focusableInTouchMode="false"
                 app:implementationMode="compatible"
                 app:scaleType="fillCenter"/>
+            <View
+                android:id="@+id/previewIdleCover"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="#000000"
+                android:clickable="false"
+                android:focusable="false"
+                android:importantForAccessibility="no"
+                android:visibility="visible"/>
             <com.tube.healthing.FaceGuideView
                 android:id="@+id/faceGuide"
                 android:layout_width="match_parent"
@@ -271,6 +282,14 @@
             <Button android:id="@+id/shotStool" android:text="拍大便" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"/>
             <Button android:id="@+id/shotUrine" android:text="拍尿尿" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"/>
         </LinearLayout>
+        <TextView
+            android:id="@+id/cameraPrivacyNote"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="6dp"
+            android:text="@string/camera_privacy_note"
+            android:textColor="#666666"
+            android:textSize="12sp"/>
         <TextView
             android:id="@+id/circleNote"
             android:layout_width="match_parent"
@@ -454,6 +473,73 @@
             android:textSize="12sp"
             android:visibility="gone"
             android:text="尚無足夠紀錄可畫趨勢。"/>
+        <!-- Designer-only MST deviation charts (cowin.parts@gmail.com). Start GONE. -->
+        <LinearLayout
+            android:id="@+id/mstDeviationSection"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingTop="12dp"
+            android:visibility="gone">
+            <TextView
+                android:id="@+id/mstDeviationHeading"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textStyle="bold"
+                android:text="MST 檢測差異圖（設計師）"/>
+            <TextView
+                android:id="@+id/mstDeviationNote"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textSize="12sp"
+                android:text="相機膚色自動分 MST1–10（僅記錄）。每位 MST 兩張長條圖：符合／不符合；系列＝男／女 × 青少年／成年人／老年 × 特殊疾病。"/>
+            <HorizontalScrollView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:scrollbars="none">
+                <LinearLayout
+                    android:id="@+id/mstDeviationTabs"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:paddingTop="8dp"
+                    android:paddingBottom="8dp"/>
+            </HorizontalScrollView>
+            <TextView
+                android:id="@+id/mstDeviationMeta"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textSize="12sp"/>
+            <TextView
+                android:id="@+id/mstDeviationOkTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingTop="4dp"
+                android:textStyle="bold"
+                android:text="符合"/>
+            <com.github.mikephil.charting.charts.BarChart
+                android:id="@+id/mstDeviationOkChart"
+                android:layout_width="match_parent"
+                android:layout_height="220dp"/>
+            <TextView
+                android:id="@+id/mstDeviationBadTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingTop="8dp"
+                android:textStyle="bold"
+                android:text="不符合"/>
+            <com.github.mikephil.charting.charts.BarChart
+                android:id="@+id/mstDeviationBadChart"
+                android:layout_width="match_parent"
+                android:layout_height="220dp"/>
+            <TextView
+                android:id="@+id/mstDeviationEmpty"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textSize="12sp"
+                android:visibility="gone"
+                android:text="尚無足夠 MST 符合／不符合紀錄可畫圖。"/>
+        </LinearLayout>
         <TextView android:id="@+id/result" android:text="" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingTop="8dp" android:linksClickable="true"/>
         <TextView
             android:id="@+id/dietLink"

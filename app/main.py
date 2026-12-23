@@ -15,16 +15,17 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from itsdangerous import BadSignature, SignatureExpired, TimestampSigner
 from pymysql.err import IntegrityError
-from slowapi import Limiter, _rate_limit_exceeded_handler
+from slowapi import Limiter
 from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
 
 from .advice import build_advice, enrich_stored_advice
 from .affiliate import router as affiliate_router
-from .analysis import analyze_session
+from .analysis import analyze_session, rewrite_face_statement_payload
 from .config import COOKIE_NAME, ROOT, SECRET_KEY
 from .db import connect, init_schema
-from .deviation import record_deviation
+from .deviation import fetch_latest_same_day_mst, record_deviation
+from .mst import mst_from_face_result
 from .health_flags import (
     CONDITION_SET,
     CONDITION_OPTIONS,
@@ -79,12 +80,29 @@ MEDIA_ALIASES = {
 }
 signer = TimestampSigner(SECRET_KEY)
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+# Login/register stay strict; captcha must be looser — App auto-refreshes on
+# launch, 套用, 換一張圖, and after every failed auth. Sharing 5/minute with
+# login made phones hit HTTP 429 and show a blank captcha (cannot log in).
 AUTH_RATE_LIMIT = "5/minute"
+CAPTCHA_RATE_LIMIT = "60/minute"
 
 limiter = Limiter(key_func=get_remote_address, default_limits=[])
 app = FastAPI(title="Health-ing")
 app.state.limiter = limiter
-app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+
+
+def _auth_rate_limit_handler(request: Request, exc: RateLimitExceeded):
+    """Chinese 429 detail; distinguish captcha refresh vs login/register."""
+    del exc
+    path = request.url.path if request else ""
+    if path.rstrip("/").endswith("/api/captcha"):
+        detail = "驗證碼請求過於頻繁，請稍候再按「換一張圖」"
+    else:
+        detail = "嘗試次數過多，請稍後再試（帳號／密碼，不是驗證碼）"
+    return JSONResponse(status_code=429, content={"detail": detail})
+
+
+app.add_exception_handler(RateLimitExceeded, _auth_rate_limit_handler)
 app.add_middleware(
     CORSMiddleware,
     # LAN phone/browser origins vary by ipconfig IPv4; regex covers local + RFC1918.
@@ -301,6 +319,19 @@ def require_user(request: Request) -> str:
     user_id = current_user_id(request)
     if not user_id:
         raise HTTPException(status_code=401, detail="請先登入")
+    return user_id
+
+
+DESIGNER_EMAIL = "cowin.parts@gmail.com"
+
+
+def require_designer(request: Request) -> str:
+    """Same gate as tip/App DesignerAccess: logged-in cowin.parts@gmail.com only."""
+    user_id = require_user(request)
+    user = fetch_user(user_id) or {}
+    email = str(user.get("email") or "").strip().lower()
+    if email != DESIGNER_EMAIL:
+        raise HTTPException(status_code=403, detail="僅設計師帳號可用")
     return user_id
 
 
@@ -537,7 +568,7 @@ def health():
 
 
 @app.get("/api/captcha")
-@limiter.limit(AUTH_RATE_LIMIT)
+@limiter.limit(CAPTCHA_RATE_LIMIT)
 def api_captcha(request: Request):
     """Local ImageCaptcha — no third-party API quota."""
     del request  # required by slowapi
@@ -794,8 +825,210 @@ def resolve_day_feeling(
     return incoming_s or prior["symptoms"], incoming_d or prior["discomfort"]
 
 
+def _merge_same_day_modality_context(rows: list[dict]) -> dict:
+    """
+    Newest-first fill of today's face/tongue/stool/urine/pulse so a later
+    face-only (or tongue-only) shot cannot wipe earlier same-day modalities.
+    """
+    face_grid = None
+    tongue_grid = None
+    pulse = None
+    stool_urine: dict = {}
+    day_modalities: dict = {}
+    region_colors: dict = {
+        "face_color": None,
+        "lip_color": None,
+        "tongue_body_color": None,
+        "tongue_coat_color": None,
+    }
+    symptoms = None
+    discomfort = None
+    for row in rows:
+        if not _is_same_local_day(row.get("record_date")):
+            break
+        composite = _parse_json_dict(row.get("organ_composite_json")) or {}
+        if face_grid is None:
+            face_grid = _parse_json_dict(row.get("face_grid_json"))
+        if tongue_grid is None:
+            tongue_grid = _parse_json_dict(row.get("tongue_grid_json"))
+        if pulse is None:
+            pulse = _parse_json_dict(row.get("pulse_json"))
+        if symptoms is None:
+            text = str(row.get("symptoms") or "").strip()
+            if text:
+                symptoms = text
+        if discomfort is None:
+            text = str(row.get("discomfort") or "").strip()
+            if text:
+                discomfort = text
+        for key in region_colors:
+            if not region_colors.get(key):
+                val = row.get(key)
+                if val:
+                    region_colors[key] = val
+        dm = composite.get("day_modalities") if isinstance(composite.get("day_modalities"), dict) else {}
+        for key, block in dm.items():
+            if key not in day_modalities and isinstance(block, dict) and block:
+                day_modalities[key] = block
+        su = composite.get("stool_urine") if isinstance(composite.get("stool_urine"), dict) else {}
+        for key in ("stool", "urine", "findings"):
+            if key == "findings":
+                if not stool_urine.get("findings") and isinstance(su.get("findings"), list):
+                    stool_urine["findings"] = list(su["findings"])
+                continue
+            # Treat null as missing so a wiped face-only row cannot block fill.
+            if not isinstance(stool_urine.get(key), dict) and isinstance(su.get(key), dict) and su.get(key):
+                stool_urine[key] = su[key]
+        # Also recover stool/urine notes nested only under day_modalities.
+        for kind in ("stool", "urine"):
+            if isinstance(stool_urine.get(kind), dict):
+                continue
+            block = day_modalities.get(kind) if isinstance(day_modalities.get(kind), dict) else None
+            note = block.get("note") if isinstance(block, dict) else None
+            if isinstance(note, dict) and note:
+                stool_urine[kind] = note
+    return {
+        "symptoms": symptoms,
+        "discomfort": discomfort,
+        "face_grid": face_grid,
+        "tongue_grid": tongue_grid,
+        "pulse": pulse,
+        "stool_urine": stool_urine or None,
+        "day_modalities": day_modalities or None,
+        "region_colors": region_colors,
+    }
+
+
+def _mst_from_record_row(row: dict | None) -> int | None:
+    """Silent MST 1–10 from a stored /api/records row (face_grid / day_modalities.face)."""
+    if not isinstance(row, dict):
+        return None
+    return mst_from_face_result(row)
+
+
+def _mst_from_user_complexion_lab(user_id: str) -> int | None:
+    """Fallback MST from users.complexion_lab_json (updated on each face save)."""
+    from .mst import classify_mst_lab
+
+    profile = fetch_user(user_id) or {}
+    raw = profile.get("complexion_lab_json")
+    if not raw:
+        return None
+    try:
+        lab = json.loads(raw) if isinstance(raw, str) else raw
+    except (TypeError, ValueError, json.JSONDecodeError):
+        return None
+    return classify_mst_lab(lab if isinstance(lab, dict) else None)
+
+
+def build_today_judgment_from_records(
+    rows: list[dict],
+    *,
+    user_id: str | None = None,
+) -> dict | None:
+    """
+    Client-facing same-day merge from already-parsed /api/records rows.
+    Prefer this over records[0] for 今日檢測總結 / circle panel (designer + normal).
+    Includes top-level ``mst`` (1–10) from latest same-day face Lab / deviations
+    so designer tip web can restore MST：N after hard refresh without re-shoot.
+    """
+    same_day: list[dict] = []
+    for row in rows or []:
+        if not _is_same_local_day(row.get("record_date")):
+            break
+        same_day.append(row)
+    if not same_day:
+        return None
+    latest = dict(same_day[0])
+    region = {
+        "face_color": latest.get("face_color"),
+        "lip_color": latest.get("lip_color"),
+        "tongue_body_color": latest.get("tongue_body_color"),
+        "tongue_coat_color": latest.get("tongue_coat_color"),
+    }
+    health = dict(latest.get("organ_health") or {}) if isinstance(latest.get("organ_health"), dict) else {}
+    dm = dict(health.get("day_modalities") or {}) if isinstance(health.get("day_modalities"), dict) else {}
+    su = dict(health.get("stool_urine") or {}) if isinstance(health.get("stool_urine"), dict) else {}
+    for row in same_day[1:]:
+        if not latest.get("tongue_grid") and row.get("tongue_grid"):
+            latest["tongue_grid"] = row["tongue_grid"]
+        if not latest.get("face_grid") and row.get("face_grid"):
+            latest["face_grid"] = row["face_grid"]
+        for key in region:
+            if not region.get(key) and row.get(key):
+                region[key] = row[key]
+                latest[key] = row[key]
+        row_health = row.get("organ_health") if isinstance(row.get("organ_health"), dict) else {}
+        row_dm = row_health.get("day_modalities") if isinstance(row_health.get("day_modalities"), dict) else {}
+        for key, block in row_dm.items():
+            if key not in dm and isinstance(block, dict) and block:
+                dm[key] = block
+            elif key == "face" and isinstance(block, dict) and isinstance(dm.get("face"), dict):
+                # Keep face color_label from newer row; backfill silent MST/Lab from earlier face.
+                face_dm = dm["face"]
+                if face_dm.get("mst") is None and block.get("mst") is not None:
+                    face_dm["mst"] = block["mst"]
+                if not isinstance(face_dm.get("lab"), dict) and isinstance(block.get("lab"), dict):
+                    face_dm["lab"] = block["lab"]
+        row_su = row_health.get("stool_urine") if isinstance(row_health.get("stool_urine"), dict) else {}
+        for key in ("stool", "urine"):
+            if not isinstance(su.get(key), dict) and isinstance(row_su.get(key), dict):
+                su[key] = row_su[key]
+            if not isinstance(latest.get(key), dict) and isinstance(row.get(key), dict):
+                latest[key] = row[key]
+        if not su.get("findings") and isinstance(row_su.get("findings"), list):
+            su["findings"] = list(row_su["findings"])
+    for kind in ("stool", "urine"):
+        if not isinstance(su.get(kind), dict):
+            block = dm.get(kind) if isinstance(dm.get(kind), dict) else None
+            note = block.get("note") if isinstance(block, dict) else None
+            if isinstance(note, dict):
+                su[kind] = note
+        if not isinstance(latest.get(kind), dict) and isinstance(su.get(kind), dict):
+            latest[kind] = su[kind]
+    if dm:
+        health["day_modalities"] = dm
+    if su:
+        from .stool_urine import sanitize_oily_shine_findings
+
+        if isinstance(su.get("findings"), list):
+            su["findings"] = sanitize_oily_shine_findings(su["findings"])
+        health["stool_urine"] = su
+    if isinstance(dm.get("stool"), dict) and isinstance(dm["stool"].get("findings"), list):
+        from .stool_urine import sanitize_oily_shine_findings
+
+        dm["stool"] = dict(dm["stool"])
+        dm["stool"]["findings"] = sanitize_oily_shine_findings(dm["stool"]["findings"])
+        health["day_modalities"] = dm
+    latest["organ_health"] = health
+    latest["region_colors"] = region
+    # Prefer newest same-day face Lab / day_modalities.face.mst;
+    # then catalog_deviations; then users.complexion_lab_json.
+    mst_value = None
+    for row in same_day:
+        mst_value = _mst_from_record_row(row)
+        if mst_value is not None:
+            break
+    if mst_value is None:
+        mst_value = _mst_from_record_row(latest)
+    if mst_value is None and user_id:
+        mst_value = fetch_latest_same_day_mst(str(user_id))
+    if mst_value is None and user_id:
+        mst_value = _mst_from_user_complexion_lab(str(user_id))
+    if mst_value is not None:
+        latest["mst"] = int(mst_value)
+        face_dm = dm.get("face") if isinstance(dm.get("face"), dict) else None
+        if face_dm is not None and face_dm.get("mst") is None:
+            face_dm["mst"] = int(mst_value)
+            health["day_modalities"] = dm
+            latest["organ_health"] = health
+    else:
+        latest.pop("mst", None)
+    return latest
+
+
 def fetch_prior_session_context(user_id: str) -> dict | None:
-    """Latest record: scores/lighting for stabilize; same-day modalities to carry forward."""
+    """Latest scores/lighting; same-day modalities merged across today's rows."""
     allowed = [
         *ORGAN_KEYS,
         "organ_composite_json",
@@ -821,15 +1054,16 @@ def fetch_prior_session_context(user_id: str) -> dict | None:
                 FROM health_records
                 WHERE user_id = %s
                 ORDER BY record_date DESC, record_id DESC
-                LIMIT 1
+                LIMIT 40
                 """,
                 (user_id,),
             )
-            row = cur.fetchone()
+            rows = list(cur.fetchall() or [])
     finally:
         conn.close()
-    if not row:
+    if not rows:
         return None
+    row = rows[0]
     scores: dict[str, int] = {}
     for key in ORGAN_KEYS:
         raw = row.get(key)
@@ -870,39 +1104,16 @@ def fetch_prior_session_context(user_id: str) -> dict | None:
         if not scores and not lighting:
             return None
         return out
-    # Carry today's modalities until that modality is re-shot.
-    face_grid = _parse_json_dict(row.get("face_grid_json"))
-    tongue_grid = _parse_json_dict(row.get("tongue_grid_json"))
-    pulse = _parse_json_dict(row.get("pulse_json"))
-    stool_urine = None
-    day_modalities = None
-    if composite:
-        su = composite.get("stool_urine")
-        if isinstance(su, dict):
-            stool_urine = su
-        dm = composite.get("day_modalities")
-        if isinstance(dm, dict):
-            day_modalities = dm
-    region_colors = {
-        "face_color": row.get("face_color"),
-        "lip_color": row.get("lip_color"),
-        "tongue_body_color": row.get("tongue_body_color"),
-        "tongue_coat_color": row.get("tongue_coat_color"),
-    }
-    out.update(
-        {
-            "symptoms": str(row.get("symptoms") or "").strip() or None,
-            "discomfort": str(row.get("discomfort") or "").strip() or None,
-            "face_grid": face_grid,
-            "tongue_grid": tongue_grid,
-            "pulse": pulse,
-            "stool_urine": stool_urine,
-            "day_modalities": day_modalities,
-            "region_colors": region_colors,
-        }
-    )
+    merged = _merge_same_day_modality_context(rows)
+    out.update(merged)
     if not scores and not lighting and not any(
-        [face_grid, tongue_grid, pulse, stool_urine, day_modalities]
+        [
+            merged.get("face_grid"),
+            merged.get("tongue_grid"),
+            merged.get("pulse"),
+            merged.get("stool_urine"),
+            merged.get("day_modalities"),
+        ]
     ):
         return None
     return out
@@ -1122,8 +1333,8 @@ def _api_recipes_create_or_ensure(
     special diseases (same recipe_excluded rules as /api/recipes) so diet article
     / video candidates are never shown or used when unsafe.
 
-    Optional ``category`` (食品/點心/飲料) is a user pick for the recipe grid;
-    when blank, ensure auto-classifies (default 食品). Legacy 主食/甜點 map in.
+    Optional ``category`` (餐點/點心/飲料) is a user pick for the recipe grid;
+    when blank, ensure auto-classifies (default 餐點). Legacy 食品/主食/甜點 map in.
     """
     from .locale import resolve_ui_lang
     from .recipe_column_backfill import schedule_recipe_column_backfill
@@ -1687,6 +1898,15 @@ def me(request: Request, include_email: bool = False):
     }
 
 
+@app.get("/api/designer/mst-deviation-charts")
+def designer_mst_deviation_charts(request: Request):
+    """Designer-only MST 符合／不符合 aggregate counts for tip charts."""
+    require_designer(request)
+    from .deviation import fetch_mst_chart_payload
+
+    return fetch_mst_chart_payload()
+
+
 def normalize_preferred_lang(value: str | None) -> str | None:
     raw = str(value or "").strip().lower()
     if raw in {"zh", "en", "ja", "ko"}:
@@ -1789,6 +2009,45 @@ def update_profile(
     user = fetch_user(user_id) or {}
     public = serialize_user(user, include_email=True)
     return {"ok": True, "user": public, "profile_complete": public["profile_complete"]}
+
+
+@app.post("/api/change-password")
+@limiter.limit(AUTH_RATE_LIMIT)
+def change_password(
+    request: Request,
+    current_password: str = Form(...),
+    new_password: str = Form(...),
+    new_password_confirm: str = Form(...),
+):
+    """Require current password; set a new bcrypt hash in MySQL for this session user."""
+    user_id = require_user(request)
+    if len(new_password) < 6:
+        raise HTTPException(status_code=400, detail="密碼至少 6 個字元")
+    if new_password != new_password_confirm:
+        raise HTTPException(status_code=400, detail="兩次輸入的新密碼不一致")
+    if new_password == current_password:
+        raise HTTPException(status_code=400, detail="新密碼不可與目前密碼相同")
+
+    conn = connect()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT password_hash FROM users WHERE user_id = %s",
+                (user_id,),
+            )
+            row = cur.fetchone()
+            if not row or not verify_password(current_password, row.get("password_hash")):
+                raise HTTPException(status_code=401, detail="目前密碼不正確")
+            cur.execute(
+                "UPDATE users SET password_hash = %s WHERE user_id = %s",
+                (hash_password(new_password), user_id),
+            )
+    except HTTPException:
+        raise
+    finally:
+        conn.close()
+
+    return {"ok": True}
 
 
 async def collect_images(
@@ -2038,6 +2297,9 @@ async def analyze(
             record_deviation(user_id, profile, result, symptoms or "", discomfort or "")
         except Exception:
             logger.exception("檢測差異沒有寫入 deviation.xls")
+    rewrite_face_statement_payload(result)
+    if (profile or {}).get("gender") != "female":
+        omit_uterus_judgment(result)
     return result
 
 
@@ -2122,6 +2384,25 @@ def records(request: Request):
                     note = nested if isinstance(nested, dict) else None
                 if isinstance(note, dict) and note:
                     row[kind] = note
+        if isinstance(row.get("organ_health"), dict):
+            from .stool_urine import sanitize_oily_shine_findings
+
+            oh = dict(row["organ_health"])
+            su_row = oh.get("stool_urine") if isinstance(oh.get("stool_urine"), dict) else None
+            if isinstance(su_row, dict) and isinstance(su_row.get("findings"), list):
+                su_row = dict(su_row)
+                su_row["findings"] = sanitize_oily_shine_findings(su_row["findings"])
+                oh["stool_urine"] = su_row
+            dm_row = oh.get("day_modalities") if isinstance(oh.get("day_modalities"), dict) else None
+            if isinstance(dm_row, dict) and isinstance(dm_row.get("stool"), dict):
+                stool_dm = dict(dm_row["stool"])
+                if isinstance(stool_dm.get("findings"), list):
+                    stool_dm["findings"] = sanitize_oily_shine_findings(stool_dm["findings"])
+                    dm_row = dict(dm_row)
+                    dm_row["stool"] = stool_dm
+                    oh["day_modalities"] = dm_row
+            row["organ_health"] = oh
+        rewrite_face_statement_payload(row)
         if not female:
             omit_uterus_judgment(row)
         enrich_stored_advice(
@@ -2130,9 +2411,24 @@ def records(request: Request):
             conditions=user_conditions(profile),
         )
     today_feeling = fetch_same_day_feeling(user_id)
+    # Attach silent MST on each row that has face Lab so client merges keep MST：N.
+    for row in rows:
+        if row.get("mst") is not None:
+            continue
+        mst_value = _mst_from_record_row(row)
+        if mst_value is not None:
+            row["mst"] = mst_value
+    today_judgment = build_today_judgment_from_records(rows, user_id=user_id)
+    if isinstance(today_judgment, dict):
+        rewrite_face_statement_payload(today_judgment)
+        if not female:
+            omit_uterus_judgment(today_judgment)
     return {
         "user_id": user_id,
         "records": rows,
         "trend": build_trend(rows, include_uterus=female),
         "today_feeling": today_feeling,
+        # Merged same-day face/tongue/stool/urine (+ mst) for App+web day panels
+        # (latest face-only row must not hide earlier circle/tongue shots).
+        "today_judgment": today_judgment,
     }

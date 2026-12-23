@@ -9,8 +9,8 @@ android {
         applicationId = "com.tube.healthing"
         minSdk = 26
         targetSdk = 36
-        versionCode = 121
-        versionName = "1.21"
+        versionCode = 135
+        versionName = "1.35"
     }
     buildTypes {
         release {
@@ -21,7 +21,10 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    buildFeatures { viewBinding = true }
+    buildFeatures {
+        viewBinding = true
+        buildConfig = true
+    }
 }
 
 /** Fail the build if a branch overlay wiped HIRE-108 designer email gates. */

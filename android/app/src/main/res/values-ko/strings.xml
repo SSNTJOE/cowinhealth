@@ -25,7 +25,7 @@
     <string name="circle_analyzing_urine">소변: 분석 중…</string>
     <string name="align_hint_face">얼굴 맞춤: 헤어라인~턱, 양 귀 안쪽</string>
     <string name="align_hint_tongue">혀 맞춤: 상단을 윗니에 맞추고 노란 칸을 채우세요</string>
-    <string name="align_hint_stool">대변 맞춤: 노란 원 안에 두세요. 유광/옅은 지방은 교육용 단서(진단 아님)</string>
+    <string name="align_hint_stool">대변 맞춤: 노란 원 안에 두세요(교육 시연, 진단 아님)</string>
     <string name="align_hint_urine">소변 맞춤: 노란 원 안에 두세요(교육 시연, 진단 아님)</string>
     <string name="align_ready_face">얼굴 노란 칸이 좁아지고 미리보기 2배 — 노란 선에 맞춘 뒤 다시 누르세요</string>
     <string name="align_ready_tongue">혀 미리보기 2배 — 노란 칸에 맞춘 뒤 다시 누르세요</string>
@@ -115,7 +115,7 @@
     <string name="recipe_cat_dessert">간식</string>
     <string name="recipe_cat_drink">음료</string>
     <string name="recipe_cat_label">분류</string>
-    <string name="recipe_cat_staple">식품</string>
+    <string name="recipe_cat_staple">식사</string>
     <string name="recipe_ensure">레시피 만들기</string>
     <string name="recipe_grid_close">닫기</string>
     <string name="recipe_grid_create_name">새 레시피 이름</string>
@@ -131,8 +131,15 @@
     <string name="register">MySQL에 등록</string>
     <string name="save">오늘 기록 보내기</string>
     <string name="save_profile">기본 정보를 MySQL에 저장</string>
+    <string name="change_password_heading">비밀번호 변경</string>
+    <string name="change_password_note">현재 비밀번호와 새 비밀번호를 두 번 입력하세요. 확인 후 MySQL에 저장되며, 이후에는 새 비밀번호로 로그인하세요.</string>
+    <string name="current_password">현재 비밀번호</string>
+    <string name="new_password">새 비밀번호(최소 6자)</string>
+    <string name="new_password_confirm">새 비밀번호 확인</string>
+    <string name="change_password_btn">비밀번호 변경 확인</string>
+    <string name="toast_changed_password">비밀번호가 업데이트되었습니다. 이후에는 새 비밀번호로 로그인하세요</string>
     <string name="server_apply">적용</string>
-    <string name="server_hint">http://192.168.66.30:8000</string>
+    <string name="server_hint">https://myhealthing.com</string>
     <string name="server_note">실기는 PC Wi‑Fi 실제 IPv4(ipconfig, 예시 숫자 복사 금지). 형식 http://실제IPv4:8000. 192.168.x.x 금지. 에뮬레이터: http://10.0.2.2:8000. 같은 Wi‑Fi, uvicorn --host 0.0.0.0, TCP 8000 허용.</string>
     <string name="session_summary_heading">오늘 검사 요약</string>
     <string name="session_summary_idle">기록을 보내면 오늘 요약이 표시됩니다(교육 시연, 진단 아님).</string>
@@ -141,6 +148,7 @@
     <string name="shot_stool">대변</string>
     <string name="shot_tongue">혀</string>
     <string name="shot_urine">소변</string>
+    <string name="camera_privacy_note">참고: 사진은 색 판정에만 사용됩니다. 사진은 데이터베이스에 저장되지 않습니다. 색 수치와 판정 결과만 사용자 개인 기록으로 저장하며, 이미지 기록은 남기지 않습니다.</string>
     <string name="source_face">얼굴색</string>
     <string name="source_pulse">맥박</string>
     <string name="source_stool">대변</string>

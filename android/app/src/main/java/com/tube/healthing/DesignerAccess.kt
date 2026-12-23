@@ -6,7 +6,7 @@ package com.tube.healthing
  * Only [DESIGNER_EMAIL] may see 臉色/舌頭細部說明 (and teaching grids on web).
  * 寸關尺脈診 additionally requires a debug/test build (release always hides).
  *
- * Gate on auth token + exact email — never unlock on BuildConfig.DEBUG alone
+ * Gate on auth token + exact email — never unlock on a debug-build flag alone
  * (side-branch APK overlays previously showed teaching UI to every account).
  *
  * Callers must re-apply after login/register/account switch (not only cold start),

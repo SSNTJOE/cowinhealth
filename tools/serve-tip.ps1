@@ -33,6 +33,12 @@ $cssText = if (Test-Path $css) { Get-Content -Raw -Encoding UTF8 $css } else { "
 if ($html -notmatch 'id="recipe-grid-dialog"') {
   throw "Tip index missing #recipe-grid-dialog — wrong tree or stale checkout: $index"
 }
+if ($html -notmatch 'id="affiliate-disclosure"' -or $html -notmatch '聯盟行銷揭露') {
+  throw "Tip index missing Affiliate Disclosure footer (#affiliate-disclosure / zh copy): $index"
+}
+if ($cssText -and ($cssText -notmatch '\.affiliate-disclosure')) {
+  throw "Tip styles.css missing .affiliate-disclosure: $css"
+}
 if ($html -notmatch 'app\.js\?v=') {
   throw "Tip index missing app.js cache-bust query: $index"
 }

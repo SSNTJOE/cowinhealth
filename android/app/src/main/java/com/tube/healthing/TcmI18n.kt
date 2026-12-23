@@ -133,6 +133,7 @@ object TcmI18n {
         "淡黃色／帶油光（近似）" to mapOf("en" to "Pale yellow / oily sheen (approx.)", "ja" to "淡黄／油光（近似）", "ko" to "연노랑／유광(근사)"),
         "淡／鵝黃色（近似）" to mapOf("en" to "Pale / goose-yellow (approx.)", "ja" to "淡／ガチョウ黄（近似）", "ko" to "옅은／거위 노랑(근사)"),
         "淡黃色／帶油光" to mapOf("en" to "Pale yellow / oily sheen", "ja" to "淡黄／油光", "ko" to "연노랑／유광"),
+        "大便外觀帶油光：胰臟／膽囊／小腸（教學示範，非診斷）" to mapOf("en" to "Stool looks oily: pancreas / gallbladder / small intestine (teaching demo, not a diagnosis)", "ja" to "便の外観に油光あり：膵臓／胆嚢／小腸（教材デモ、診断ではありません）", "ko" to "대변 겉모습이 유광: 췌장／담낭／소장(교육 시연, 진단 아님)"),
         "淡／鵝黃色" to mapOf("en" to "Pale / goose-yellow", "ja" to "淡／ガチョウ黄", "ko" to "옅은／거위 노랑"),
         "透明無色" to mapOf("en" to "Clear / colorless", "ja" to "透明無色", "ko" to "투명 무색"),
         "深黃色（脫水）" to mapOf("en" to "Deep yellow (dehydration)", "ja" to "濃い黄色（脱水）", "ko" to "진한 노랑(탈수)"),
